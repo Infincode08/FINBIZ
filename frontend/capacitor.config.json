@@ -1,6 +1,6 @@
 {
-  "appId": "com.businessmanager.app",
-  "appName": "Business Manager",
+  "appId": "com.infincode.manager",
+  "appName": "INFINCODE",
   "webDir": "dist",
   "plugins": {
     "SystemBars": {

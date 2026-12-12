@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - run: npm ci
+        working-directory: backend
+      - name: Create test DB and app role (non-superuser, so row-level security is really enforced)
+        run: |
+          export PGPASSWORD=postgres
+          psql -h localhost -U postgres -c "create role infincode_app login password 'infincode_app' nosuperuser nobypassrls"
+          psql -h localhost -U postgres -c "create database business_manager_test"
+      - run: npx tsc --noEmit
+        working-directory: backend
+      - run: npx vitest run
+        working-directory: backend
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+        working-directory: frontend
+      - name: Build web app (API address comes from the repository variable VITE_API_URL)
+        run: npm run build
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_PUSH_ENABLED: ${{ vars.VITE_PUSH_ENABLED || '0' }}
+      - run: npx cap sync android
+        working-directory: frontend
+      - name: Debug APK (installable on any phone; not for the Play Store)
+        run: ./gradlew assembleDebug
+        working-directory: frontend/android
+      - uses: actions/upload-artifact@v4
+        with: { name: infincode-debug-apk, path: frontend/android/app/build/outputs/apk/debug/*.apk }
+      # Play Store bundle: needs your upload keystore. Add ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD /
+      # ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD as repository secrets, then enable the step below.
+      # - run: ./gradlew bundleRelease

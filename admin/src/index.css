@@ -1,0 +1,9 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+body { font-family: Inter, system-ui, sans-serif; background: #f6f5fb; color: #1b1530; }
+.tnum { font-variant-numeric: tabular-nums; }

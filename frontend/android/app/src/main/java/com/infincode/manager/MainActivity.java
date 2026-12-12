@@ -1,4 +1,4 @@
-package com.businessmanager.app;
+package com.infincode.manager;
 
 import com.getcapacitor.BridgeActivity;
 

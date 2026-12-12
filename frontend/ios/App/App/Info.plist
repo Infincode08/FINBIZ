@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Business Manager</string>
+        <string>INFINCODE</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -22,6 +22,16 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>INFINCODE uses the camera to scan product QR codes and barcodes.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>INFINCODE uses the microphone for voice search.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>INFINCODE turns your voice into search text.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>INFINCODE connects to your Bluetooth receipt printer.</string>
+	<key>CFBundleURLTypes</key>
+	<array><dict><key>CFBundleURLName</key><string>com.infincode.manager</string><key>CFBundleURLSchemes</key><array><string>infincode</string></array></dict></array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
