@@ -172,7 +172,7 @@ admin.post('/admin/shops/:id/subscription', A(async (req, res, k) => {
 }))
 
 admin.put('/admin/shops/:id/modules', A(async (req, res, k) => {
-  const b = parse(z.record(z.enum(MODULES), z.boolean()), req.body)
+  const b = parse(z.partialRecord(z.enum(MODULES), z.boolean()), req.body)
   const s = await k('shops').where({ id: id(req) }).forUpdate().first('id', 'modules')
   if (!s) throw httpError(404, 'Shop not found', 'NOT_FOUND')
   const modules = { ...s.modules, ...b }

@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { must } from '../perm'
+import { ensureCategory } from '../categories'
 import { h, httpError, id, like, localDate, mobile, paise, parse, ymd } from '../util'
 
 export const employees = Router()
@@ -60,8 +61,8 @@ employees.post('/employees/:id/salary', h(async (req, res) => {
   const e = await k('employees').where({ shop_id: sid, id: id(req) }).first()
   if (!e) throw httpError(404, 'Employee not found', 'NOT_FOUND')
   const [p] = await k('salary_payments').insert({ shop_id: sid, employee_id: e.id, amount: b.amountPaise, period: b.period, paid_on: b.paidOn, mode: b.mode, note: b.note, created_by: req.auth.userId }).returning('*')
-  const [cat] = await k('expense_categories').insert({ shop_id: sid, name: 'Salary' }).onConflict(k.raw('(shop_id, lower(name))')).merge({ name: 'Salary' }).returning('id')
-  await k('expenses').insert({ shop_id: sid, category: 'salary', category_id: cat.id, title: `Salary: ${e.name} (${b.period})`, amount: b.amountPaise, mode: b.mode, spent_on: b.paidOn, salary_payment_id: p.id, created_by: req.auth.userId })
+  const catId = await ensureCategory(k, sid, 'Salary')
+  await k('expenses').insert({ shop_id: sid, category: 'salary', category_id: catId, title: `Salary: ${e.name} (${b.period})`, amount: b.amountPaise, mode: b.mode, spent_on: b.paidOn, salary_payment_id: p.id, created_by: req.auth.userId })
   res.status(201).json({ payment: p })
 }))
 employees.delete('/employees/:id/salary/:pid', h(async (req, res) => {

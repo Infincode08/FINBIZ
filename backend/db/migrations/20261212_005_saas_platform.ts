@@ -237,8 +237,10 @@ export async function up(knex: Knex) {
   await knex.schema.alterTable('bill_lines', t => {
     t.integer('shop_id').references('shops.id').onDelete('CASCADE')
     t.bigInteger('discount_paise').notNullable().defaultTo(0) // line discount on price × qty
+    t.bigInteger('taxable_paise').notNullable().defaultTo(0) // value after ALL discounts, before GST: the line's real revenue
   })
   await knex.raw('update bill_lines l set shop_id = b.shop_id from bills b where b.id = l.bill_id')
+  await knex.raw('update bill_lines set taxable_paise = price_paise * qty - discount_paise')
   await knex.raw('alter table bill_lines alter column shop_id set not null')
   await knex.raw('create index bill_lines_shop_bill on bill_lines (shop_id, bill_id)')
   await knex.raw('create index bill_lines_item on bill_lines (item_id)')

@@ -47,7 +47,7 @@ export async function grantApp(knex: Knex, role: string) {
   if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error('Bad role name')
   await knex.raw(`grant usage on schema public to ${role}`)
   await knex.raw(`grant select, insert, update, delete on all tables in schema public to ${role}`)
-  await knex.raw(`grant usage, select on all sequences in schema public to ${role}`)
+  await knex.raw(`grant usage, select, update on all sequences in schema public to ${role}`)
   await knex.raw(`revoke all on knex_migrations, knex_migrations_lock from ${role}`)
   await knex.raw(`grant execute on function app_session(text) to ${role}`)
 }

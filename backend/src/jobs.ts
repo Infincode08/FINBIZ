@@ -6,6 +6,7 @@ import { createBackup } from './backup'
 import { rs } from './bill'
 import { localDate } from './util'
 import type { Knex } from 'knex'
+import { ensureCategory } from './categories'
 
 // Background jobs, driven by a once-a-minute tick. Every job writes a job_runs row with a unique (job, shop, period) key
 // BEFORE it does the work, so overlapping ticks, restarts, or two API instances can never run the same period twice.
@@ -95,8 +96,8 @@ export async function dailyJobs(now = new Date()) {
         if (id) {
           const due = await k('recurring_expenses').where({ shop_id: s.id, active: true }).where('day_of_month', '<=', Number(day.slice(8))).where(b => b.whereNull('last_run_on').orWhereRaw("to_char(last_run_on,'YYYY-MM') <> ?", [day.slice(0, 7)]))
           for (const r of due) {
-            const [cat] = await k('expense_categories').insert({ shop_id: s.id, name: r.category }).onConflict(k.raw('(shop_id, lower(name))')).merge({ name: r.category }).returning('id')
-            await k('expenses').insert({ shop_id: s.id, category: 'recurring', category_id: cat.id, title: r.title, amount: r.amount, mode: 'cash', spent_on: day, recurring_id: r.id })
+            const catId = await ensureCategory(k, s.id, r.category)
+            await k('expenses').insert({ shop_id: s.id, category: 'recurring', category_id: catId, title: r.title, amount: r.amount, mode: 'cash', spent_on: day, recurring_id: r.id })
             await k('recurring_expenses').where({ id: r.id }).update({ last_run_on: day })
           }
           await finish(k, id, 'done', { created: due.length })

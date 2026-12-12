@@ -26,12 +26,16 @@ export const codeFrom = (body?: string) => body?.match(/\b(\d{6})\b/)?.[1] as st
 export type Shop = { token: string; email: string; shopId: number; userId: number }
 let n = 0
 /** Registers a shop through the real API, verifies the email with the mailed code, and logs in. */
-export async function newShop(opts: { activateDays?: number; name?: string } = {}): Promise<Shop> {
+export async function clearLimits() {
+  const o = knexLib({ ...knexfile, connection: process.env.MIGRATION_DATABASE_URL }); await o('rate_limits').del(); await o.destroy()
+}
+export async function newShop(opts: { activateDays?: number; name?: string; pending?: boolean } = {}): Promise<Shop> {
+  await clearLimits() // every test IP is 127.0.0.1; limits are tested explicitly where they matter
   const i = ++n, email = `owner${i}-${randomUUID().slice(0, 6)}@example.com`
   await api().post('/api/auth/register').send({ shopName: opts.name ?? `Shop ${i}`, ownerName: `Owner ${i}`, email, mobile: `98${String(10000000 + i).slice(-8)}`, password: PW, confirmPassword: PW }).expect(202)
   const v = await api().post('/api/auth/verify-email').send({ email, code: codeFrom(await lastMail(email)) }).expect(200)
   const shopId = v.body.shop.id as number
-  if (opts.activateDays !== false) {
+  if (!opts.pending) {
     // activate through the owner's own mechanism: direct SQL stands in for an approved payment in tests that are not about payments
     const o = knexLib({ ...knexfile, connection: process.env.MIGRATION_DATABASE_URL })
     await o('shops').where({ id: shopId }).update({ status: 'active', sub_starts_at: o.fn.now(), sub_expires_at: o.raw(`now() + interval '${opts.activateDays ?? 30} days'`) })

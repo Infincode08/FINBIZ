@@ -68,7 +68,7 @@ items.get('/items/lookup/:code', h(async (req, res) => {
   if (code.length > 64) throw httpError(400, 'This code is not a product code', 'QR_INVALID')
   const it = await req.db('items').where({ shop_id: req.auth.shopId, active: true })
     .where(b => b.where('qr_code', code.toUpperCase()).orWhere('barcode', code).orWhereRaw('lower(sku) = lower(?)', [code]).orWhereRaw('lower(product_code) = lower(?)', [code])).first()
-  if (!it) throw httpError(404, 'No product in your shop matches this code', 'PRODUCT_NOT_FOUND', { code })
+  if (!it) throw httpError(404, 'No product in your shop matches this code', 'PRODUCT_NOT_FOUND', { scanned: code })
   res.json({ item: withMargin(it, await can(req, 'see_profit')) })
 }))
 

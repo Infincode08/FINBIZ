@@ -15,5 +15,5 @@ test('buy 2 get 1 on a category gives the cheapest piece free', () => {
   expect(offerDiscount(o, [shirt, jeans])).toEqual({ discount: 50000 })
 })
 test('expired offer is refused', () => {
-  expect(offerDiscount({ ...base, ends_at: new Date(2020, 0, 1) }, [shirt, jeans])).toEqual({ error: 'This offer is not active' })
+  expect(offerDiscount({ ...base, ends_at: new Date(2020, 0, 1) }, [shirt, jeans])).toEqual({ error: 'This offer has expired' })
 })

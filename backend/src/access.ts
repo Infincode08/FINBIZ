@@ -33,7 +33,7 @@ export const moduleOf = (path: string) => MODULE_OF.find(([re]) => re.test(path)
 export const moduleOn = (modules: Record<string, boolean> | null, m: Module) => modules?.[m] !== false
 
 /** Writes that stay open when the shop is read-only: account, subscription renewal, notification housekeeping. */
-export const WRITE_ALWAYS = /^\/(me|subscription|notifications|devices)\b/
+export const WRITE_ALWAYS = /^\/(me|subscription|notifications|devices|backups)\b/
 
 // ---- shop roles ----
 export const PERMISSIONS = [

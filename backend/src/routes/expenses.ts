@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { must } from '../perm'
 import { saveUpload } from '../storage'
 import { csv, rupees } from '../csv'
+import { ensureCategory } from '../categories'
 import { h, httpError, id, like, localDate, paise, parse, ymd } from '../util'
 import type { Request } from 'express'
 
@@ -15,8 +16,8 @@ expenses.get('/expense-categories', h(async (req, res) => {
 expenses.post('/expense-categories', h(async (req, res) => {
   await must(req, 'manage_expenses')
   const { name } = parse(z.object({ name: z.string().trim().min(1, 'Enter a category name').max(60) }), req.body)
-  const [c] = await req.db('expense_categories').insert({ shop_id: req.auth.shopId, name }).onConflict(req.db.raw('(shop_id, lower(name))')).merge({ name }).returning('*')
-  res.status(201).json({ category: c })
+  const cid = await ensureCategory(req.db, req.auth.shopId!, name)
+  res.status(201).json({ category: await req.db('expense_categories').where({ id: cid }).first() })
 }))
 expenses.delete('/expense-categories/:id', h(async (req, res) => {
   await must(req, 'manage_expenses')
@@ -65,8 +66,7 @@ async function categoryId(req: Request, b: { categoryId?: number; categoryName?:
     return b.categoryId
   }
   if (b.categoryName) {
-    const [c] = await req.db('expense_categories').insert({ shop_id: req.auth.shopId, name: b.categoryName }).onConflict(req.db.raw('(shop_id, lower(name))')).merge({ name: b.categoryName }).returning('id')
-    return c.id as number
+    return ensureCategory(req.db, req.auth.shopId!, b.categoryName)
   }
   throw httpError(400, 'Pick or create a category', 'VALIDATION')
 }

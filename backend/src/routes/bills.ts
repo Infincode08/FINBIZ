@@ -113,7 +113,7 @@ bills.post('/bills', h(async (req, res) => {
     subtotal: p.totals.sub, discount: p.totals.disc, taxable: p.totals.taxable, cgst: p.totals.cgst, sgst: p.totals.sgst, igst: p.totals.igst,
     round_off: p.totals.roundOff, total, cost: p.totals.cost, profit: p.totals.profit,
   }).returning('*')
-  await k('bill_lines').insert(p.lines.map(l => ({ bill_id: bill.id, shop_id: sid, item_id: l.itemId, name: l.name, hsn: l.hsn, gst_rate: l.gst, qty: l.qty, price_paise: l.price, cost_paise: l.cost, discount_paise: l.disc ?? 0 })))
+  await k('bill_lines').insert(p.lines.map((l, i) => ({ taxable_paise: p.totals.lineTaxable[i], bill_id: bill.id, shop_id: sid, item_id: l.itemId, name: l.name, hsn: l.hsn, gst_rate: l.gst, qty: l.qty, price_paise: l.price, cost_paise: l.cost, discount_paise: l.disc ?? 0 })))
   await k('shops').where({ id: sid }).increment('next_bill_seq', 1)
   for (const l of p.lines) if (l.itemId) await moveStock(k, { shopId: sid, itemId: l.itemId, change: -l.qty, reason: 'sale', refType: 'bill', refId: bill.id, userId: req.auth.userId })
   if (paid > 0) await k('payments').insert({ shop_id: sid, customer_id: customerId, bill_id: bill.id, amount: paid, mode: b.payMode, kind: 'bill', created_by: req.auth.userId })
