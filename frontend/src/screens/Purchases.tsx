@@ -1,304 +1,65 @@
-import { useNavigate } from 'react-router-dom'
-// Stitch screen: M Purchases _ Suppliers - Sharma Garments
+import { useState } from 'react'
+import { post, useApi } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { useI18n } from '../lib/i18n'
+import { dmy, rs, toPaise, today } from '../lib/money'
+import { Btn, Card, Chip, Empty, Failed, Field, Icon, Page, Pill, Row, Section, Select, Sheet, Spinner, toast, useAction } from '../ui'
+
+const tone = (s: string) => ({ received: 'green', partial: 'amber', cancelled: 'red', draft: 'slate', ordered: 'violet' } as const)[s as 'received'] ?? 'slate'
 export default function Purchases() {
-  const nav = useNavigate()
+  const { t } = useI18n(); const { can, readOnly } = useAuth()
+  const d = useApi('/purchases'), sup = useApi('/suppliers')
+  const [make, setMake] = useState(false), [recv, setRecv] = useState<any>(null), [sheet, setSheet] = useState(false)
+  const a = useAction()
+  const edit = can('manage_purchases') && !readOnly
   return (
-    <div className="bg-background text-on-background min-h-screen pb-24">
-      {/* TopAppBar */}
-      <header className="sticky top-0 z-40 w-full bg-surface-container-lowest dark:bg-inverse-surface shadow-sm dark:shadow-none">
-        <div className="flex justify-between items-center w-full px-4 py-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-primary-fixed flex items-center justify-center shrink-0 text-primary">
-              <span className="material-symbols-outlined">storefront</span>
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-title-md text-title-md font-bold tracking-tight text-on-surface dark:text-inverse-on-surface truncate">
-                Sharma Garments, Jaipur
-              </h1>
-              <p className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                Purchases &amp; Suppliers
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button className="px-2.5 py-1.5 rounded-lg bg-surface-container-low text-on-surface font-label-sm text-label-sm hover:bg-surface-container-high active:scale-95 transition-all duration-200" type="button">
-              EN / हि
-            </button>
-            <button onClick={(e) => { e.preventDefault(); nav('/automation') }} aria-label="Notifications" className="w-10 h-10 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low active:scale-95 transition-all duration-200 relative" type="button">
-              <span className="material-symbols-outlined">notifications</span>
-              <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-error" />
-            </button>
-          </div>
-        </div>
-      </header>
-      {/* Main Content */}
-      <main className="px-4 pt-4 max-w-2xl mx-auto space-y-5">
-        {/* Two-Tab Switcher */}
-        <div aria-label="Purchases and Suppliers" className="bg-surface-container-low p-1 rounded-xl grid grid-cols-2 gap-1" role="tablist">
-          <button aria-controls="panel-purchases" aria-selected="true" className="h-11 rounded-lg bg-surface-container-lowest text-primary font-label-lg text-label-lg shadow-sm transition-all duration-200 flex items-center justify-center gap-2" id="tab-purchases" role="tab" type="button">
-            <span className="material-symbols-outlined text-[20px]">receipt</span>
-            <span>Purchases</span>
-          </button>
-          <button aria-controls="panel-suppliers" aria-selected="false" className="h-11 rounded-lg text-on-surface-variant font-label-lg text-label-lg hover:text-on-surface transition-all duration-200 flex items-center justify-center gap-2" id="tab-suppliers" role="tab" type="button">
-            <span className="material-symbols-outlined text-[20px]">local_shipping</span>
-            <span>Suppliers</span>
-          </button>
-        </div>
-        {/* PURCHASES TAB PANEL */}
-        <section aria-labelledby="tab-purchases" className="space-y-6" id="panel-purchases" role="tabpanel">
-          {/* 1. Prominent Scan Purchase Bill Card */}
-          <button className="w-full text-left bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm hover:bg-surface-container-low active:scale-[0.99] transition-all duration-200 flex items-center justify-between gap-4" type="button">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shrink-0 shadow-sm">
-                <span className="material-symbols-outlined">photo_camera</span>
-              </div>
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-title-md text-title-md text-on-surface">Scan purchase bill</span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">
-                    ⚡ Auto
-                  </span>
-                </div>
-                <p className="font-body-sm text-body-sm text-on-surface-variant">
-                  we read items and prices from the photo
-                </p>
-              </div>
-            </div>
-            <span className="material-symbols-outlined text-on-surface-variant shrink-0">chevron_right</span>
-          </button>
-          {/* 2. Draft Purchase Orders Section */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <h2 className="font-headline-sm text-headline-sm text-on-surface">Draft purchase orders</h2>
-                <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-primary font-label-sm text-label-sm">2</span>
-              </div>
-              <span className="font-label-sm text-label-sm text-on-surface-variant">Auto-created</span>
-            </div>
-            <div className="space-y-3">
-              {/* Draft PO 1 */}
-              <div className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant">PO #1042</span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">⚡ Auto</span>
-                    </div>
-                    <h3 className="font-title-md text-title-md text-on-surface">Cotton Formal Shirts (40 pcs)</h3>
-                    <p className="font-body-sm text-body-sm text-on-surface-variant">To: Oswal Textiles, Johari Bazar</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-title-md text-title-md text-on-surface tabular-nums">₹22,400</p>
-                    <p className="font-body-sm text-body-sm text-on-surface-variant">Est. total</p>
-                  </div>
-                </div>
-                <button className="w-full h-12 rounded-xl bg-secondary text-on-secondary font-label-lg text-label-lg flex items-center justify-center gap-2 hover:opacity-95 active:scale-95 transition-all duration-200" type="button">
-                  <span className="material-symbols-outlined text-[20px]">chat</span>
-                  <span>Send on WhatsApp</span>
-                </button>
-              </div>
-              {/* Draft PO 2 */}
-              <div className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant">PO #1043</span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">⚡ Auto</span>
-                    </div>
-                    <h3 className="font-title-md text-title-md text-on-surface">Slim Fit Denim Jeans (25 pcs)</h3>
-                    <p className="font-body-sm text-body-sm text-on-surface-variant">To: Mahaveer Apparels, MI Road</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-title-md text-title-md text-on-surface tabular-nums">₹18,750</p>
-                    <p className="font-body-sm text-body-sm text-on-surface-variant">Est. total</p>
-                  </div>
-                </div>
-                <button className="w-full h-12 rounded-xl bg-secondary text-on-secondary font-label-lg text-label-lg flex items-center justify-center gap-2 hover:opacity-95 active:scale-95 transition-all duration-200" type="button">
-                  <span className="material-symbols-outlined text-[20px]">chat</span>
-                  <span>Send on WhatsApp</span>
-                </button>
-              </div>
-            </div>
-          </div>
-          {/* 3. Purchase Entries List */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-headline-sm text-headline-sm text-on-surface">Purchase entries</h2>
-              <button className="font-label-md text-label-md text-primary hover:underline" type="button">View all</button>
-            </div>
-            <div className="space-y-2.5">
-              {/* Entry 1 */}
-              <div className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm flex items-center justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-title-md text-title-md text-on-surface truncate">Oswal Textiles</h3>
-                  </div>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                    28 Cotton Shirts, 15 Linen Kurtas
-                  </p>
-                  <p className="font-label-sm text-label-sm text-outline">14 May 2025 • Bill #OSW-882</p>
-                </div>
-                <div className="text-right shrink-0 space-y-1.5">
-                  <p className="font-title-md text-title-md text-on-surface tabular-nums">₹24,600</p>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">
-                    Paid
-                  </span>
-                </div>
-              </div>
-              {/* Entry 2 */}
-              <div className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm flex items-center justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-title-md text-title-md text-on-surface truncate">Mahaveer Apparels</h3>
-                  </div>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                    20 Slim Fit Denim, 12 Chinos
-                  </p>
-                  <p className="font-label-sm text-label-sm text-outline">11 May 2025 • Bill #MA-419</p>
-                </div>
-                <div className="text-right shrink-0 space-y-1.5">
-                  <p className="font-title-md text-title-md text-on-surface tabular-nums">₹18,500</p>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm">
-                    Due
-                  </span>
-                </div>
-              </div>
-              {/* Entry 3 */}
-              <div className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm flex items-center justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-title-md text-title-md text-on-surface truncate">Jaipur Ethnic Hub</h3>
-                  </div>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                    18 Bandhani Dupattas, 10 Kurtis
-                  </p>
-                  <p className="font-label-sm text-label-sm text-outline">08 May 2025 • Bill #JEH-109</p>
-                </div>
-                <div className="text-right shrink-0 space-y-1.5">
-                  <p className="font-title-md text-title-md text-on-surface tabular-nums">₹14,200</p>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">
-                    Paid
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-        {/* SUPPLIERS TAB PANEL (Hidden by default) */}
-        <section aria-labelledby="tab-suppliers" className="hidden space-y-3" id="panel-suppliers" role="tabpanel">
-          <div className="flex items-center justify-between">
-            <h2 className="font-headline-sm text-headline-sm text-on-surface">Your suppliers (4)</h2>
-            <span className="font-label-sm text-label-sm text-error">Total due: ₹31,700</span>
-          </div>
-          <div className="space-y-3">
-            {/* Supplier Card 1 */}
-            <div className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <h3 className="font-title-md text-title-md text-on-surface truncate">Mahaveer Apparels</h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">+91 98290 44120</p>
-                  <p className="font-body-sm text-body-sm text-on-surface">
-                    Items: <span className="text-on-surface-variant">Slim Fit Denim, Chinos</span>
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="font-title-md text-title-md text-error tabular-nums">₹18,500 due</p>
-                  <p className="font-label-sm text-label-sm text-outline mt-0.5">Last: 11 May 2025</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <a className="flex-1 h-11 rounded-xl bg-surface-container-low text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 hover:bg-surface-container-high active:scale-95 transition-all duration-200" href="tel:+919829044120">
-                  <span className="material-symbols-outlined text-[20px]">call</span>
-                  <span>Call</span>
-                </a>
-                <button className="flex-1 h-11 rounded-xl bg-secondary-container text-on-secondary-container font-label-lg text-label-lg flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition-all duration-200" type="button">
-                  <span className="material-symbols-outlined text-[20px]">chat</span>
-                  <span>WhatsApp</span>
-                </button>
-              </div>
-            </div>
-            {/* Supplier Card 2 */}
-            <div className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <h3 className="font-title-md text-title-md text-on-surface truncate">Oswal Textiles</h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">+91 94140 77319</p>
-                  <p className="font-body-sm text-body-sm text-on-surface">
-                    Items: <span className="text-on-surface-variant">Formal Shirts, Linen Kurtas</span>
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="font-title-md text-title-md text-secondary tabular-nums">₹0 due</p>
-                  <p className="font-label-sm text-label-sm text-outline mt-0.5">Last: 14 May 2025</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <a className="flex-1 h-11 rounded-xl bg-surface-container-low text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 hover:bg-surface-container-high active:scale-95 transition-all duration-200" href="tel:+919414077319">
-                  <span className="material-symbols-outlined text-[20px]">call</span>
-                  <span>Call</span>
-                </a>
-                <button className="flex-1 h-11 rounded-xl bg-secondary-container text-on-secondary-container font-label-lg text-label-lg flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition-all duration-200" type="button">
-                  <span className="material-symbols-outlined text-[20px]">chat</span>
-                  <span>WhatsApp</span>
-                </button>
-              </div>
-            </div>
-            {/* Supplier Card 3 */}
-            <div className="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/40 shadow-sm space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <h3 className="font-title-md text-title-md text-on-surface truncate">Pinkcity Knitwear</h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">+91 97821 12098</p>
-                  <p className="font-body-sm text-body-sm text-on-surface">
-                    Items: <span className="text-on-surface-variant">Polo T-Shirts, Cotton Vests</span>
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="font-title-md text-title-md text-error tabular-nums">₹13,200 due</p>
-                  <p className="font-label-sm text-label-sm text-outline mt-0.5">Last: 04 May 2025</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <a className="flex-1 h-11 rounded-xl bg-surface-container-low text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 hover:bg-surface-container-high active:scale-95 transition-all duration-200" href="tel:+919782112098">
-                  <span className="material-symbols-outlined text-[20px]">call</span>
-                  <span>Call</span>
-                </a>
-                <button className="flex-1 h-11 rounded-xl bg-secondary-container text-on-secondary-container font-label-lg text-label-lg flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition-all duration-200" type="button">
-                  <span className="material-symbols-outlined text-[20px]">chat</span>
-                  <span>WhatsApp</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-      {/* Toast Notification */}
-      <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 hidden bg-inverse-surface text-inverse-on-surface px-4 py-2.5 rounded-xl shadow-lg font-body-sm text-body-sm whitespace-nowrap" id="toast">
-      </div>
-      {/* BottomNavBar */}
-      <nav aria-label="Primary Navigation" className="fixed bottom-0 left-0 w-full z-50 bg-surface-container-lowest dark:bg-inverse-surface shadow-sm dark:shadow-none flex justify-around items-center px-2 py-2">
-        <a onClick={(e) => { e.preventDefault(); nav('/') }} className="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-3 py-1.5 hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface active:scale-95 transition-all duration-200" href="#">
-          <span className="material-symbols-outlined">home</span>
-          <span className="font-label-sm text-label-sm mt-0.5">Home</span>
-        </a>
-        <a onClick={(e) => { e.preventDefault(); nav('/billing') }} className="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-3 py-1.5 hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface active:scale-95 transition-all duration-200" href="#">
-          <span className="material-symbols-outlined">receipt_long</span>
-          <span className="font-label-sm text-label-sm mt-0.5">Billing</span>
-        </a>
-        <a onClick={(e) => { e.preventDefault(); nav('/stock') }} aria-current="page" className="flex flex-col items-center justify-center bg-primary-fixed dark:bg-primary-container text-primary dark:text-on-primary-container rounded-xl px-3 py-1.5 font-semibold active:scale-95 transition-all duration-200" href="#">
-          <span className="material-symbols-outlined" style={{fontVariationSettings: '"FILL" 1'}}>inventory_2</span>
-          <span className="font-label-sm text-label-sm mt-0.5">Stock</span>
-        </a>
-        <a onClick={(e) => { e.preventDefault(); nav('/customers') }} className="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-3 py-1.5 hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface active:scale-95 transition-all duration-200" href="#">
-          <span className="material-symbols-outlined">group</span>
-          <span className="font-label-sm text-label-sm mt-0.5">Customers</span>
-        </a>
-        <a onClick={(e) => { e.preventDefault(); nav('/more') }} className="flex flex-col items-center justify-center text-on-surface-variant dark:text-surface-variant px-3 py-1.5 hover:bg-surface-container-low dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-inverse-on-surface active:scale-95 transition-all duration-200" href="#">
-          <span className="material-symbols-outlined">menu</span>
-          <span className="font-label-sm text-label-sm mt-0.5">More</span>
-        </a>
-      </nav>
-    </div>
-    
-  )
+    <Page title={t('Purchases')} back="/more" right={edit ? <button aria-label={t('New order')} onClick={() => setMake(true)} className="flex h-10 w-10 items-center justify-center"><Icon n="add" /></button> : null}>
+      {edit && <Btn variant="soft" busy={a.busy} className="mb-4 w-full" onClick={async () => { const r = await a.run(() => post('/purchases/drafts')); if (r) { toast(t('{n} draft orders created for low-stock items', { n: r.created?.length ?? 0 })); d.reload() } }}><Icon n="auto_fix_high" />{t('Draft orders for low stock')}</Btn>}
+      {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
+      {d.data && <Card className="py-1">{d.data.purchases.length === 0 ? <Empty icon="local_shipping" text="No purchase orders yet." /> : d.data.purchases.map((p: any) => <Row key={p.id} onClick={() => setRecv(p)} left={`${p.po_no ?? 'PO'} · ${p.supplier_name ?? t('No supplier')}`} sub={`${dmy(p.bill_date)} · ${p.lines.length} ${t('products')}`} right={<><div className="tnum font-semibold">{rs(p.total)}</div><Pill tone={tone(p.status)}>{t(p.status)}</Pill></>} />)}</Card>}
+      <Section title="Suppliers" right={edit ? <button className="text-sm font-medium text-brand" onClick={() => setSheet(true)}>{t('Add')}</button> : undefined}><Card className="py-1">{sup.data?.suppliers.length ? sup.data.suppliers.map((s: any) => <Row key={s.id} left={s.name} sub={s.mobile} right={s.owed > 0 ? <span className="tnum text-sm font-semibold text-amber-700">{t('Owe')} {rs(s.owed)}</span> : undefined} />) : <Empty text="No suppliers yet." />}</Card></Section>
+      <NewOrder open={make} suppliers={sup.data?.suppliers ?? []} onClose={() => setMake(false)} done={() => { setMake(false); d.reload() }} />
+      {recv && <Receive p={recv} edit={edit} onClose={() => setRecv(null)} done={() => { setRecv(null); d.reload() }} />}
+      <SupplierSheet open={sheet} onClose={() => setSheet(false)} done={() => { setSheet(false); sup.reload() }} />
+    </Page>)
 }
+
+function SupplierSheet({ open, onClose, done }: { open: boolean; onClose: () => void; done: () => void }) {
+  const { t } = useI18n(); const a = useAction(); const [f, setF] = useState({ name: '', mobile: '' })
+  return <Sheet open={open} title="Add supplier" onClose={onClose}><Field label="Name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} error={a.fields.name} /><Field label="Mobile" type="tel" inputMode="numeric" maxLength={10} value={f.mobile} onChange={e => setF({ ...f, mobile: e.target.value })} />
+    <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => post('/suppliers', f), t('Saved')); if (r) { setF({ name: '', mobile: '' }); done() } }}>{t('Save')}</Btn></Sheet>
+}
+
+function NewOrder({ open, suppliers, onClose, done }: { open: boolean; suppliers: any[]; onClose: () => void; done: () => void }) {
+  const { t } = useI18n(); const a = useAction()
+  const [q, setQ] = useState(''), [sup, setSup] = useState(''), [lines, setLines] = useState<{ itemId: number; name: string; qty: string; cost: string }[]>([])
+  const items = useApi(open && q.length > 0 ? `/items?limit=8&q=${encodeURIComponent(q)}` : null)
+  return <Sheet open={open} title="New purchase order" onClose={onClose}>
+    <Select label="Supplier" value={sup} onChange={e => setSup(e.target.value)}><option value="">{t('None')}</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+    <Field label="Add product" placeholder={t('Search product')} value={q} onChange={e => setQ(e.target.value)} />
+    {items.data?.items.map((i: any) => <button key={i.id} className="mb-1 block w-full rounded-lg bg-slate-50 p-2 text-left" onClick={() => { if (!lines.some(l => l.itemId === i.id)) setLines([...lines, { itemId: i.id, name: i.name, qty: '1', cost: i.cost_paise ? String(i.cost_paise / 100) : '' }]); setQ('') }}>{i.name}</button>)}
+    {lines.map((l, i) => <div key={l.itemId} className="mb-2 flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-sm">{l.name}</span>
+      <input aria-label={t('Quantity')} inputMode="numeric" value={l.qty} onChange={e => setLines(lines.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} className="h-10 w-16 rounded-lg border-slate-300" />
+      <input aria-label={t('Cost (₹)')} inputMode="decimal" placeholder="₹" value={l.cost} onChange={e => setLines(lines.map((x, j) => j === i ? { ...x, cost: e.target.value } : x))} className="h-10 w-20 rounded-lg border-slate-300" />
+      <button aria-label={t('Remove')} onClick={() => setLines(lines.filter((_, j) => j !== i))}><Icon n="close" /></button></div>)}
+    <Btn busy={a.busy} disabled={!lines.length} className="mt-2 w-full" onClick={async () => {
+      const ls = lines.map(l => ({ itemId: l.itemId, qty: Number(l.qty), costPaise: toPaise(l.cost || '0') })); if (ls.some(l => !Number.isInteger(l.qty) || l.qty < 1 || l.costPaise === null)) return toast(t('Check quantity and cost on every line'), true)
+      const r = await a.run(() => post('/purchases', { supplierId: sup ? Number(sup) : undefined, billDate: today(), lines: ls }), t('Order created')); if (r) { setLines([]); done() } }}>{t('Create order')}</Btn></Sheet>
+}
+
+function Receive({ p, edit, onClose, done }: { p: any; edit: boolean; onClose: () => void; done: () => void }) {
+  const { t } = useI18n(); const a = useAction()
+  const open = ['draft', 'ordered', 'partial'].includes(p.status)
+  const [qty, setQty] = useState<Record<number, string>>({}), [paid, setPaid] = useState('')
+  const [key] = useState(() => crypto.randomUUID()) // a retry of the same receipt can never add stock twice
+  return <Sheet open title={p.po_no ?? 'Order'} onClose={onClose}>
+    <p className="mb-2 text-sm text-slate-500">{p.supplier_name ?? t('No supplier')} · {rs(p.total)} · {t('Paid')} {rs(p.paid)}</p>
+    {p.lines.map((l: any) => <div key={l.id} className="mb-2 flex items-center gap-2 border-b border-slate-100 pb-2"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{l.name}</p><p className="text-xs text-slate-500">{t('Ordered')} {l.qty} · {t('Received')} {l.received}</p></div>
+      {open && edit && l.received < l.qty && <input aria-label={t('Receive now')} inputMode="numeric" placeholder={String(l.qty - l.received)} value={qty[l.id] ?? ''} onChange={e => setQty({ ...qty, [l.id]: e.target.value })} className="h-10 w-20 rounded-lg border-slate-300" />}</div>)}
+    {open && edit && <><Field label="Paid to supplier now (₹)" inputMode="decimal" value={paid} onChange={e => setPaid(e.target.value)} />
+      <Btn busy={a.busy} className="w-full" onClick={async () => {
+        const ls = p.lines.map((l: any) => ({ lineId: l.id, qty: qty[l.id] === undefined || qty[l.id] === '' ? l.qty - l.received : Number(qty[l.id]) })).filter((l: any) => l.qty > 0); if (!ls.length || ls.some((l: any) => !Number.isInteger(l.qty))) return toast(t('Enter whole numbers'), true)
+        const r = await a.run(() => post(`/purchases/${p.id}/receive`, { idempotencyKey: key, lines: ls, paidPaise: toPaise(paid || '0') ?? 0 }), t('Stock updated')); if (r) done() }}>{t('Receive goods')}</Btn>
+      <Btn variant="ghost" busy={a.busy} className="mt-2 w-full !text-red-600" onClick={async () => { const r = await a.run(() => post(`/purchases/${p.id}/cancel`), t('Order cancelled')); if (r) done() }}>{t('Cancel order')}</Btn></>}</Sheet>
+}
+void Chip

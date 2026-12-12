@@ -1,140 +1,63 @@
-import { useNavigate } from 'react-router-dom'
-// Stitch screen: T07 Customers & Udhaar (khata)
-export default function Customers() {
-  const nav = useNavigate()
+import { useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { post, put, useApi } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { useI18n } from '../lib/i18n'
+import { dmy, rs, toPaise } from '../lib/money'
+import { waLink } from '../lib/receipt'
+import { Btn, Card, Chip, Empty, Failed, Field, Icon, Page, Row, Sheet, Spinner, toast, useAction } from '../ui'
+import { statusPill } from './Bills'
+
+export function Customers() {
+  const { t } = useI18n(); const nav = useNavigate(); const { can, readOnly } = useAuth()
+  const [sp, setSp] = useSearchParams(); const seg = sp.get('segment') ?? ''
+  const [q, setQ] = useState(''), [add, setAdd] = useState(false)
+  const d = useApi(`/customers?limit=200${q ? `&q=${encodeURIComponent(q)}` : ''}${seg ? `&segment=${seg}` : ''}`)
   return (
-    <div className="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
-      <div className="min-h-screen w-full max-w-[390px] sm:max-w-lg mx-auto bg-light-background dark:bg-dark-background flex flex-col relative pb-24">
-        {/* Top Header */}
-        <header className="sticky top-0 z-20 bg-light-background dark:bg-dark-background border-b border-light-outline-variant dark:border-dark-outline-variant px-page-margin pt-3 pb-3 flex flex-col gap-gutter-sm">
-          <div className="flex items-center justify-between gap-gutter-sm">
-            <h1 data-design-text-token="headline-md" className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Customers &amp; Khata</h1>
-            <button type="button" className="inline-flex items-center gap-1 h-9 px-3 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">person_add</span>
-              <span>Add</span>
-            </button>
-          </div>
-          {/* Search */}
-          <div className="flex items-center gap-gutter-xs rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 min-h-[48px]">
-            <span className="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">search</span>
-            <input type="search" placeholder="Search customer name or mobile..." aria-label="Search customer name or mobile" className="flex-1 bg-transparent border-0 p-0 text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant focus:ring-0" />
-          </div>
-          {/* Segment Chips with Auto badge */}
-          <div className="flex items-center gap-gutter-xs overflow-x-auto pb-0.5" role="tablist" aria-label="Customer segments">
-            <button type="button" role="tab" aria-selected="true" className="shrink-0 h-9 px-3.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md">All</button>
-            <button type="button" role="tab" aria-selected="false" className="shrink-0 h-9 px-3.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-md">Udhaar due</button>
-            <button type="button" role="tab" aria-selected="false" className="shrink-0 h-9 px-3.5 rounded-full bg-light-surface border border-light-outline-variant text-light-on-surface font-label text-label-md inline-flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px] text-light-primary" style={{fontVariationSettings: '"FILL" 1'}} aria-hidden="true">bolt</span>
-              <span>VIP</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" className="shrink-0 h-9 px-3.5 rounded-full bg-light-surface border border-light-outline-variant text-light-on-surface font-label text-label-md">Regular</button>
-            <button type="button" role="tab" aria-selected="false" className="shrink-0 h-9 px-3.5 rounded-full bg-light-surface border border-light-outline-variant text-light-on-surface font-label text-label-md">60d inactive</button>
-          </div>
-        </header>
-        <main className="flex-1 px-page-margin pt-gutter-md flex flex-col gap-gutter-md">
-          {/* Top Summary Cards */}
-          <section aria-label="Customer and Udhaar totals" className="grid grid-cols-2 gap-gutter-sm items-stretch">
-            <article className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-0.5">
-              <span data-design-text-token="label-sm" className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Total customers</span>
-              <span data-design-text-token="headline-md" className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">1,240</span>
-            </article>
-            <article className="rounded-lg bg-warning-container text-on-warning-container p-gutter-md shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex flex-col gap-0.5">
-              <span data-design-text-token="label-sm" className="font-label text-label-sm">Udhaar to collect</span>
-              <span data-design-text-token="headline-md" className="font-headline text-headline-md tabular-nums">₹18,300</span>
-            </article>
-          </section>
-          {/* Auto Reminder Card */}
-          <article className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md shadow-[0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-between gap-gutter-sm">
-            <div className="flex items-center gap-gutter-sm min-w-0">
-              <div className="w-10 h-10 rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[20px]" style={{fontVariationSettings: '"FILL" 1'}} aria-hidden="true">bolt</span>
-              </div>
-              <div className="flex flex-col min-w-0">
-                <span data-design-text-token="label-lg" className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Auto WhatsApp reminders</span>
-                <span data-design-text-token="body-sm" className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Every Monday 10:00 AM</span>
-              </div>
-            </div>
-            <span data-design-text-token="label-sm" className="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container shrink-0">ON</span>
-          </article>
-          {/* Customer Rows */}
-          <section aria-label="Customer directory" className="flex flex-col gap-gutter-sm">
-            <ul className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
-              <li role="button" onClick={(e) => { e.preventDefault(); nav('/customers/1') }} className="p-gutter-md flex items-center justify-between gap-gutter-sm">
-                <div className="flex items-center gap-gutter-sm min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-warning-container text-on-warning-container flex items-center justify-center font-title text-title-md shrink-0">RJ</div>
-                  <div className="flex flex-col min-w-0">
-                    <span data-design-text-token="title-md" className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Rakesh Jain</span>
-                    <span data-design-text-token="body-sm" className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">98290 11234 • Spent ₹24,500 • Today</span>
-                  </div>
-                </div>
-                <div className="flex flex-col items-end gap-0.5 shrink-0">
-                  <span data-design-text-token="title-md" className="font-title text-title-md text-on-warning-container dark:text-warning-container tabular-nums">₹3,200</span>
-                  <span data-design-text-token="label-sm" className="font-label text-label-sm text-light-on-surface-variant">Udhaar due</span>
-                </div>
-              </li>
-              <li role="button" onClick={(e) => { e.preventDefault(); nav('/customers/1') }} className="p-gutter-md flex items-center justify-between gap-gutter-sm">
-                <div className="flex items-center gap-gutter-sm min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center font-title text-title-md shrink-0">AV</div>
-                  <div className="flex flex-col min-w-0">
-                    <span data-design-text-token="title-md" className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Anjali Verma</span>
-                    <span data-design-text-token="body-sm" className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">98290 45120 • Spent ₹38,400 • Today</span>
-                  </div>
-                </div>
-                <span data-design-text-token="label-sm" className="font-label text-label-sm px-2 py-0.5 rounded-full bg-success-container text-on-success-container shrink-0">VIP • Clear</span>
-              </li>
-              <li role="button" onClick={(e) => { e.preventDefault(); nav('/customers/1') }} className="p-gutter-md flex items-center justify-between gap-gutter-sm">
-                <div className="flex items-center gap-gutter-sm min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-warning-container text-on-warning-container flex items-center justify-center font-title text-title-md shrink-0">MK</div>
-                  <div className="flex flex-col min-w-0">
-                    <span data-design-text-token="title-md" className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Mahesh Khandelwal</span>
-                    <span data-design-text-token="body-sm" className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">94140 77812 • Spent ₹19,200 • 4 days ago</span>
-                  </div>
-                </div>
-                <div className="flex flex-col items-end gap-0.5 shrink-0">
-                  <span data-design-text-token="title-md" className="font-title text-title-md text-on-warning-container dark:text-warning-container tabular-nums">₹5,400</span>
-                  <span data-design-text-token="label-sm" className="font-label text-label-sm text-light-on-surface-variant">Udhaar due</span>
-                </div>
-              </li>
-            </ul>
-          </section>
-        </main>
-        {/* Bottom Navigation (5 Tabs, Customers Active) */}
-        <nav aria-label="Primary navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] sm:max-w-lg z-20 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant px-2 py-1.5">
-          <ul data-component-id="list-interactive" data-component-type="list" data-component-variant="interactive" className="grid grid-cols-5 items-center">
-            <li>
-              <a onClick={(e) => { e.preventDefault(); nav('/') }} href="#" className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
-                <span data-design-text-token="label-sm" className="font-label text-label-sm">Home</span>
-              </a>
-            </li>
-            <li>
-              <a onClick={(e) => { e.preventDefault(); nav('/billing') }} href="#" className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
-                <span data-design-text-token="label-sm" className="font-label text-label-sm">Billing</span>
-              </a>
-            </li>
-            <li>
-              <a onClick={(e) => { e.preventDefault(); nav('/stock') }} href="#" className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">inventory_2</span>
-                <span data-design-text-token="label-sm" className="font-label text-label-sm">Stock</span>
-              </a>
-            </li>
-            <li>
-              <a onClick={(e) => { e.preventDefault(); nav('/customers') }} href="#" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-light-primary dark:text-dark-primary">
-                <span className="material-symbols-outlined text-[22px]" style={{fontVariationSettings: '"FILL" 1'}} aria-hidden="true">group</span>
-                <span data-design-text-token="label-sm" className="font-label text-label-sm">Customers</span>
-              </a>
-            </li>
-            <li>
-              <a onClick={(e) => { e.preventDefault(); nav('/more') }} href="#" className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">menu</span>
-                <span data-design-text-token="label-sm" className="font-label text-label-sm">More</span>
-              </a>
-            </li>
-          </ul>
-        </nav>
-      </div>
-    </div>
-    
-  )
+    <Page title={t('Customers')} right={can('manage_customers') && !readOnly ? <button aria-label={t('Add customer')} onClick={() => setAdd(true)} className="flex h-10 w-10 items-center justify-center rounded-full active:bg-white/10"><Icon n="person_add" /></button> : null}>
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search name or mobile')} className="mb-3 h-12 w-full rounded-xl border-slate-300" />
+      <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">{[['', 'All'], ['due', 'Udhaar'], ['overdue', 'Overdue'], ['vip', 'VIP'], ['new', 'New'], ['inactive', 'Inactive']].map(([k, l]) => <Chip key={k} on={seg === k} onClick={() => setSp(k ? { segment: k } : {})}>{t(l)}</Chip>)}</div>
+      {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
+      {d.data && <>
+        <Card className="mb-3 flex justify-between"><div><p className="text-xs text-slate-500">{t('Customers')}</p><p className="text-xl font-bold">{d.data.totals.customers}</p></div><div className="text-right"><p className="text-xs text-slate-500">{t('Total udhaar')}</p><p className="tnum text-xl font-bold text-amber-700">{rs(d.data.totals.udhaar)}</p></div></Card>
+        <Card className="py-1">{d.data.customers.length === 0 ? <Empty icon="group" text="No customers here yet. They are added when you bill with a mobile number." /> : d.data.customers.map((c: any) => <Row key={c.id} onClick={() => nav(`/customers/${c.id}`)} left={c.name} sub={c.mobile} right={c.balance > 0 ? <><div className="tnum font-semibold text-amber-700">{rs(c.balance)}</div><span className="text-xs text-slate-500">{t('udhaar')}</span></> : <span className="text-xs text-slate-500">{c.visits} {t('visits')}</span>} />)}</Card></>}
+      <CustomerSheet open={add} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload() }} />
+    </Page>)
+}
+
+function CustomerSheet({ open, onClose, done, c }: { open: boolean; onClose: () => void; done: () => void; c?: any }) {
+  const { t } = useI18n(); const a = useAction()
+  const [f, setF] = useState({ name: c?.name ?? '', mobile: c?.mobile ?? '', whatsapp: c?.whatsapp ?? '', address: c?.address ?? '' })
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+  return <Sheet open={open} title={c ? 'Edit customer' : 'Add customer'} onClose={onClose}>
+    <Field label="Name" value={f.name} onChange={set('name')} error={a.fields.name} /><Field label="Mobile number" type="tel" inputMode="numeric" maxLength={10} value={f.mobile} onChange={set('mobile')} error={a.fields.mobile} />
+    <Field label="WhatsApp number (if different)" type="tel" inputMode="numeric" maxLength={10} value={f.whatsapp} onChange={set('whatsapp')} error={a.fields.whatsapp} /><Field label="Address" value={f.address} onChange={set('address')} />
+    {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
+    <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => (c ? put(`/customers/${c.id}`, f) : post('/customers', f)), t('Saved')); if (r) done() }}>{t('Save')}</Btn></Sheet>
+}
+
+export function CustomerDetail() {
+  const { t } = useI18n(); const { id } = useParams(); const nav = useNavigate(); const { can, readOnly, me } = useAuth()
+  const d = useApi(`/customers/${id}`)
+  const [pay, setPay] = useState(false), [edit, setEdit] = useState(false), [amt, setAmt] = useState(''), [mode, setMode] = useState('cash')
+  const a = useAction()
+  if (d.loading && !d.data) return <Page title={t('Customer')} back="/customers" nav={false}><Spinner /></Page>
+  if (d.error) return <Page title={t('Customer')} back="/customers" nav={false}><Failed e={d.error} retry={d.reload} /></Page>
+  const { customer: c, ledger, bills } = d.data
+  const remind = () => window.open(waLink(c.whatsapp || c.mobile, t('Namaste {name}, a gentle reminder from {shop}: {amt} is pending. Thank you!', { name: c.name, shop: me?.shop.name ?? '', amt: rs(c.balance) })), '_blank')
+  return (
+    <Page title={c.name} back="/customers" nav={false} right={can('manage_customers') ? <button aria-label={t('Edit')} onClick={() => setEdit(true)} className="flex h-10 w-10 items-center justify-center"><Icon n="edit" /></button> : null}>
+      <Card className="mb-3"><p className="text-sm text-slate-500">{c.mobile}</p><div className="mt-2 flex items-end justify-between"><div><p className="text-xs text-slate-500">{t('Udhaar balance')}</p><p className={`tnum text-3xl font-bold ${c.balance > 0 ? 'text-amber-700' : 'text-green-700'}`}>{rs(c.balance)}</p></div><div className="text-right text-sm text-slate-500"><p>{c.visits} {t('visits')}</p><p>{t('Spent')} {rs(c.spent)}</p></div></div></Card>
+      {c.balance > 0 && <div className="mb-4 grid grid-cols-2 gap-3">{can('record_payment') && <Btn disabled={readOnly} onClick={() => { setAmt(String(c.balance / 100)); setPay(true) }}><Icon n="payments" />{t('Receive payment')}</Btn>}<Btn variant="soft" onClick={remind}><Icon n="chat" />{t('WhatsApp reminder')}</Btn></div>}
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">{t('Khata ledger')}</h2>
+      <Card className="mb-4 py-1">{ledger.length === 0 ? <Empty text="No entries yet." /> : ledger.map((e: any) => <Row key={e.id} left={e.note || (e.amount > 0 ? t('Credit given') : t('Payment received'))} sub={dmy(e.created_at)} right={<><div className={`tnum font-semibold ${e.amount > 0 ? 'text-amber-700' : 'text-green-700'}`}>{e.amount > 0 ? '+' : ''}{rs(e.amount)}</div><div className="tnum text-xs text-slate-500">{t('Bal')} {rs(e.balance)}</div></>} />)}</Card>
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">{t('Bills')}</h2>
+      <Card className="py-1">{bills.length === 0 ? <Empty text="No bills yet." /> : bills.map((b: any) => <Row key={b.id} onClick={() => nav(`/bills/${b.id}`)} left={b.bill_no} sub={dmy(b.created_at)} right={<><div className="tnum font-semibold">{rs(b.total)}</div>{statusPill(b, t)}</>} />)}</Card>
+      <Sheet open={pay} title="Receive payment" onClose={() => setPay(false)}>
+        <p className="mb-3 text-sm text-slate-600">{t('Payment is applied to the oldest unpaid bills first.')}</p>
+        <Field label="Amount (₹)" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} error={a.fields.amountPaise} />
+        <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={mode === m} onClick={() => setMode(m)}>{t(m[0].toUpperCase() + m.slice(1))}</Chip>)}</div>
+        <Btn busy={a.busy} className="w-full" onClick={async () => { const v = toPaise(amt); if (!v) return toast(t('Enter a valid amount'), true); const r = await a.run(() => post(`/customers/${id}/payments`, { amountPaise: v, mode }), t('Payment saved')); if (r) { setPay(false); d.reload() } }}>{t('Save payment')}</Btn></Sheet>
+      {edit && <CustomerSheet open c={c} onClose={() => setEdit(false)} done={() => { setEdit(false); d.reload() }} />}
+    </Page>)
 }

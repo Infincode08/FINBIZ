@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useState } from 'react'
+
+// Inside the Android/iOS app there is no same-origin server, so VITE_API_URL must be the public API address.
+export const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '')
+
+// shortcut: token in localStorage (WebView sandbox, not hardware-backed). Upgrade to Android Keystore / iOS Keychain before store release.
+const KEY = 'inf.token'
+export const token = { get: () => localStorage.getItem(KEY), set: (t: string) => localStorage.setItem(KEY, t), clear: () => localStorage.removeItem(KEY) }
+
+export class ApiError extends Error {
+  status: number; code: string; data: Record<string, unknown>
+  constructor(status: number, message: string, code = 'ERROR', data: Record<string, unknown> = {}) { super(message); this.status = status; this.code = code; this.data = data }
+  /** field → message, for showing errors under inputs */
+  get fields(): Record<string, string> {
+    const f = (this.data.fields as { path: string; message: string }[] | undefined) ?? []
+    return Object.fromEntries(f.map(x => [x.path, x.message]))
+  }
+}
+
+type Opts = { method?: string; body?: unknown; raw?: BodyInit; contentType?: string; signal?: AbortSignal }
+
+export async function api<T = any>(path: string, o: Opts = {}): Promise<T> {
+  const headers: Record<string, string> = {}
+  const t = token.get()
+  if (t) headers.Authorization = `Bearer ${t}`
+  let body: BodyInit | undefined
+  if (o.raw) { body = o.raw; headers['Content-Type'] = o.contentType ?? 'application/octet-stream' }
+  else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['Content-Type'] = 'application/json' }
+  let res: Response
+  try { res = await fetch(API_URL + '/api' + path, { method: o.method ?? (body ? 'POST' : 'GET'), headers, body, signal: o.signal }) }
+  catch { throw new ApiError(0, 'No internet connection. Check your network and try again.', 'NETWORK') }
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  let json: any = {}
+  try { json = text ? JSON.parse(text) : {} } catch { /* non-JSON error page */ }
+  if (!res.ok) {
+    if (res.status === 401 && t) window.dispatchEvent(new Event('inf:unauthorized'))
+    const { error, code, ...rest } = json
+    throw new ApiError(res.status, error ?? `Something went wrong (${res.status})`, code, rest)
+  }
+  return json as T
+}
+export const get = <T = any>(p: string) => api<T>(p)
+export const post = <T = any>(p: string, body?: unknown) => api<T>(p, { method: 'POST', body: body ?? {} })
+export const put = <T = any>(p: string, body?: unknown) => api<T>(p, { method: 'PUT', body: body ?? {} })
+export const del = <T = any>(p: string) => api<T>(p, { method: 'DELETE' })
+
+/** Download a protected file (CSV, backup) with the login token, then hand it to the OS/browser. */
+export async function download(path: string, name: string) {
+  const res = await fetch(API_URL + '/api' + path, { headers: { Authorization: `Bearer ${token.get()}` } })
+  if (!res.ok) throw new ApiError(res.status, 'Download failed')
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+
+/** Load data from the API; keeps the old data on screen while reloading. Pass null to skip. */
+export function useApi<T = any>(path: string | null) {
+  const [s, set] = useState<{ data?: T; error?: ApiError; loading: boolean }>({ loading: path !== null })
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (path === null) return
+    let live = true
+    set(x => ({ ...x, loading: true, error: undefined }))
+    api<T>(path).then(data => live && set({ data, loading: false }), error => live && set(x => ({ ...x, error, loading: false })))
+    return () => { live = false }
+  }, [path, n])
+  const reload = useCallback(() => setN(x => x + 1), [])
+  return { ...s, reload }
+}

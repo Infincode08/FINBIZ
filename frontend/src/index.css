@@ -2,32 +2,16 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
-@import '@fontsource/inter/800.css';
 @import 'material-symbols/outlined.css';
-@import './screens/stitch.css';
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
-
-/* ---- Phone fit: notch / home bar, small screens, tap targets ---- */
-html, body { background: #faf8ff; overscroll-behavior-y: none; }
+html, body, #root { height: 100%; }
+body { font-family: Inter, system-ui, sans-serif; background: #f6f5fb; color: #1b1530; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
 html { -webkit-text-size-adjust: 100%; }
-/* Status bar / notch: grow the top bar (transparent border keeps its background behind the notch). */
-#root .sticky.top-0,
-#root > :first-child:not(:has(.sticky.top-0)) { border-top: env(safe-area-inset-top) solid transparent; }
-/* Home bar / gesture area: grow bottom bars, lift floating buttons and toasts above them. */
-#root .fixed.bottom-0 { border-bottom: env(safe-area-inset-bottom) solid transparent; }
-#root .fixed.bottom-5 { bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
-#root .fixed.bottom-20 { bottom: calc(5rem + env(safe-area-inset-bottom)); }
-#root .fixed.bottom-24 { bottom: calc(6rem + env(safe-area-inset-bottom)); }
-#root { padding-bottom: env(safe-area-inset-bottom); overflow-x: clip; }
-/* Narrow phones: let inputs shrink and keep icon buttons whole. */
-#root input, #root select, #root textarea, #root .flex-1 { min-width: 0; }
-#root button:has(> .material-symbols-outlined:only-child) { flex-shrink: 0; }
-@media (max-width: 359px) { #root .text-headline-lg { font-size: 26px; line-height: 32px; } }
-/* Bigger touch area for small links and icon buttons without changing how they look. */
-#root :is(a, button, [role=button]):not(.fixed, .absolute, .sticky, [class*="after:"]) { position: relative; }
-#root :is(a, button, [role=button]):not(.fixed, .absolute, .sticky, [class*="after:"])::after { content: ''; position: absolute; inset: -6px; }
+input, select, textarea { font-size: 16px; } /* 16px stops iOS zooming into fields */
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.tnum { font-variant-numeric: tabular-nums; }
