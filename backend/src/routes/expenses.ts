@@ -1,43 +1,113 @@
-import { Router } from 'express'
+import { Router, raw } from 'express'
 import { z } from 'zod'
-import { db } from '../db'
-import { h, id, paise, parse } from '../util'
+import { must } from '../perm'
+import { saveUpload } from '../storage'
+import { csv, rupees } from '../csv'
+import { h, httpError, id, like, localDate, paise, parse, ymd } from '../util'
+import type { Request } from 'express'
 
 export const expenses = Router()
-const CATS = ['rent', 'salary', 'electricity', 'transport', 'tea_snacks', 'other'] as const
+const MODES = ['cash', 'upi', 'card', 'bank', 'other'] as const
 
-expenses.get('/expenses', h(async (req, res) => {
-  const month = String(req.query.month ?? new Date().toISOString().slice(0, 7))
-  if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: 'month must be YYYY-MM' })
-  const sid = req.auth.shopId, start = `${month}-01`
-  const inMonth = () => db('expenses').where({ shop_id: sid }).where('spent_on', '>=', start).where('spent_on', '<', db.raw(`(?::date + interval '1 month')`, [start]))
-  const [entries, byCategory, budgets, recurring, prev] = await Promise.all([
-    inMonth().orderBy('spent_on', 'desc'),
-    inMonth().select('category', db.raw('sum(amount)::bigint as total')).groupBy('category'),
-    db('expense_budgets').where({ shop_id: sid }),
-    db('recurring_expenses').where({ shop_id: sid }).orderBy('day_of_month'),
-    db('expenses').where({ shop_id: sid }).where('spent_on', '>=', db.raw(`(?::date - interval '1 month')`, [start])).where('spent_on', '<', start).first(db.raw('coalesce(sum(amount),0)::bigint as total')),
-  ])
-  const total = byCategory.reduce((s, c) => s + c.total, 0)
-  res.json({ month, total, previousMonthTotal: prev.total, byCategory, entries, recurring,
-    budgets: budgets.map(b => ({ ...b, spent: byCategory.find(c => c.category === b.category)?.total ?? 0 })) })
+expenses.get('/expense-categories', h(async (req, res) => {
+  res.json({ categories: await req.db('expense_categories').where({ shop_id: req.auth.shopId }).orderByRaw('lower(name)') })
+}))
+expenses.post('/expense-categories', h(async (req, res) => {
+  await must(req, 'manage_expenses')
+  const { name } = parse(z.object({ name: z.string().trim().min(1, 'Enter a category name').max(60) }), req.body)
+  const [c] = await req.db('expense_categories').insert({ shop_id: req.auth.shopId, name }).onConflict(req.db.raw('(shop_id, lower(name))')).merge({ name }).returning('*')
+  res.status(201).json({ category: c })
+}))
+expenses.delete('/expense-categories/:id', h(async (req, res) => {
+  await must(req, 'manage_expenses')
+  const used = await req.db('expenses').where({ shop_id: req.auth.shopId, category_id: id(req) }).first('id')
+  if (used) throw httpError(409, 'This category has expenses. Move or delete them first.', 'IN_USE')
+  await req.db('expense_categories').where({ shop_id: req.auth.shopId, id: id(req) }).del()
+  res.status(204).end()
 }))
 
-const body = z.object({ category: z.enum(CATS), title: z.string().min(1), amountPaise: paise.refine(v => v > 0), mode: z.enum(['cash', 'upi', 'card']).default('cash'), spentOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), receiptUrl: z.string().optional() })
+function filtered(req: Request) {
+  const tz = req.auth.timezone, today = localDate(tz)
+  const from = String(req.query.from || today.slice(0, 8) + '01'), to = String(req.query.to || today)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw httpError(400, 'Dates must be YYYY-MM-DD')
+  const q = req.db('expenses as e').leftJoin('expense_categories as c', 'c.id', 'e.category_id').where('e.shop_id', req.auth.shopId).whereBetween('e.spent_on', [from, to])
+  if (req.query.q) q.where(b => b.whereILike('e.title', like(req.query.q)).orWhereILike('e.notes', like(req.query.q)))
+  if (req.query.categoryId) q.where('e.category_id', Number(req.query.categoryId))
+  if (req.query.mode) q.where('e.mode', String(req.query.mode))
+  return { q, from, to }
+}
+
+// List + every summary the charts need, all from the database for the chosen range.
+expenses.get('/expenses', h(async (req, res) => {
+  const k = req.db, { q, from, to } = filtered(req)
+  const [entries, byCategory, byDay, byMonth, total] = await Promise.all([
+    q.clone().select('e.*', k.raw("coalesce(c.name, e.category, 'Uncategorised') as category_name")).orderBy('e.spent_on', 'desc').orderBy('e.id', 'desc').limit(500),
+    q.clone().select(k.raw("coalesce(c.name, e.category, 'Uncategorised') as category"), k.raw('sum(e.amount)::bigint as total'), k.raw('count(*)::int as count')).groupByRaw('1').orderBy('total', 'desc'),
+    q.clone().select(k.raw("to_char(e.spent_on, 'YYYY-MM-DD') as day"), k.raw('sum(e.amount)::bigint as total')).groupByRaw('1').orderBy('day'),
+    k('expenses').where({ shop_id: req.auth.shopId }).where('spent_on', '>=', k.raw("(date_trunc('month', ?::date) - interval '5 months')::date", [to])).where('spent_on', '<=', to)
+      .select(k.raw("to_char(spent_on, 'YYYY-MM') as month"), k.raw('sum(amount)::bigint as total')).groupByRaw('1').orderBy('month'),
+    q.clone().first(k.raw('coalesce(sum(e.amount),0)::bigint as total'), k.raw('count(*)::int as count')),
+  ])
+  res.json({ from, to, total: total.total, count: total.count, entries, byCategory, byDay, byMonth })
+}))
+
+expenses.get('/expenses/export.csv', h(async (req, res) => {
+  await must(req, 'export_data')
+  const { q } = filtered(req)
+  const rows = await q.select('e.*', req.db.raw("coalesce(c.name, e.category, '') as category_name")).orderBy('e.spent_on')
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="expenses.csv"')
+  res.send(csv([['Date', 'Category', 'Description', 'Amount (INR)', 'Payment method', 'Notes'], ...rows.map(r => [r.spent_on, r.category_name, r.title, rupees(r.amount), r.mode, r.notes])]))
+}))
+
+async function categoryId(req: Request, b: { categoryId?: number; categoryName?: string }) {
+  if (b.categoryId) {
+    if (!(await req.db('expense_categories').where({ shop_id: req.auth.shopId, id: b.categoryId }).first('id'))) throw httpError(400, 'Category not found')
+    return b.categoryId
+  }
+  if (b.categoryName) {
+    const [c] = await req.db('expense_categories').insert({ shop_id: req.auth.shopId, name: b.categoryName }).onConflict(req.db.raw('(shop_id, lower(name))')).merge({ name: b.categoryName }).returning('id')
+    return c.id as number
+  }
+  throw httpError(400, 'Pick or create a category', 'VALIDATION')
+}
+const body = z.object({ categoryId: z.number().int().positive().optional(), categoryName: z.string().trim().min(1).max(60).optional(), title: z.string().trim().min(1, 'Enter a description').max(200),
+  amountPaise: paise.refine(v => v > 0, 'Amount must be more than ₹0'), mode: z.enum(MODES).default('cash'), spentOn: ymd, notes: z.string().max(500).optional(), attachmentFileId: z.uuid().optional() })
+
 expenses.post('/expenses', h(async (req, res) => {
+  await must(req, 'manage_expenses')
   const b = parse(body, req.body)
-  const [e] = await db('expenses').insert({ shop_id: req.auth.shopId, category: b.category, title: b.title, amount: b.amountPaise, mode: b.mode, spent_on: b.spentOn, receipt_url: b.receiptUrl }).returning('*')
+  const cid = await categoryId(req, b)
+  const [e] = await req.db('expenses').insert({ shop_id: req.auth.shopId, category: 'custom', category_id: cid, title: b.title, amount: b.amountPaise, mode: b.mode, spent_on: b.spentOn, notes: b.notes, attachment_file_id: b.attachmentFileId, created_by: req.auth.userId }).returning('*')
   res.status(201).json({ expense: e })
 }))
-expenses.delete('/expenses/:id', h(async (req, res) => { await db('expenses').where({ shop_id: req.auth.shopId, id: id(req) }).del(); res.status(204).end() }))
-
-expenses.put('/expenses/budgets', h(async (req, res) => {
-  const { budgets } = parse(z.object({ budgets: z.array(z.object({ category: z.enum(CATS), monthlyLimitPaise: paise })) }), req.body)
-  for (const b of budgets) await db('expense_budgets').insert({ shop_id: req.auth.shopId, category: b.category, monthly_limit: b.monthlyLimitPaise }).onConflict(['shop_id', 'category']).merge()
-  res.json({ ok: true })
+expenses.put('/expenses/:id', h(async (req, res) => {
+  await must(req, 'manage_expenses')
+  const b = parse(body, req.body), cid = await categoryId(req, b)
+  const [e] = await req.db('expenses').where({ shop_id: req.auth.shopId, id: id(req) }).update({ category_id: cid, title: b.title, amount: b.amountPaise, mode: b.mode, spent_on: b.spentOn, notes: b.notes, attachment_file_id: b.attachmentFileId, updated_at: req.db.fn.now() }).returning('*')
+  if (!e) throw httpError(404, 'Expense not found', 'NOT_FOUND')
+  res.json({ expense: e })
 }))
+expenses.delete('/expenses/:id', h(async (req, res) => {
+  await must(req, 'manage_expenses')
+  const n = await req.db('expenses').where({ shop_id: req.auth.shopId, id: id(req) }).whereNull('salary_payment_id').del()
+  if (!n) throw httpError(404, 'Expense not found, or it is a salary payment (cancel it from Employees)', 'NOT_FOUND')
+  res.status(204).end()
+}))
+expenses.post('/expenses/attachment', raw({ type: '*/*', limit: '6mb' }), h(async (req, res) => {
+  await must(req, 'manage_expenses')
+  res.status(201).json({ fileId: await saveUpload(req.db, req.body, { shopId: req.auth.shopId!, kind: 'receipt', userId: req.auth.userId, allowPdf: true }) })
+}))
+
+// Recurring expenses (rent etc.): created automatically each month by the scheduler.
+expenses.get('/expenses/recurring', h(async (req, res) => { res.json({ recurring: await req.db('recurring_expenses').where({ shop_id: req.auth.shopId }).orderBy('day_of_month') }) }))
 expenses.post('/expenses/recurring', h(async (req, res) => {
-  const b = parse(z.object({ category: z.enum(CATS), title: z.string().min(1), amountPaise: paise, dayOfMonth: z.number().int().min(1).max(28) }), req.body)
-  const [r] = await db('recurring_expenses').insert({ shop_id: req.auth.shopId, category: b.category, title: b.title, amount: b.amountPaise, day_of_month: b.dayOfMonth }).returning('*')
+  await must(req, 'manage_expenses')
+  const b = parse(z.object({ categoryName: z.string().trim().min(1).max(60), title: z.string().trim().min(1).max(200), amountPaise: paise.refine(v => v > 0), dayOfMonth: z.number().int().min(1).max(28) }), req.body)
+  const [r] = await req.db('recurring_expenses').insert({ shop_id: req.auth.shopId, category: b.categoryName, title: b.title, amount: b.amountPaise, day_of_month: b.dayOfMonth }).returning('*')
   res.status(201).json({ recurring: r })
+}))
+expenses.delete('/expenses/recurring/:id', h(async (req, res) => {
+  await must(req, 'manage_expenses')
+  await req.db('recurring_expenses').where({ shop_id: req.auth.shopId, id: id(req) }).del()
+  res.status(204).end()
 }))

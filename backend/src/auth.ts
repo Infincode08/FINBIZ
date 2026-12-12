@@ -1,48 +1,64 @@
-import crypto from 'node:crypto'
-import jwt from 'jsonwebtoken'
 import type { NextFunction, Request, Response } from 'express'
 import { db } from './db'
+import { config } from './config'
+import { randomToken, tokenHash } from './security'
+import { moduleOf, moduleOn, shopAccess, WRITE_ALWAYS, type Access } from './access'
+import { ipOf } from './guard'
 
-const SECRET = process.env.JWT_SECRET ?? (process.env.NODE_ENV === 'production' ? '' : 'dev-only-secret')
-if (!SECRET) throw new Error('JWT_SECRET must be set in production')
-
-export type Auth = { userId: number; shopId?: number; role?: 'owner' | 'manager' | 'cashier' }
+export type Role = 'owner' | 'manager' | 'cashier' | 'staff'
+export type Auth = {
+  userId: number; sessionId: number; shopId?: number; role?: Role; email: string; name: string | null; language: string
+  shopName?: string; timezone: string; access: Access; modules: Record<string, boolean>
+}
 declare global { namespace Express { interface Request { auth: Auth } } }
 
-const hash = (s: string) => crypto.createHash('sha256').update(s).digest('hex')
-export const sign = (a: Auth) => jwt.sign(a, SECRET, { expiresIn: '30d' })
+/** Opaque, revocable session token: only its keyed hash is stored. */
+export async function createSession(userId: number, shopId: number | null, remember: boolean, req: Request) {
+  const token = randomToken()
+  const ms = remember ? config.rememberDays * 86400000 : config.sessionHours * 3600000
+  await db('sessions').insert({ user_id: userId, shop_id: shopId, token_hash: tokenHash(token), remember, ip: ipOf(req), user_agent: String(req.headers['user-agent'] ?? '').slice(0, 300), expires_at: new Date(Date.now() + ms) })
+  return token
+}
+export const revokeUserSessions = (userId: number, exceptSessionId?: number) =>
+  db('sessions').where({ user_id: userId }).whereNull('revoked_at').modify(q => { if (exceptSessionId) q.whereNot('id', exceptSessionId) }).update({ revoked_at: db.fn.now() })
 
-/** Creates a 6-digit OTP for the mobile. Returns the code only so the caller can SMS it (or show it in dev). */
-export async function createOtp(mobile: string) {
-  const recent = await db('otp_codes').where({ mobile }).where('created_at', '>', db.raw("now() - interval '10 minutes'")).count<{ count: number }[]>('id as count')
-  if (Number(recent[0].count) >= 5) throw httpError(429, 'Too many OTP requests. Try again in 10 minutes.')
-  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0')
-  await db('otp_codes').insert({ mobile, code_hash: hash(code), expires_at: db.raw("now() + interval '5 minutes'") })
-  return code
+const bearer = (req: Request) => req.headers.authorization?.match(/^Bearer ([\w-]{20,100})$/)?.[1]
+
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  try {
+    const token = bearer(req)
+    const s = token && (await db.raw('select * from app_session(?)', [tokenHash(token)])).rows[0]
+    if (!s || s.user_status !== 'active' || (s.shop_id && !s.member_active)) return res.status(401).json({ error: 'Please log in again', code: 'SESSION_INVALID' })
+    req.auth = {
+      userId: s.user_id, sessionId: Number(s.session_id), shopId: s.shop_id ?? undefined, role: s.role ?? undefined, email: s.user_email, name: s.user_name, language: s.language,
+      shopName: s.shop_name, timezone: s.timezone ?? 'Asia/Kolkata', modules: s.modules ?? {},
+      access: s.shop_id ? shopAccess(s) : { level: 'blocked', reason: 'no_subscription', expiresAt: null, daysLeft: null },
+    }
+    if (Date.now() - +new Date(s.last_seen_at) > 10 * 60000) db('sessions').where({ id: s.session_id }).update({ last_seen_at: db.fn.now() }).catch(() => {})
+    next()
+  } catch (e) { next(e) }
 }
 
-export async function verifyOtp(mobile: string, code: string) {
-  const row = await db('otp_codes').where({ mobile }).whereNull('used_at').where('expires_at', '>', db.fn.now()).orderBy('id', 'desc').first()
-  if (!row || row.attempts >= 5) throw httpError(401, 'OTP expired. Please request a new one.')
-  if (row.code_hash !== hash(code)) { await db('otp_codes').where({ id: row.id }).increment('attempts', 1); throw httpError(401, 'Wrong OTP') }
-  await db('otp_codes').where({ id: row.id }).update({ used_at: db.fn.now() })
-  let user = await db('users').where({ mobile }).first()
-  if (!user) [user] = await db('users').insert({ mobile }).returning('*')
-  const member = await db('shop_members').where({ user_id: user.id, active: true }).orderBy('id').first()
-  return { user, auth: { userId: user.id, shopId: member?.shop_id, role: member?.role } as Auth }
-}
-
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
-  const token = req.headers.authorization?.replace(/^Bearer /, '')
-  try { req.auth = jwt.verify(token ?? '', SECRET) as Auth; next() }
-  catch { res.status(401).json({ error: 'Please log in again' }) }
-}
-
-/** Needs a shop (after setup). Optional roles limit who may call it. */
-export const requireShop = (...roles: Auth['role'][]) => (req: Request, res: Response, next: NextFunction) => {
-  if (!req.auth.shopId) return res.status(403).json({ error: 'Set up your shop first' })
-  if (roles.length && !roles.includes(req.auth.role)) return res.status(403).json({ error: 'You do not have permission for this' })
+/**
+ * Enforced on every shop API call, on the server: needs a shop, the module switched on by the platform owner,
+ * and a live subscription for any write. Expired or suspended shops keep read-only access to their history.
+ */
+export function requireShop(req: Request, res: Response, next: NextFunction) {
+  const a = req.auth, path = req.path
+  if (!a.shopId) return res.status(403).json({ error: 'Your account is not linked to a shop', code: 'NO_SHOP' })
+  if (WRITE_ALWAYS.test(path)) return next()
+  if (a.access.level === 'blocked') return res.status(403).json({ error: 'This shop has been deactivated. Contact INFINCODE support.', code: 'SHOP_BLOCKED', access: a.access })
+  const m = moduleOf(path)
+  if (m && !moduleOn(a.modules, m)) return res.status(403).json({ error: 'This feature is not enabled for your shop', code: 'MODULE_DISABLED', module: m })
+  if (req.method !== 'GET' && req.method !== 'HEAD' && a.access.level !== 'full') {
+    const msg = a.access.reason === 'pending_approval' ? 'Your shop is waiting for approval. You can renew from the Subscription page.'
+      : a.access.reason === 'suspended' ? 'Your shop is suspended. You can still view and export your records.'
+      : 'Your subscription has ended. Renew to create bills and make changes; your records stay readable.'
+    return res.status(402).json({ error: msg, code: 'READ_ONLY', access: a.access })
+  }
   next()
 }
 
-export const httpError = (status: number, message: string) => Object.assign(new Error(message), { status })
+/** Shop owner or an explicit role list. */
+export const roles = (...allowed: Role[]) => (req: Request, res: Response, next: NextFunction) =>
+  req.auth.role === 'owner' || allowed.includes(req.auth.role!) ? next() : res.status(403).json({ error: 'You do not have permission for this', code: 'FORBIDDEN' })

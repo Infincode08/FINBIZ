@@ -1,5 +1,5 @@
 // All money is in paise (integers) so totals are exact.
-export type Line = { itemId?: number; name: string; hsn?: string; gst: number; qty: number; price: number; cost: number }
+export type Line = { itemId?: number; name: string; hsn?: string; gst: number; qty: number; price: number; cost: number; disc?: number }
 export type GstMode = 'none' | 'regular' | 'composition'
 export type Totals = {
   sub: number; disc: number; taxable: number; cgst: number; sgst: number; igst: number
@@ -8,13 +8,16 @@ export type Totals = {
 
 /** price is what the customer sees per piece; `inclusive` means that price already contains GST. */
 export function calcTotals(lines: Line[], discount: number, mode: GstMode, inclusive = true, interState = false): Totals {
-  const sub = lines.reduce((s, l) => s + l.price * l.qty, 0)
-  const disc = Math.min(Math.max(0, Math.round(discount)), sub)
-  let left = disc, taxable = 0, tax = 0
+  const gross = lines.reduce((s, l) => s + l.price * l.qty, 0)
+  const lineDisc = lines.reduce((s, l) => s + Math.min(l.disc ?? 0, l.price * l.qty), 0)
+  const sub = gross - lineDisc // value after item-level discounts
+  const inv = Math.min(Math.max(0, Math.round(discount)), sub)
+  const disc = lineDisc + inv
+  let left = inv, taxable = 0, tax = 0
   lines.forEach((l, i) => {
-    const amt = l.price * l.qty
-    // spread the discount over lines by value; the last line takes the remainder
-    const share = i === lines.length - 1 ? left : Math.round(disc * amt / (sub || 1))
+    const amt = l.price * l.qty - Math.min(l.disc ?? 0, l.price * l.qty)
+    // spread the invoice discount over lines by value; the last line takes the remainder
+    const share = i === lines.length - 1 ? left : Math.round(inv * amt / (sub || 1))
     left -= share
     const net = amt - share
     const rate = mode === 'regular' ? l.gst : 0
@@ -28,7 +31,7 @@ export function calcTotals(lines: Line[], discount: number, mode: GstMode, inclu
   const raw = taxable + tax
   const total = Math.round(raw / 100) * 100 // round to whole rupees
   const cost = lines.reduce((s, l) => s + l.cost * l.qty, 0)
-  return { sub, disc, taxable, cgst, sgst, igst, roundOff: total - raw, total, cost, profit: taxable - cost }
+  return { sub: gross, disc, taxable, cgst, sgst, igst, roundOff: total - raw, total, cost, profit: taxable - cost }
 }
 
 export function fyLabel(d = new Date()) {

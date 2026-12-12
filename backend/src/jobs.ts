@@ -1,0 +1,146 @@
+import { config } from './config'
+import { sys } from './db'
+import { sendPush, pushConfigured } from './push'
+import { sendMail } from './mail'
+import { createBackup } from './backup'
+import { rs } from './bill'
+import { localDate } from './util'
+import type { Knex } from 'knex'
+
+// Background jobs, driven by a once-a-minute tick. Every job writes a job_runs row with a unique (job, shop, period) key
+// BEFORE it does the work, so overlapping ticks, restarts, or two API instances can never run the same period twice.
+async function claim(k: Knex, job: string, shopId: number | null, period: string) {
+  const r = await k.raw(`insert into job_runs (job, shop_id, period_key, status) values (?, ?, ?, 'running') on conflict do nothing returning id`, [job, shopId, period])
+  return r.rows[0]?.id as number | undefined
+}
+const finish = (k: Knex, id: number, status: 'done' | 'failed', result: object) => k('job_runs').where({ id }).update({ status, result: JSON.stringify(result), finished_at: k.fn.now() })
+const localHour = (tz: string, d = new Date()) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(d)) % 24
+
+/** Push to every registered device of a shop's users who allow it; records the outcome on the notification. */
+export async function deliver(k: Knex, shopId: number, notificationId: number, n: { title: string; body: string; kind: string }) {
+  const prefKey = ({ sales_summary: 'sales_summary', low_stock: 'low_stock', udhaar: 'udhaar', subscription: 'subscription' } as Record<string, string>)[n.kind]
+  const devs = await k('device_tokens as d').join('shop_members as m', f => f.on('m.user_id', 'd.user_id').andOn('m.shop_id', 'd.shop_id')).where({ 'd.shop_id': shopId, 'm.active': true }).select('d.token', 'm.notification_prefs as p')
+  const tokens = devs.filter(d => d.p?.push !== false && (!prefKey || d.p?.[prefKey] !== false)).map(d => d.token)
+  let status = 'none'
+  if (tokens.length) {
+    if (!pushConfigured()) status = 'not_configured'
+    else {
+      const results = await sendPush(tokens, { title: n.title, body: n.body, data: { kind: n.kind } })
+      const bad = tokens.filter((_, i) => results[i] === 'invalid')
+      if (bad.length) await k('device_tokens').whereIn('token', bad).del()
+      status = results.some(r => r === 'sent') ? 'sent' : 'failed'
+    }
+  }
+  await k('notifications').where({ id: notificationId }).update({ push_status: status })
+  return status
+}
+async function notify(k: Knex, shopId: number, kind: string, title: string, body: string) {
+  const [row] = await k('notifications').insert({ shop_id: shopId, kind, title, body }).returning('id')
+  return deliver(k, shopId, row.id, { title, body, kind })
+}
+
+const liveShops = (k: Knex) => k('shops').where({ status: 'active' }).where('sub_expires_at', '>', k.fn.now()).select('id', 'name', 'timezone', 'email', 'sub_expires_at')
+const ruleOn = async (k: Knex, shopId: number, key: string) => (await k('automation_rules').where({ shop_id: shopId, key }).first('enabled'))?.enabled !== false
+
+/** Sales summary for the 3-hour window that just ended, in each shop's own time zone (windows start at local 00:00, 03:00, ...). */
+export async function salesSummary(now = new Date()) {
+  return sys(async k => {
+    let sent = 0
+    for (const s of await liveShops(k)) {
+      if (!(await ruleOn(k, s.id, 'sales_summary'))) continue
+      const { rows } = await k.raw(`select (date_trunc('day', ?::timestamptz at time zone ?) + floor(extract(hour from ?::timestamptz at time zone ?) / 3) * interval '3 hours') at time zone ? as win_end`, [now, s.timezone, now, s.timezone, s.timezone])
+      const end: Date = rows[0].win_end, start = new Date(+end - 3 * 3600000)
+      const id = await claim(k, 'sales_summary', s.id, end.toISOString())
+      if (!id) continue // already done for this window
+      try {
+        const t = await k('bills').where({ shop_id: s.id, status: 'active' }).where('created_at', '>=', start).where('created_at', '<', end).first(k.raw('count(*)::int as n'), k.raw('coalesce(sum(total),0)::bigint as sales'))
+        const fmt = (d: Date) => new Intl.DateTimeFormat('en-IN', { timeZone: s.timezone, hour: 'numeric', minute: '2-digit', hour12: true }).format(d)
+        const body = t.n ? `${fmt(start)}-${fmt(end)}: ${rs(t.sales)} from ${t.n} bill${t.n > 1 ? 's' : ''}.` : `${fmt(start)}-${fmt(end)}: no bills.`
+        const push = await notify(k, s.id, 'sales_summary', `${s.name}: sales update`, body)
+        await finish(k, id, 'done', { bills: t.n, sales: t.sales, push }); sent++
+      } catch (e) { await finish(k, id, 'failed', { error: String((e as Error).message) }) }
+    }
+    return sent
+  })
+}
+
+/** Subscription reminders: once a day for each of the last 5 days (days left counted in the shop's local calendar days). */
+export async function expiryReminders(now = new Date()) {
+  return sys(async k => {
+    let sent = 0
+    for (const s of await liveShops(k)) {
+      const left = Math.round((+new Date(localDate(s.timezone, new Date(s.sub_expires_at)) + 'T00:00:00Z') - +new Date(localDate(s.timezone, now) + 'T00:00:00Z')) / 86400000)
+      // sub_expires_at is the local midnight AFTER the last valid day, so a shop whose last day is today has left = 1.
+      if (left < 1 || left > 5) continue
+      const id = await claim(k, 'expiry_reminder', s.id, `${localDate(s.timezone, now)}`)
+      if (!id) continue
+      const body = left === 1 ? 'Your subscription ends today. Renew now to keep billing.' : `Your subscription ends in ${left} days. Renew to avoid interruption.`
+      const push = await notify(k, s.id, 'subscription', 'Subscription expiring', body)
+      const owner = await k('shop_members as m').join('users as u', 'u.id', 'm.user_id').where({ 'm.shop_id': s.id, 'm.role': 'owner' }).first('u.email')
+      let mailed = false
+      if (owner?.email) mailed = await sendMail(owner.email, 'Your INFINCODE subscription is ending', `${body}\n\nOpen the app and go to Subscription to renew.`).then(() => true, () => false)
+      await finish(k, id, 'done', { daysLeft: left, push, mailed }); sent++
+    }
+    return sent
+  })
+}
+
+export async function dailyJobs(now = new Date()) {
+  return sys(async k => {
+    for (const s of await k('shops').where({ status: 'active' }).select('id', 'name', 'timezone', 'sub_expires_at')) {
+      const day = localDate(s.timezone, now), live = s.sub_expires_at && +new Date(s.sub_expires_at) > +now, h = localHour(s.timezone, now)
+      // recurring expenses are created on their day of month (writes stop with the subscription)
+      if (live && h >= 6 && (await ruleOn(k, s.id, 'recurring_expenses'))) {
+        const id = await claim(k, 'recurring_expenses', s.id, day)
+        if (id) {
+          const due = await k('recurring_expenses').where({ shop_id: s.id, active: true }).where('day_of_month', '<=', Number(day.slice(8))).where(b => b.whereNull('last_run_on').orWhereRaw("to_char(last_run_on,'YYYY-MM') <> ?", [day.slice(0, 7)]))
+          for (const r of due) {
+            const [cat] = await k('expense_categories').insert({ shop_id: s.id, name: r.category }).onConflict(k.raw('(shop_id, lower(name))')).merge({ name: r.category }).returning('id')
+            await k('expenses').insert({ shop_id: s.id, category: 'recurring', category_id: cat.id, title: r.title, amount: r.amount, mode: 'cash', spent_on: day, recurring_id: r.id })
+            await k('recurring_expenses').where({ id: r.id }).update({ last_run_on: day })
+          }
+          await finish(k, id, 'done', { created: due.length })
+        }
+      }
+      if (live && h >= 9 && (await ruleOn(k, s.id, 'low_stock'))) {
+        const id = await claim(k, 'low_stock', s.id, day)
+        if (id) {
+          const low = await k('items').where({ shop_id: s.id, active: true }).whereRaw('stock <= low_stock_at').count<{ n: number }[]>('* as n').first()
+          const n = Number(low?.n ?? 0)
+          await finish(k, id, 'done', { low: n, push: n ? await notify(k, s.id, 'low_stock', 'Low stock', `${n} product${n > 1 ? 's are' : ' is'} low on stock.`) : 'none' })
+        }
+      }
+      if (live && h >= 10 && (await ruleOn(k, s.id, 'udhaar_reminder'))) {
+        const id = await claim(k, 'udhaar_reminder', s.id, day)
+        if (id) {
+          const od = await k('bills').where({ shop_id: s.id, status: 'active' }).whereRaw('total > amount_paid').whereRaw("coalesce(due_date, (created_at at time zone ?)::date + 30) < ?::date", [s.timezone, day]).first(k.raw('count(distinct customer_id)::int as n'), k.raw('coalesce(sum(total - amount_paid),0)::bigint as amt'))
+          await finish(k, id, 'done', { customers: od.n, push: od.n ? await notify(k, s.id, 'udhaar', 'Udhaar overdue', `${od.n} customer${od.n > 1 ? 's owe' : ' owes'} ${rs(od.amt)} past the due date.`) : 'none' })
+        }
+      }
+      if (h >= 23 && (await ruleOn(k, s.id, 'backup'))) {
+        const id = await claim(k, 'backup', s.id, day)
+        if (id) {
+          const b = await createBackup(s.id, 'scheduled')
+          if (b.status === 'failed') await notify(k, s.id, 'backup', 'Backup failed', 'Tonight\'s automatic backup failed. INFINCODE has been alerted; you can also make one manually in Settings.')
+          await finish(k, id, b.status === 'done' ? 'done' : 'failed', { backupId: b.id, error: b.error })
+        }
+      }
+    }
+    // housekeeping
+    await k('sessions').where('expires_at', '<', k.raw("now() - interval '7 days'")).del()
+    await k('admin_sessions').where('expires_at', '<', k.raw("now() - interval '7 days'")).del()
+    await k('email_codes').where('expires_at', '<', k.raw("now() - interval '2 days'")).del()
+    await k('rate_limits').where('window_start', '<', k.raw("now() - interval '2 days'")).del()
+    await k('payment_sessions').where('expires_at', '<', k.raw("now() - interval '2 days'")).whereNull('used_at').del()
+  })
+}
+
+export async function tick(now = new Date()) {
+  await salesSummary(now); await expiryReminders(now); await dailyJobs(now)
+}
+let timer: NodeJS.Timeout | undefined
+export function startScheduler() {
+  if (!config.jobsEnabled || timer) return
+  timer = setInterval(() => tick().catch(e => console.error('job tick failed', e)), 60_000)
+  timer.unref()
+}

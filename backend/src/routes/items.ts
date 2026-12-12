@@ -1,66 +1,185 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { db } from '../db'
-import { must } from '../perm'
-import { h, id, paise, parse } from '../util'
+import { must, can } from '../perm'
+import { moveStock, newQrCode } from '../stock'
+import { audit } from '../guard'
+import { h, httpError, id, like, page, paise, parse } from '../util'
 
 export const items = Router()
 
+const opt = (max: number) => z.string().trim().max(max).optional().transform(v => v || undefined)
 const itemBody = z.object({
-  name: z.string().trim().min(1), category: z.string().optional(), brand: z.string().optional(), barcode: z.string().optional(), hsn: z.string().max(8).optional(),
-  size: z.string().optional(), color: z.string().optional(), photoUrl: z.string().optional(),
-  gstRate: z.union([z.literal(0), z.literal(5), z.literal(12), z.literal(18), z.literal(28)]).default(5),
+  name: z.string().trim().min(1, 'Enter the product name').max(120), sku: opt(64), productCode: opt(64), barcode: opt(64), category: opt(60),
+  description: opt(1000), brand: opt(60), hsn: z.string().trim().regex(/^(\d{4}|\d{6}|\d{8})?$/, 'HSN has 4, 6 or 8 digits').optional().transform(v => v || undefined),
+  size: opt(30), color: opt(30), gstRate: z.union([z.literal(0), z.literal(3), z.literal(5), z.literal(12), z.literal(18), z.literal(28)]).default(0),
   costPaise: paise.default(0), mrpPaise: paise.default(0), pricePaise: paise.refine(v => v > 0, 'Selling price must be more than ₹0'),
-  stock: z.number().int().default(0), lowStockAt: z.number().int().min(0).default(3), supplierId: z.number().int().optional(),
+  lowStockAt: z.number().int().min(0).max(1e6).default(5), supplierId: z.number().int().positive().nullish(),
 })
+const createBody = itemBody.extend({ initialStock: z.number().int().min(0).max(1e7).default(0) })
 const toRow = (b: z.infer<typeof itemBody>) => ({
-  name: b.name, category: b.category, brand: b.brand, barcode: b.barcode, hsn: b.hsn, size: b.size, color: b.color, photo_url: b.photoUrl,
-  gst_rate: b.gstRate, cost_paise: b.costPaise, mrp_paise: b.mrpPaise, price_paise: b.pricePaise, stock: b.stock, low_stock_at: b.lowStockAt, supplier_id: b.supplierId,
+  name: b.name, sku: b.sku ?? null, product_code: b.productCode ?? null, barcode: b.barcode ?? null, category: b.category ?? null, description: b.description ?? null,
+  brand: b.brand ?? null, hsn: b.hsn ?? null, size: b.size ?? null, color: b.color ?? null, gst_rate: b.gstRate, cost_paise: b.costPaise, mrp_paise: b.mrpPaise,
+  price_paise: b.pricePaise, low_stock_at: b.lowStockAt, supplier_id: b.supplierId ?? null,
 })
+/** Profit and margin always come from the stored cost and selling price, never from client input. */
+const withMargin = <T extends { price_paise: number; cost_paise: number }>(it: T, showCost: boolean) => {
+  const profit = it.price_paise - it.cost_paise
+  const out = { ...it, profit_paise: profit, margin_pct: it.price_paise ? Math.round(profit * 1000 / it.price_paise) / 10 : 0 }
+  return showCost ? out : { ...out, cost_paise: undefined, profit_paise: undefined, margin_pct: undefined }
+}
+
+async function checkUnique(req: Parameters<typeof must>[0], b: { sku?: string; barcode?: string; productCode?: string }, exceptId?: number) {
+  const k = req.db
+  for (const [col, v, label] of [['sku', b.sku, 'SKU'], ['barcode', b.barcode, 'Barcode'], ['product_code', b.productCode, 'Product code']] as const) {
+    if (!v) continue
+    const q = k('items').where({ shop_id: req.auth.shopId, active: true }).whereRaw(col === 'barcode' ? 'barcode = ?' : `lower(${col}) = lower(?)`, [v])
+    if (exceptId) q.whereNot({ id: exceptId })
+    const dup = await q.first('id', 'name')
+    if (dup) throw httpError(409, `${label} "${v}" is already used by ${dup.name}`, 'DUPLICATE', { field: col, itemId: dup.id })
+  }
+}
 
 items.get('/items', h(async (req, res) => {
-  const q = db('items').where({ shop_id: req.auth.shopId, active: true }).orderBy('name')
-  if (req.query.q) q.where(b => b.whereILike('name', `%${req.query.q}%`).orWhere('barcode', String(req.query.q)).orWhereILike('category', `%${req.query.q}%`))
-  if (req.query.category) q.where('category', String(req.query.category))
-  if (req.query.filter === 'low') q.whereRaw('stock <= low_stock_at and stock > 0')
-  if (req.query.filter === 'out') q.where('stock', '<=', 0)
-  if (req.query.filter === 'dead') q.whereNotExists(db('bill_lines').join('bills', 'bills.id', 'bill_lines.bill_id').whereRaw('bill_lines.item_id = items.id').where('bills.created_at', '>', db.raw("now() - interval '45 days'")))
-  const [rows, summary] = await Promise.all([q, db('items').where({ shop_id: req.auth.shopId, active: true }).first(
-    db.raw('count(*)::int as count'), db.raw('coalesce(sum(greatest(stock,0) * cost_paise),0)::bigint as stock_value'),
-    db.raw('count(*) filter (where stock <= low_stock_at and stock > 0)::int as low'), db.raw('count(*) filter (where stock <= 0)::int as out'))])
-  res.json({ items: rows, summary, categories: (await db('items').where({ shop_id: req.auth.shopId, active: true }).whereNotNull('category').distinct('category').orderBy('category')).map(r => r.category) })
+  const k = req.db, sid = req.auth.shopId!, { limit, offset } = page(req.query)
+  const q = k('items as i').leftJoin('suppliers as s', 's.id', 'i.supplier_id').where({ 'i.shop_id': sid, 'i.active': true })
+  if (req.query.q) { const t = String(req.query.q); q.where(b => b.whereILike('i.name', like(t)).orWhere('i.barcode', t).orWhereILike('i.sku', like(t)).orWhereILike('i.product_code', like(t)).orWhere('i.qr_code', t.toUpperCase())) }
+  if (req.query.category) q.where('i.category', String(req.query.category))
+  if (req.query.filter === 'low') q.whereRaw('i.stock <= i.low_stock_at and i.stock > 0')
+  if (req.query.filter === 'out') q.where('i.stock', '<=', 0)
+  if (req.query.filter === 'in') q.where('i.stock', '>', 0)
+  const sort = ({ name: 'i.name', stock: 'i.stock', price: 'i.price_paise', updated: 'i.updated_at' } as Record<string, string>)[String(req.query.sort ?? 'name')] ?? 'i.name'
+  const [rows, total, summary, categories] = await Promise.all([
+    q.clone().select('i.*', 's.name as supplier_name').orderBy(sort, req.query.dir === 'desc' ? 'desc' : 'asc').orderBy('i.id').limit(limit).offset(offset),
+    q.clone().count<{ n: number }[]>('* as n').first(),
+    k('items').where({ shop_id: sid, active: true }).first(k.raw('count(*)::int as count'), k.raw('coalesce(sum(greatest(stock,0) * cost_paise),0)::bigint as stock_value'),
+      k.raw('count(*) filter (where stock <= low_stock_at and stock > 0)::int as low'), k.raw('count(*) filter (where stock <= 0)::int as out')),
+    k('items').where({ shop_id: sid, active: true }).whereNotNull('category').distinct('category').orderBy('category'),
+  ])
+  const showCost = await can(req, 'see_profit')
+  res.json({ items: rows.map(r => withMargin(r, showCost)), total: Number(total?.n ?? 0), summary: { ...summary, stock_value: showCost ? summary.stock_value : undefined }, categories: categories.map(c => c.category) })
+}))
+
+// Scan: QR code, barcode or SKU → the product (with live stock). Unknown codes get a clear 404.
+items.get('/items/lookup/:code', h(async (req, res) => {
+  let code = String(req.params.code).trim()
+  const m = code.match(/^INFQ1\|([A-Z0-9]{8,20})/i) // our QR payload: INFQ1|<qr_code>|<name>|<sku>|<price>
+  if (m) code = m[1].toUpperCase()
+  else if (/^INFQ/i.test(code)) throw httpError(400, 'This QR code is damaged or not from INFINCODE', 'QR_INVALID')
+  if (code.length > 64) throw httpError(400, 'This code is not a product code', 'QR_INVALID')
+  const it = await req.db('items').where({ shop_id: req.auth.shopId, active: true })
+    .where(b => b.where('qr_code', code.toUpperCase()).orWhere('barcode', code).orWhereRaw('lower(sku) = lower(?)', [code]).orWhereRaw('lower(product_code) = lower(?)', [code])).first()
+  if (!it) throw httpError(404, 'No product in your shop matches this code', 'PRODUCT_NOT_FOUND', { code })
+  res.json({ item: withMargin(it, await can(req, 'see_profit')) })
 }))
 
 items.get('/items/:id', h(async (req, res) => {
-  const it = await db('items').where({ shop_id: req.auth.shopId, id: id(req) }).first()
-  if (!it) return res.status(404).json({ error: 'Item not found' })
-  res.json({ item: it })
+  const it = await req.db('items').where({ shop_id: req.auth.shopId, id: id(req) }).first()
+  if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
+  const moves = await req.db('stock_movements').where({ shop_id: req.auth.shopId, item_id: it.id }).orderBy('id', 'desc').limit(30)
+  res.json({ item: withMargin(it, await can(req, 'see_profit')), movements: moves })
 }))
 
 items.post('/items', h(async (req, res) => {
   await must(req, 'edit_stock')
-  const [it] = await db('items').insert({ ...toRow(parse(itemBody, req.body)), shop_id: req.auth.shopId }).returning('*')
-  res.status(201).json({ item: it })
+  const b = parse(createBody, req.body)
+  await checkUnique(req, b)
+  const [it] = await req.db('items').insert({ ...toRow(b), stock: 0, qr_code: newQrCode(), shop_id: req.auth.shopId }).returning('*')
+  if (b.initialStock) it.stock = await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: b.initialStock, reason: 'initial', userId: req.auth.userId })
+  res.status(201).json({ item: withMargin(it, true) })
 }))
 
+// Edit details. Stock is not edited here: use a stock adjustment so every change has a reason and a history row.
 items.put('/items/:id', h(async (req, res) => {
   await must(req, 'edit_stock')
-  const [it] = await db('items').where({ shop_id: req.auth.shopId, id: id(req) }).update({ ...toRow(parse(itemBody, req.body)), updated_at: db.fn.now() }).returning('*')
-  if (!it) return res.status(404).json({ error: 'Item not found' })
-  res.json({ item: it })
+  const b = parse(itemBody, req.body), iid = id(req)
+  await checkUnique(req, b, iid)
+  const [it] = await req.db('items').where({ shop_id: req.auth.shopId, id: iid, active: true }).update({ ...toRow(b), updated_at: req.db.fn.now() }).returning('*')
+  if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
+  res.json({ item: withMargin(it, true) })
 }))
 
-// Soft delete: old bills keep pointing at the item.
+items.post('/items/:id/adjust', h(async (req, res) => {
+  await must(req, 'edit_stock')
+  const b = parse(z.object({ change: z.number().int().refine(v => v !== 0, 'Change cannot be 0').refine(v => Math.abs(v) <= 1e7), note: z.string().trim().min(2, 'Write a reason').max(200) }), req.body)
+  const it = await req.db('items').where({ shop_id: req.auth.shopId, id: id(req), active: true }).forUpdate().first()
+  if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
+  if (it.stock + b.change < 0) throw httpError(409, `Only ${it.stock} in stock`, 'INSUFFICIENT_STOCK')
+  const stock = await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: b.change, reason: 'adjust', note: b.note, userId: req.auth.userId })
+  res.json({ stock })
+}))
+
+// Soft delete keeps old bills intact. Items that still have stock need an explicit confirmation.
 items.delete('/items/:id', h(async (req, res) => {
   await must(req, 'edit_stock')
-  await db('items').where({ shop_id: req.auth.shopId, id: id(req) }).update({ active: false })
+  const it = await req.db('items').where({ shop_id: req.auth.shopId, id: id(req), active: true }).first()
+  if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
+  if (it.stock > 0 && req.query.confirm !== 'with-stock') throw httpError(409, `${it.name} still has ${it.stock} in stock. Delete anyway?`, 'HAS_STOCK', { stock: it.stock })
+  await req.db('items').where({ id: it.id }).update({ active: false, updated_at: req.db.fn.now() })
+  await audit(req.db, { type: 'user', id: req.auth.userId }, 'item.delete', { shopId: req.auth.shopId, targetType: 'item', targetId: it.id, meta: { name: it.name, stock: it.stock } })
   res.status(204).end()
 }))
 
-// Import CSV screen: the app reads the file and matches columns, then sends rows here.
+// ---------- CSV import (the app parses and maps columns; the server re-validates every row) ----------
+const importRow = createBody.extend({ supplierName: opt(100) })
 items.post('/items/import', h(async (req, res) => {
   await must(req, 'edit_stock')
-  const { items: rows } = parse(z.object({ items: z.array(itemBody).min(1).max(5000) }), req.body)
-  await db.batchInsert('items', rows.map(r => ({ ...toRow(r), shop_id: req.auth.shopId })), 500)
-  res.status(201).json({ imported: rows.length })
+  const b = parse(z.object({ rows: z.array(z.record(z.string(), z.unknown())).min(1, 'The file has no rows').max(5000, 'Import at most 5000 rows at a time'), commit: z.boolean().default(false), onDuplicate: z.enum(['skip', 'update']).default('skip') }), req.body)
+  const k = req.db, sid = req.auth.shopId!
+  const existing = await k('items').where({ shop_id: sid, active: true }).select('id', 'name', 'sku', 'barcode', 'product_code')
+  const bySku = new Map(existing.filter(e => e.sku).map(e => [e.sku.toLowerCase(), e]))
+  const byBarcode = new Map(existing.filter(e => e.barcode).map(e => [e.barcode, e]))
+  const byCode = new Map(existing.filter(e => e.product_code).map(e => [e.product_code.toLowerCase(), e]))
+  const seen = new Set<string>()
+  const results = b.rows.map((raw, i) => {
+    const r = importRow.safeParse(raw)
+    if (!r.success) return { row: i + 1, status: 'error' as const, errors: r.error.issues.map(x => `${x.path.join('.')}: ${x.message}`) }
+    const v = r.data
+    const keys = [v.sku && 's:' + v.sku.toLowerCase(), v.barcode && 'b:' + v.barcode, v.productCode && 'c:' + v.productCode.toLowerCase()].filter(Boolean) as string[]
+    if (keys.some(x => seen.has(x))) return { row: i + 1, status: 'error' as const, errors: ['Same SKU, barcode or product code appears twice in this file'] }
+    keys.forEach(x => seen.add(x))
+    const match = (v.sku && bySku.get(v.sku.toLowerCase())) || (v.barcode && byBarcode.get(v.barcode)) || (v.productCode && byCode.get(v.productCode.toLowerCase()))
+    if (match) return { row: i + 1, status: b.onDuplicate === 'update' ? 'update' as const : 'duplicate' as const, data: v, existing: { id: match.id, name: match.name } }
+    return { row: i + 1, status: 'new' as const, data: v }
+  })
+  const summary = { total: results.length, new: 0, update: 0, duplicate: 0, error: 0 }
+  for (const r of results) summary[r.status]++
+  if (!b.commit) return res.json({ summary, results: results.map(({ data, ...r }) => ({ ...r, name: data?.name })) })
+
+  // Commit: all or nothing in this request's transaction. Initial stock becomes an 'import' stock movement.
+  const suppliers = new Map((await k('suppliers').where({ shop_id: sid })).map(s => [s.name.toLowerCase(), s.id]))
+  const supplierId = async (name?: string) => {
+    if (!name) return null
+    if (!suppliers.has(name.toLowerCase())) { const [s] = await k('suppliers').insert({ shop_id: sid, name }).returning('id'); suppliers.set(name.toLowerCase(), s.id) }
+    return suppliers.get(name.toLowerCase())!
+  }
+  let created = 0, updated = 0
+  for (const r of results) {
+    if (r.status !== 'new' && r.status !== 'update') continue
+    const row = { ...toRow(r.data!), supplier_id: r.data!.supplierId ?? await supplierId(r.data!.supplierName) }
+    if (r.status === 'update') { await k('items').where({ shop_id: sid, id: r.existing!.id }).update({ ...row, updated_at: k.fn.now() }); updated++; continue }
+    const [it] = await k('items').insert({ ...row, shop_id: sid, stock: 0, qr_code: newQrCode() }).returning('id')
+    if (r.data!.initialStock) await moveStock(k, { shopId: sid, itemId: it.id, change: r.data!.initialStock, reason: 'import', userId: req.auth.userId })
+    created++
+  }
+  await audit(k, { type: 'user', id: req.auth.userId }, 'items.import', { shopId: sid, meta: { created, updated, skipped: summary.duplicate, errors: summary.error } })
+  res.status(201).json({ summary: { ...summary, created, updated }, results: results.filter(r => r.status === 'error' || r.status === 'duplicate').map(({ data, ...r }) => ({ ...r, name: data?.name })) })
+}))
+
+// Suppliers (used by items and purchase orders)
+items.get('/suppliers', h(async (req, res) => {
+  res.json({ suppliers: await req.db('suppliers as s').where('s.shop_id', req.auth.shopId).select('s.*',
+    req.db.raw("(select coalesce(sum(total - paid),0)::bigint from purchases p where p.supplier_id = s.id and p.status in ('received','partial')) as owed"),
+    req.db.raw('(select max(bill_date) from purchases p where p.supplier_id = s.id) as last_purchase')).orderBy('name') })
+}))
+const supplierBody = z.object({ name: z.string().trim().min(1).max(100), mobile: z.string().transform(s => s.replace(/\D/g, '').slice(-10)).optional(), address: z.string().trim().max(300).optional() })
+items.post('/suppliers', h(async (req, res) => {
+  await must(req, 'manage_purchases')
+  const [s] = await req.db('suppliers').insert({ ...parse(supplierBody, req.body), shop_id: req.auth.shopId }).returning('*')
+  res.status(201).json({ supplier: s })
+}))
+items.put('/suppliers/:id', h(async (req, res) => {
+  await must(req, 'manage_purchases')
+  const [s] = await req.db('suppliers').where({ shop_id: req.auth.shopId, id: id(req) }).update({ ...parse(supplierBody, req.body), updated_at: req.db.fn.now() }).returning('*')
+  if (!s) throw httpError(404, 'Supplier not found', 'NOT_FOUND')
+  res.json({ supplier: s })
 }))

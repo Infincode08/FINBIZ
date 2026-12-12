@@ -1,0 +1,59 @@
+import 'dotenv/config'
+
+const e = process.env
+export const isProd = e.NODE_ENV === 'production'
+export const isTest = e.NODE_ENV === 'test'
+const list = (v?: string) => (v ?? '').split(',').map(s => s.trim()).filter(Boolean)
+
+function secret(name: string, devValue: string) {
+  const v = e[name]
+  if (v && v.length >= 32) return v
+  if (isProd) throw new Error(`${name} must be set to a random string of at least 32 characters`)
+  return devValue
+}
+
+export const config = {
+  port: Number(e.PORT ?? 4000),
+  databaseUrl: e.DATABASE_URL ?? 'postgres://infincode_app:infincode_app@localhost:5432/business_manager',
+  dbPoolMax: Number(e.DB_POOL_MAX ?? 10),
+  /** HMAC key for OTP and token hashes. */
+  secretKey: secret('SECRET_KEY', 'dev-only-secret-key-change-me-0123456789'),
+  /** Browsers allowed to call the shop API (shop web app, Capacitor origins). */
+  shopOrigins: list(e.SHOP_ORIGINS ?? 'http://localhost:5173,capacitor://localhost,http://localhost,https://localhost'),
+  /** Owner admin portal origin(s); only these may call /api/admin. */
+  adminOrigins: list(e.ADMIN_ORIGINS ?? 'http://localhost:5174'),
+  /** Public site (marketing + payment page). */
+  siteOrigins: list(e.SITE_ORIGINS ?? 'http://localhost:5175'),
+  /** Public base URL of this API (used in payment links). */
+  apiUrl: e.API_URL ?? `http://localhost:${e.PORT ?? 4000}`,
+  appDeepLink: e.APP_DEEP_LINK ?? 'infincode://subscription',
+  shopAppUrl: e.SHOP_APP_URL ?? 'http://localhost:5173',
+  siteUrl: e.SITE_URL ?? 'http://localhost:5175',
+  trustProxy: e.TRUST_PROXY ?? (isProd ? '1' : 'loopback'),
+
+  sessionHours: Number(e.SESSION_HOURS ?? 12),
+  rememberDays: Number(e.REMEMBER_DAYS ?? 30),
+  adminSessionHours: Number(e.ADMIN_SESSION_HOURS ?? 8),
+  otpMinutes: Number(e.OTP_MINUTES ?? 5),
+  otpMaxAttempts: Number(e.OTP_MAX_ATTEMPTS ?? 5),
+  otpResendSeconds: Number(e.OTP_RESEND_SECONDS ?? 60),
+  paymentLinkMinutes: Number(e.PAYMENT_LINK_MINUTES ?? 30),
+
+  smtpUrl: e.SMTP_URL, // e.g. smtps://user:pass@smtp.example.com:465
+  mailFrom: e.MAIL_FROM ?? 'INFINCODE <no-reply@infincode.local>',
+
+  storageDriver: (e.STORAGE_DRIVER ?? 'local') as 'local' | 's3',
+  storageDir: e.STORAGE_DIR ?? './storage-data',
+  s3: { endpoint: e.S3_ENDPOINT, region: e.S3_REGION ?? 'auto', bucket: e.S3_BUCKET ?? '', accessKeyId: e.S3_ACCESS_KEY_ID ?? '', secretAccessKey: e.S3_SECRET_ACCESS_KEY ?? '' },
+
+  whatsapp: {
+    token: e.WA_TOKEN, phoneNumberId: e.WA_PHONE_NUMBER_ID, appSecret: e.WA_APP_SECRET, verifyToken: e.WA_VERIFY_TOKEN,
+    apiVersion: e.WA_API_VERSION ?? 'v21.0',
+  },
+  /** Firebase service account JSON (base64) for FCM push to Android and iOS. */
+  fcmServiceAccount: e.FCM_SERVICE_ACCOUNT_B64 ? JSON.parse(Buffer.from(e.FCM_SERVICE_ACCOUNT_B64, 'base64').toString()) as { project_id: string; client_email: string; private_key: string } : undefined,
+
+  /** Run the in-process scheduler (turn off on all but one instance if you prefer the /api/cron endpoint). */
+  jobsEnabled: e.JOBS_ENABLED !== 'false' && !isTest,
+  cronSecret: e.CRON_SECRET,
+}

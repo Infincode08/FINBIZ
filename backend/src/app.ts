@@ -1,7 +1,11 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
 import cors from 'cors'
+import helmet from 'helmet'
+import { config, isProd } from './config'
+import { db } from './db'
 import { requireAuth, requireShop } from './auth'
 import { auth } from './routes/auth'
+import { me } from './routes/me'
 import { shop } from './routes/shop'
 import { items } from './routes/items'
 import { bills } from './routes/bills'
@@ -10,20 +14,52 @@ import { reports } from './routes/reports'
 import { expenses } from './routes/expenses'
 import { purchases } from './routes/purchases'
 import { offers } from './routes/offers'
-import { tokens } from './routes/tokens'
-import { staff } from './routes/staff'
-import { automation } from './routes/automation'
+import { employees } from './routes/employees'
+import { team } from './routes/team'
+import { misc } from './routes/misc'
+import { subscription } from './routes/subscription'
+import { whatsapp, whatsappWebhook } from './routes/whatsapp'
+import { backups } from './routes/backups'
+import { publicRoutes } from './routes/public'
+import { admin } from './routes/admin'
+import { tick } from './jobs'
 
 export const app = express()
-app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',') ?? true }))
-app.use(express.json({ limit: '5mb' }))
+app.set('trust proxy', config.trustProxy === '1' ? 1 : config.trustProxy)
+app.disable('x-powered-by')
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }))
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }))
+const allow = (origins: string[]) => cors({
+  origin: (o, cb) => cb(null, !o || origins.includes(o)), // no Origin header = native app or server-to-server
+  allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'], methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'], maxAge: 600,
+})
+// Each surface has its own allowed browser origins: a page on the shop app's origin cannot call the owner API, and vice versa.
+app.use('/api/admin', allow(config.adminOrigins))
+app.use('/api/public', allow(config.siteOrigins))
+app.use('/api', (req, res, next) => (req.path.startsWith('/admin') || req.path.startsWith('/public') ? next() : allow(config.shopOrigins)(req, res, next)))
+
+app.use(express.json({ limit: '1mb' }))
+app.get('/api/health', async (_req, res) => { await db.raw('select 1'); res.json({ ok: true }) })
+
+app.use(whatsappWebhook)
+app.use(publicRoutes) // /pay/:token and /api/public/pay/*
+app.use('/api', admin) // /api/admin/*, own auth
 app.use('/api', auth)
-app.use('/api', requireAuth, requireShop(), shop, items, bills, customers, reports, expenses, purchases, offers, tokens, staff, automation)
+// Everything below needs a logged-in shopkeeper user; requireShop adds module, subscription and read-only enforcement.
+app.post('/api/internal/tick', (req, res, next) => {
+  if (!config.cronSecret || req.headers['x-cron-secret'] !== config.cronSecret) return res.sendStatus(404)
+  tick().then(() => res.json({ ok: true }), next)
+})
+app.use('/api', requireAuth, requireShop, me, shop, items, bills, customers, reports, expenses, purchases, offers, employees, team, misc, subscription, whatsapp, backups)
 
-app.use((err: Error & { status?: number; code?: string }, _req: Request, res: Response, _next: NextFunction) => {
-  if (err.code === '23505') return res.status(409).json({ error: 'This already exists' }) // unique violation
-  if (!err.status || err.status >= 500) console.error(err)
-  res.status(err.status ?? 500).json({ error: err.status ? err.message : 'Something went wrong' })
+app.use('/api', (_req, res) => { res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' }) })
+app.use((err: Error & { status?: number; code?: string; extra?: object }, req: Request, res: Response, _next: NextFunction) => {
+  const pgCode = (err as { code?: string }).code
+  if (pgCode === '23505') return res.status(409).json({ error: 'This already exists', code: 'DUPLICATE' })
+  if (pgCode === '23503') return res.status(409).json({ error: 'This is linked to other records', code: 'IN_USE' })
+  if ((err as { type?: string }).type === 'entity.too.large') return res.status(413).json({ error: 'Request is too large', code: 'TOO_LARGE' })
+  if (err instanceof SyntaxError && 'body' in err) return res.status(400).json({ error: 'Invalid JSON', code: 'BAD_JSON' })
+  const status = err.status ?? 500
+  if (status >= 500) console.error(req.method, req.path, err)
+  res.status(status).json({ error: status >= 500 && isProd ? 'Something went wrong' : err.message, ...(err.status ? { code: err.code } : {}), ...(err.extra ?? {}) })
 })

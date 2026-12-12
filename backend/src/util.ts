@@ -1,20 +1,62 @@
 import type { NextFunction, Request, Response } from 'express'
+import type { Knex } from 'knex'
 import { z } from 'zod'
+import { inShop } from './db'
 
-/** Wraps an async handler so thrown errors reach the error middleware. */
-export const h = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next)
+export const httpError = (status: number, message: string, code?: string, extra?: Record<string, unknown>) =>
+  Object.assign(new Error(message), { status, code, extra })
+
+/**
+ * Shop route handler. Runs inside one transaction scoped to the caller's shop (RLS), exposed as req.db.
+ * The response is held until the transaction commits, so a client never sees data that could still roll back.
+ */
+export const h = (fn: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
+  const calls: [keyof Response, unknown[]][] = []
+  const real = { json: res.json, send: res.send, end: res.end }
+  for (const k of ['json', 'send', 'end'] as const) (res as unknown as Record<string, unknown>)[k] = (...args: unknown[]) => { calls.push([k, args]); return res }
+  const restore = () => Object.assign(res, real)
+  try {
+    req.after = []
+    await inShop(req.auth.shopId!, async trx => { req.db = trx; await fn(req, res) })
+    restore()
+    for (const [k, args] of calls) (res[k] as (...a: unknown[]) => unknown)(...args)
+    for (const job of req.after) job().catch(e => console.error('after-commit job failed', e))
+  } catch (e) { restore(); next(e) }
+}
+
+/** Plain async handler (auth, public and owner routes manage their own transactions). */
+export const ah = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next)
+
+declare global { namespace Express { interface Request { db: Knex.Transaction; after: (() => Promise<unknown>)[] } } }
+
 export const parse = <T extends z.ZodType>(schema: T, data: unknown): z.infer<T> => {
   const r = schema.safeParse(data)
-  if (!r.success) throw Object.assign(new Error(r.error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')), { status: 400 })
+  if (!r.success) throw httpError(400, r.error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; '), 'VALIDATION', { fields: r.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })) })
   return r.data
 }
-export const mobile = z.string().transform(s => s.replace(/\D/g, '').slice(-10)).pipe(z.string().length(10, 'Mobile number must have 10 digits'))
-export const paise = z.number().int().min(0)
-export const id = (req: Request) => parse(z.coerce.number().int().positive(), req.params.id)
-/** Date range from ?from=YYYY-MM-DD&to=YYYY-MM-DD (to is inclusive), default today. */
-export function range(q: Request['query']) {
-  const today = new Date().toISOString().slice(0, 10)
-  const from = String(q.from ?? today), to = String(q.to ?? today)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw Object.assign(new Error('Dates must be YYYY-MM-DD'), { status: 400 })
-  return { from, to }
+export const mobile = z.string().transform(s => s.replace(/\D/g, '').slice(-10)).pipe(z.string().regex(/^[6-9]\d{9}$/, 'Mobile number must have 10 digits'))
+export const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(254))
+export const paise = z.number().int().min(0).max(1e13)
+export const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
+export const id = (req: Request, name = 'id') => parse(z.coerce.number().int().positive().max(2147483647), req.params[name])
+export const page = (q: Request['query']) => {
+  const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 200), offset = Math.max(Number(q.offset) || 0, 0)
+  return { limit, offset }
 }
+/** Escapes % and _ so search text is matched literally in ILIKE. */
+export const like = (s: unknown) => `%${String(s).replace(/[\\%_]/g, c => '\\' + c)}%`
+
+/** Today's date (YYYY-MM-DD) in a time zone. */
+export const localDate = (tz: string, d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+
+/** ?from=&to= (inclusive local dates in the shop's time zone, default today) → SQL bounds on a timestamptz column. */
+export function range(q: Request['query'], tz: string) {
+  const today = localDate(tz)
+  const from = String(q.from || today), to = String(q.to || today)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw httpError(400, 'Dates must be YYYY-MM-DD')
+  if (from > to) throw httpError(400, 'From date is after To date')
+  return { from, to, tz }
+}
+/** where col is within [from 00:00, to+1 00:00) local time — index friendly. */
+export const inRange = (k: Knex, col: string, r: { from: string; to: string; tz: string }) =>
+  k.raw(`${col} >= (?::date)::timestamp at time zone ? and ${col} < ((?::date + 1))::timestamp at time zone ?`, [r.from, r.tz, r.to, r.tz])
