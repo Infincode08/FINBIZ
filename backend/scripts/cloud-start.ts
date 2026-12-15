@@ -22,7 +22,10 @@ const { grantApp } = await import('../db/migrations/20261212_006_row_level_secur
 await grantApp(owner, role)
 await owner.destroy()
 
-const u = new URL(ownerUrl); u.username = role; u.password = pw
+const u = new URL(ownerUrl); u.password = pw
+// Supabase's pooler addresses a user as "<role>.<project-ref>"; keep the suffix when the owner login has one.
+const suffix = decodeURIComponent(u.username).split('.').slice(1).join('.')
+u.username = suffix ? `${role}.${suffix}` : role
 process.env.DATABASE_URL = u.toString()
 process.env.NODE_ENV ??= 'production'
 await import('../src/server')
