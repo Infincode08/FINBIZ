@@ -22,7 +22,9 @@
     "@capacitor/share": "^9.0.2",
     "@fontsource/inter": "^5.3.1",
     "@fontsource/poppins": "^5.3.1",
+    "@types/qrcode": "^1.5.6",
     "material-symbols": "^0.50.0",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"

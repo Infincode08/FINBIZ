@@ -30,7 +30,7 @@ export function Page({ title, back, right, children, nav = true, pad = true }: {
           <h1 className="relative min-w-0 flex-1 truncate font-display text-lg font-semibold tracking-tight">{title}</h1>
           {right}
         </div>
-        {isDemo() && <div className="relative bg-gold px-4 py-1 text-center text-xs font-semibold text-brand-dark">{t('Demo mode: nothing is saved')}</div>}
+        {isDemo() && <div className="relative bg-gold px-4 py-1 text-center text-xs font-semibold text-brand-dark">{t('Demo mode: your data stays on this phone only')}</div>}
         {me && me.access.level !== 'full' && <ReadOnlyBar />}
       </header>
       <main className={`flex-1 ${pad ? 'px-4 py-4' : ''} ${nav ? 'pb-28' : 'pb-8'}`}>{children}</main>
