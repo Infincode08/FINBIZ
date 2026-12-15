@@ -57,3 +57,33 @@ jobs:
       # Play Store bundle: needs your upload keystore. Add ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD /
       # ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD as repository secrets, then enable the step below.
       # - run: ./gradlew bundleRelease
+
+  ios-build:
+    # Runs on a GitHub macOS machine. Without your Apple signing assets this produces an UNSIGNED archive:
+    # it proves the iOS project compiles, but it cannot be installed on an iPhone or uploaded to the App Store.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_PUSH_ENABLED: ${{ vars.VITE_PUSH_ENABLED || '0' }}
+      - run: npx cap sync ios
+        working-directory: frontend
+      - name: Unsigned archive
+        working-directory: frontend/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
+          cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/infincode-ios-unsigned.xcarchive.zip" App.xcarchive
+      - uses: actions/upload-artifact@v4
+        with: { name: infincode-ios-unsigned-archive, path: infincode-ios-unsigned.xcarchive.zip }
+      # Installable IPA / TestFlight: needs an Apple Developer account. Add secrets IOS_CERT_P12_B64, IOS_CERT_PASSWORD,
+      # IOS_PROVISION_PROFILE_B64, APPLE_TEAM_ID, then replace the archive step with a signed archive + `-exportArchive`
+      # (or use fastlane match). Not enabled because those secrets do not exist yet.
