@@ -187,8 +187,9 @@ bills.put('/drafts/:id', h(async (req, res) => {
   if (JSON.stringify(b.data).length > 200_000) throw httpError(413, 'Draft is too large')
   const cnt = await req.db('bill_drafts').where({ shop_id: req.auth.shopId, user_id: req.auth.userId }).whereNot({ id: did }).count<{ n: number }[]>('* as n').first()
   if (Number(cnt?.n) >= 20) throw httpError(409, 'You have 20 open drafts. Finish or delete one first.', 'TOO_MANY_DRAFTS')
+  // A draft id that already belongs to another shop trips Row Level Security on the upsert (SQLSTATE 42501): answer 404, not 500.
   const [d] = await req.db('bill_drafts').insert({ id: did, shop_id: req.auth.shopId, user_id: req.auth.userId, label: b.label, data: JSON.stringify(b.data) })
-    .onConflict('id').merge({ label: b.label, data: JSON.stringify(b.data), updated_at: req.db.fn.now() }).where('bill_drafts.user_id', req.auth.userId).returning('*')
+    .onConflict('id').merge({ label: b.label, data: JSON.stringify(b.data), updated_at: req.db.fn.now() }).where('bill_drafts.user_id', req.auth.userId).returning('*').catch((e: { code?: string }) => { if (e.code === '42501') throw httpError(404, 'Draft not found', 'NOT_FOUND'); throw e })
   if (!d) throw httpError(404, 'Draft not found', 'NOT_FOUND')
   res.json({ draft: d })
 }))
