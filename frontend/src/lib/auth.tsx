@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, put, token } from './api'
+import { setDemo } from './demo'
 import { useI18n, type Lang } from './i18n'
 import { setShopTz } from './money'
 
@@ -43,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signIn = async (t: string) => { if (!t) throw new Error('Sign-in failed. Check the server address.'); token.set(t); await refresh() }
-  const signOut = async () => { try { await api('/auth/logout', { method: 'POST', body: {} }) } catch { /* token is dropped either way */ } token.clear(); setMe(null) }
+  const signOut = async () => { setDemo(false); try { await api('/auth/logout', { method: 'POST', body: {} }) } catch { /* token is dropped either way */ } token.clear(); setMe(null) }
   const can = (p: string) => !!me?.permissions[p]
   const on = (m: string) => me?.modules[m] !== false
   return <Ctx.Provider value={{ me, ready, refresh, signIn, signOut, can, on, readOnly: !!me && me.access.level !== 'full' }}>{children}</Ctx.Provider>

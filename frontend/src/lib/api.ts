@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { demoApi, isDemo } from './demo'
 
 // Inside the Android/iOS app there is no same-origin server, so VITE_API_URL must be the public API address.
 const BUILD_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '')
@@ -25,6 +26,7 @@ export class ApiError extends Error {
 type Opts = { method?: string; body?: unknown; raw?: BodyInit; contentType?: string; signal?: AbortSignal }
 
 export async function api<T = any>(path: string, o: Opts = {}): Promise<T> {
+  if (isDemo()) return demoApi(o.method ?? (o.body !== undefined || o.raw ? 'POST' : 'GET'), path, (o.body as Record<string, unknown>) ?? {}) as Promise<T>
   const headers: Record<string, string> = {}
   const t = token.get()
   if (t) headers.Authorization = `Bearer ${t}`
@@ -52,6 +54,7 @@ export const del = <T = any>(p: string) => api<T>(p, { method: 'DELETE' })
 
 /** Download a protected file (CSV, backup) with the login token, then hand it to the OS/browser. */
 export async function download(path: string, name: string) {
+  if (isDemo()) throw new ApiError(0, 'Downloads are not available in the demo.', 'DEMO')
   const res = await fetch(apiBase() + '/api' + path, { headers: { Authorization: `Bearer ${token.get()}` } })
   if (!res.ok) throw new ApiError(res.status, 'Download failed')
   const url = URL.createObjectURL(await res.blob())

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiBase, get, post, setApiBase } from '../lib/api'
+import { resetDemo, setDemo } from '../lib/demo'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { Btn, Field, Icon, Sheet, toast, useAction } from '../ui'
@@ -52,6 +53,7 @@ export function Login() {
         {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Sign in')}</Btn>
       </form>
+      <button type="button" onClick={async () => { resetDemo(); setDemo(true); await signIn('demo'); nav('/', { replace: true }) }} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-gold/60 bg-gold-soft font-semibold text-amber-900"><Icon n="play_circle" />{t('Try the demo (no server needed)')}</button>
       <div className="mt-5 flex justify-between text-sm font-medium text-brand"><Link to="/forgot">{t('Forgot password / first login')}</Link><Link to="/register">{t('Create shop account')}</Link></div>
     </Shell>)
 }
