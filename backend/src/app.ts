@@ -41,6 +41,13 @@ app.use('/api', (req, res, next) => (req.path.startsWith('/admin') || req.path.s
 app.use(express.json({ limit: '1mb' }))
 app.get('/api/health', async (_req, res) => { await db.raw('select 1'); res.json({ ok: true }) })
 
+app.get('/api/app-config', (_req, res) => res.json({ testMode: config.testMode }))
+// Test deployments only (TEST_MODE=1): the app shows the emailed code on screen because no email provider is connected.
+app.get('/api/test/code', async (req, res) => {
+  if (!config.testMode) return res.sendStatus(404)
+  const r = await db('email_outbox').whereRaw('lower("to") = ?', [String(req.query.email ?? '').toLowerCase()]).orderBy('id', 'desc').first()
+  res.json({ code: (r?.body as string | undefined)?.match(/\b(\d{6})\b/)?.[1] ?? null })
+})
 app.use(whatsappWebhook)
 app.use(publicRoutes) // /pay/:token and /api/public/pay/*
 app.use('/api', admin) // /api/admin/*, own auth

@@ -14,7 +14,7 @@ export async function sendMail(to: string, subject: string, text: string) {
     await transport.sendMail({ from: config.mailFrom, to, subject, text, html: htmlFrom(text, subject) })
     return
   }
-  if (isProd) throw Object.assign(new Error('Email is not configured on the server (SMTP_URL)'), { status: 503, code: 'EMAIL_NOT_CONFIGURED' })
+  if (isProd && !config.testMode) throw Object.assign(new Error('Email is not configured on the server (SMTP_URL)'), { status: 503, code: 'EMAIL_NOT_CONFIGURED' })
   await db('email_outbox').insert({ to, subject, body: text })
 }
 

@@ -25,7 +25,7 @@ export const config = {
   /** Public site (marketing + payment page). */
   siteOrigins: list(e.SITE_ORIGINS ?? 'http://localhost:5175'),
   /** Public base URL of this API (used in payment links). */
-  apiUrl: e.API_URL ?? `http://localhost:${e.PORT ?? 4000}`,
+  apiUrl: e.API_URL ?? e.RENDER_EXTERNAL_URL ?? `http://localhost:${e.PORT ?? 4000}`,
   appDeepLink: e.APP_DEEP_LINK ?? 'infincode://subscription',
   shopAppUrl: e.SHOP_APP_URL ?? 'http://localhost:5173',
   siteUrl: e.SITE_URL ?? 'http://localhost:5175',
@@ -54,6 +54,10 @@ export const config = {
   fcmServiceAccount: e.FCM_SERVICE_ACCOUNT_B64 ? JSON.parse(Buffer.from(e.FCM_SERVICE_ACCOUNT_B64, 'base64').toString()) as { project_id: string; client_email: string; private_key: string } : undefined,
 
   /** Run the in-process scheduler (turn off on all but one instance if you prefer the /api/cron endpoint). */
+  /** TEST DEPLOYMENTS ONLY. Shows email codes through /api/test/code and activates shops on sign-up, so the app can be tried without SMTP or an owner approving payments. Never set in production. */
+  testMode: e.TEST_MODE === '1',
+  testActivateDays: Number(e.TEST_ACTIVATE_DAYS ?? 30),
+
   jobsEnabled: e.JOBS_ENABLED !== 'false' && !isTest,
   cronSecret: e.CRON_SECRET,
 }

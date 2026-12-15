@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('inf:unauthorized', out)
   }, [])
 
-  const signIn = async (t: string) => { token.set(t); await refresh() }
+  const signIn = async (t: string) => { if (!t) throw new Error('Sign-in failed. Check the server address.'); token.set(t); await refresh() }
   const signOut = async () => { try { await api('/auth/logout', { method: 'POST', body: {} }) } catch { /* token is dropped either way */ } token.clear(); setMe(null) }
   const can = (p: string) => !!me?.permissions[p]
   const on = (m: string) => me?.modules[m] !== false

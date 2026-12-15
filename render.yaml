@@ -1,0 +1,22 @@
+# One-click test deployment on Render: New > Blueprint > pick this repo.
+# You are asked for DATABASE_URL: paste the connection string of a free Neon (neon.tech) Postgres database.
+services:
+  - type: web
+    name: finbiz-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: npm run start:cloud
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+      - key: TEST_MODE        # TEST ONLY: shows email codes in the app and activates new shops. Remove for real customers.
+        value: "1"
+      - key: STORAGE_DRIVER
+        value: local

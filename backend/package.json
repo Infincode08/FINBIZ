@@ -12,7 +12,8 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "db:grant": "tsx scripts/grant.ts",
-    "admin:create": "tsx scripts/create-admin.ts"
+    "admin:create": "tsx scripts/create-admin.ts",
+    "start:cloud": "tsx scripts/cloud-start.ts"
   },
   "author": "",
   "license": "ISC",

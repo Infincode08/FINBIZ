@@ -15,9 +15,10 @@ export default function Home() {
       {d.loading && !x && <Spinner />}
       {d.error && <Failed e={d.error} retry={d.reload} />}
       {x && <>
-        <Card className="mb-4 bg-gradient-to-br from-brand to-brand-dark text-white ring-0">
-          <p className="text-sm text-white/70">{t("Today's sales")}</p>
-          <p className="tnum mt-1 text-4xl font-bold">{rs(x.today.sales)}</p>
+        <Card className="relative mb-4 overflow-hidden bg-gradient-to-br from-brand via-[#4332b8] to-brand-dark p-5 text-white ring-0">
+          <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" /><div className="pointer-events-none absolute -bottom-12 right-10 h-28 w-28 rounded-full bg-gold/25 blur-xl" />
+          <p className="relative text-sm text-white/70">{t("Today's sales")}</p>
+          <p className="tnum relative mt-1 font-display text-4xl font-semibold">{rs(x.today.sales)}</p>
           <p className="mt-1 text-sm text-white/80">{x.today.bills} {t('bills')}{x.today.profit !== undefined && <> · {t('Profit')} {rs(x.today.profit)}</>}</p>
         </Card>
         <div className="mb-5 grid grid-cols-2 gap-3">

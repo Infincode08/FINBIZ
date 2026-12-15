@@ -13,7 +13,7 @@ export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'Some
 export function Toaster() {
   const [t, set] = useState<{ m: string; bad: boolean } | null>(null)
   useEffect(() => { push = (m, bad = false) => { set({ m, bad }); setTimeout(() => set(null), 3500) } }, [])
-  return t ? <div role="status" className={`fixed left-4 right-4 bottom-24 z-50 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ${t.bad ? 'bg-red-600' : 'bg-brand-dark'}`}>{t.m}</div> : null
+  return t ? <div role="status" className={`fixed left-4 right-4 bottom-24 z-50 rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-float ${t.bad ? 'bg-red-600' : 'bg-brand-dark'}`}>{t.m}</div> : null
 }
 
 // ---- layout ----
@@ -23,10 +23,10 @@ export function Page({ title, back, right, children, nav = true, pad = true }: {
   const t = useT()
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-30 bg-brand-dark pt-safe text-white">
-        <div className="flex h-14 items-center gap-2 px-3">
+      <header className="sticky top-0 z-30 overflow-hidden rounded-b-[28px] bg-gradient-to-br from-brand-dark via-brand-dark to-brand-deep pt-safe text-white shadow-soft"><div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-brand/40 blur-2xl" />
+        <div className="relative flex h-16 items-center gap-2 px-3">
           {back && <button onClick={() => (typeof back === 'string' ? go(back) : go(-1))} aria-label={t('Back')} className="-ml-1 flex h-10 w-10 items-center justify-center rounded-full active:bg-white/10"><Icon n="arrow_back" /></button>}
-          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>
+          <h1 className="relative min-w-0 flex-1 truncate font-display text-lg font-semibold tracking-tight">{title}</h1>
           {right}
         </div>
         {me && me.access.level !== 'full' && <ReadOnlyBar />}
@@ -49,10 +49,10 @@ const TABS = [['/', 'home', 'Home'], ['/billing', 'receipt_long', 'Bill'], ['/st
 export function BottomNav() {
   const t = useT()
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-safe" aria-label="Main">
-      <ul className="grid grid-cols-5">
+    <nav className="fixed inset-x-0 bottom-0 z-40 px-3 pb-safe" aria-label="Main">
+      <ul className="mb-2 grid grid-cols-5 rounded-[28px] bg-white/95 p-1 shadow-float ring-1 ring-brand/10 backdrop-blur">
         {TABS.map(([to, icon, label]) => (
-          <li key={to}><NavLink to={to} end={to === '/'} className={({ isActive }) => `flex h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-brand' : 'text-slate-500'}`}>
+          <li key={to}><NavLink to={to} end={to === '/'} className={({ isActive }) => `flex h-14 flex-col items-center justify-center gap-0.5 rounded-3xl text-[11px] font-medium transition ${isActive ? 'bg-brand-soft text-brand' : 'text-slate-500'}`}>
             <Icon n={icon} className="text-[24px]" />{t(label)}
           </NavLink></li>
         ))}
@@ -62,22 +62,22 @@ export function BottomNav() {
 }
 
 // ---- basics ----
-export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={`rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100 ${className}`}>{children}</div>
+export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={`rounded-3xl bg-white p-4 shadow-soft ring-1 ring-brand/5 ${className}`}>{children}</div>
 export const Section = ({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) => { const t = useT(); return <section className="mb-5"><div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t(title)}</h2>{right}</div>{children}</section> }
 export function Btn({ variant = 'primary', busy, className = '', children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' | 'soft'; busy?: boolean }) {
-  const v = { primary: 'bg-brand text-white active:bg-brand-dark', ghost: 'border border-slate-300 bg-white text-slate-800 active:bg-slate-50', danger: 'bg-red-600 text-white active:bg-red-700', soft: 'bg-brand-soft text-brand active:bg-brand/20' }[variant]
-  return <button {...p} disabled={p.disabled || busy} className={`inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-base font-semibold disabled:opacity-50 ${v} ${className}`}>{busy && <Icon n="progress_activity" className="animate-spin text-[20px]" />}{children}</button>
+  const v = { primary: 'bg-gradient-to-br from-[#6656f0] to-brand text-white shadow-glow active:scale-[.98]', ghost: 'border border-slate-300 bg-white text-slate-800 active:bg-slate-50', danger: 'bg-red-600 text-white active:bg-red-700', soft: 'bg-brand-soft text-brand active:bg-brand/20' }[variant]
+  return <button {...p} disabled={p.disabled || busy} className={`inline-flex h-12 items-center justify-center gap-2 rounded-2xl px-5 text-base font-semibold transition disabled:opacity-50 disabled:shadow-none ${v} ${className}`}>{busy && <Icon n="progress_activity" className="animate-spin text-[20px]" />}{children}</button>
 }
 export function Field({ label, error, hint, ...p }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string }) {
   const t = useT()
   return <label className="mb-3 block"><span className="mb-1 block text-sm font-medium text-slate-700">{t(label)}</span>
-    <input {...p} className={`h-12 w-full rounded-xl border bg-white px-3 ${error ? 'border-red-500' : 'border-slate-300'} focus:border-brand focus:ring-brand`} />
+    <input {...p} className={`h-12 w-full rounded-2xl border bg-slate-50/70 px-4 ${error ? 'border-red-500' : 'border-slate-200'} focus:border-brand focus:bg-white focus:ring-brand`} />
     {hint && !error && <span className="mt-1 block text-xs text-slate-500">{t(hint)}</span>}{error && <span className="mt-1 block text-xs font-medium text-red-600">{t(error)}</span>}</label>
 }
 export function Select({ label, error, children, ...p }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string }) {
   const t = useT()
   return <label className="mb-3 block"><span className="mb-1 block text-sm font-medium text-slate-700">{t(label)}</span>
-    <select {...p} className={`h-12 w-full rounded-xl border bg-white px-3 ${error ? 'border-red-500' : 'border-slate-300'}`}>{children}</select>{error && <span className="mt-1 block text-xs font-medium text-red-600">{t(error)}</span>}</label>
+    <select {...p} className={`h-12 w-full rounded-2xl border bg-slate-50/70 px-4 ${error ? 'border-red-500' : 'border-slate-200'}`}>{children}</select>{error && <span className="mt-1 block text-xs font-medium text-red-600">{t(error)}</span>}</label>
 }
 export const Chip = ({ on, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { on?: boolean }) => <button {...p} className={`h-9 shrink-0 rounded-full px-4 text-sm font-medium ${on ? 'bg-brand text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'}`}>{children}</button>
 export const Pill = ({ tone = 'slate', children }: { tone?: 'slate' | 'green' | 'red' | 'amber' | 'violet'; children: ReactNode }) => {
@@ -103,7 +103,7 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/50" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={t(title)} onClick={e => e.stopPropagation()} className="max-h-[92%] w-full overflow-y-auto rounded-t-3xl bg-white p-4 pb-safe">
+      <div role="dialog" aria-modal="true" aria-label={t(title)} onClick={e => e.stopPropagation()} className="max-h-[92%] w-full overflow-y-auto rounded-t-[32px] bg-white p-5 pb-safe shadow-float">
         <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">{t(title)}</h2><button onClick={onClose} aria-label={t('Close')} className="flex h-10 w-10 items-center justify-center rounded-full active:bg-slate-100"><Icon n="close" /></button></div>
         {children}
       </div>

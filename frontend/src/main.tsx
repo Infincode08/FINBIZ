@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, type ReactNode } from 'react'
+import { Component, StrictMode, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './index.css'
@@ -54,9 +54,19 @@ function Native() {
   return null
 }
 
+class Boundary extends Component<{ children: ReactNode }, { err?: Error }> {
+  state: { err?: Error } = {}
+  static getDerivedStateFromError(err: Error) { return { err } }
+  render() {
+    if (!this.state.err) return this.props.children
+    return <div className="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center"><p className="font-display text-xl font-semibold">Something went wrong</p>
+      <p className="max-w-xs text-sm text-slate-600">{this.state.err.message}</p>
+      <button className="rounded-2xl bg-brand px-5 py-3 font-semibold text-white" onClick={() => { location.hash = '#/login'; location.reload() }}>Restart the app</button></div>
+  }
+}
 const priv = (el: ReactNode) => <Private>{el}</Private>
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
+  <StrictMode><Boundary>
     <I18nProvider><AuthProvider><HashRouter>
       <Native /><Toaster />
       <Routes>
@@ -75,5 +85,5 @@ createRoot(document.getElementById('root')!).render(
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </HashRouter></AuthProvider></I18nProvider>
-  </StrictMode>,
+  </Boundary></StrictMode>,
 )

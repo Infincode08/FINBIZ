@@ -93,6 +93,12 @@ auth.post('/auth/verify-email', ah(async (req, res) => {
   const b = parse(z.object({ email, code: z.string().regex(/^\d{6}$/, 'The code has 6 digits'), remember: z.boolean().default(false) }), req.body)
   const row = await useCode(b.email, ['verify_email'], b.code)
   await db('users').where({ id: row.user_id }).update({ email_verified_at: db.fn.now() })
+  if (config.testMode) { // test deployments skip the owner's payment approval
+    await sys(async k => {
+      const sids = await k('shop_members').where({ user_id: row.user_id }).pluck('shop_id')
+      await k('shops').whereIn('id', sids).where({ status: 'pending' }).update({ status: 'active', sub_starts_at: k.fn.now(), sub_expires_at: k.raw(`now() + interval '${Math.max(1, Math.floor(config.testActivateDays))} days'`) })
+    })
+  }
   res.json(await loginPayload(row.user_id, req, b.remember))
 }))
 

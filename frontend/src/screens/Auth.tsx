@@ -1,21 +1,37 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { post } from '../lib/api'
+import { apiBase, get, post, setApiBase } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
-import { Btn, Field, useAction } from '../ui'
+import { Btn, Field, Icon, Sheet, toast, useAction } from '../ui'
 
 function Shell({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   const { t, lang, setLang } = useI18n()
   return (
-    <div className="flex min-h-full flex-col bg-brand-dark">
-      <div className="pt-safe flex items-center justify-between px-5 pt-4 text-white">
-        <div><div className="text-xl font-bold tracking-tight">INFINCODE</div><div className="text-xs text-white/60">Technology. Innovation. Growth.</div></div>
-        <button onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium">{lang === 'en' ? 'हिन्दी' : 'English'}</button>
+    <div className="relative flex min-h-full flex-col overflow-hidden bg-gradient-to-b from-brand-dark via-[#2d1a5e] to-brand-deep">
+      <div className="pointer-events-none absolute -left-16 top-10 h-56 w-56 rounded-full bg-brand/40 blur-3xl" /><div className="pointer-events-none absolute -right-10 top-40 h-48 w-48 rounded-full bg-gold/20 blur-3xl" />
+      <div className="pt-safe relative flex items-center justify-between px-5 pt-4 text-white">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7a6bff] to-brand font-display text-xl font-bold shadow-glow">I</div>
+          <div><div className="font-display text-lg font-semibold tracking-wide">INFINCODE</div><div className="text-[11px] tracking-wider text-gold">TECHNOLOGY · INNOVATION · GROWTH</div></div>
+        </div>
+        <button onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium backdrop-blur">{lang === 'en' ? 'हिन्दी' : 'English'}</button>
       </div>
-      <div className="px-5 pb-6 pt-8 text-white"><h1 className="text-2xl font-bold">{t(title)}</h1>{sub && <p className="mt-1 text-white/70">{t(sub)}</p>}</div>
-      <div className="pb-safe flex-1 rounded-t-3xl bg-white px-5 pt-6 pb-8">{children}</div>
+      <div className="relative px-6 pb-7 pt-9 text-white"><h1 className="font-display text-3xl font-semibold leading-tight">{t(title)}</h1>{sub && <p className="mt-2 text-white/70">{t(sub)}</p>}</div>
+      <div className="pb-safe relative flex-1 rounded-t-[36px] bg-white px-6 pb-8 pt-7 shadow-float">{children}<ServerLink /></div>
     </div>)
+}
+
+function ServerLink() {
+  const [open, setOpen] = useState(false), [url, setUrl] = useState(apiBase())
+  const host = (() => { try { return new URL(apiBase()).host } catch { return 'not set' } })()
+  return <>
+    <button type="button" onClick={() => setOpen(true)} className="mx-auto mt-8 flex items-center gap-1 text-xs text-slate-400"><Icon n="dns" className="text-[16px]" />Server: {host}</button>
+    <Sheet open={open} title="Server address" onClose={() => setOpen(false)}>
+      <p className="mb-3 text-sm text-slate-600">The address of your INFINCODE server, for example https://finbiz-api.onrender.com</p>
+      <Field label="Server address" inputMode="url" autoCapitalize="none" value={url} onChange={e => setUrl(e.target.value)} />
+      <Btn className="w-full" onClick={async () => { setApiBase(url); try { await get('/health'); toast('Connected to the server'); setOpen(false) } catch { toast('Cannot reach that address', true) } }}>Save and test</Btn>
+    </Sheet></>
 }
 
 export function Login() {
@@ -68,9 +84,14 @@ export function Verify() {
   const email = (useLocation().state as { email?: string } | null)?.email ?? ''
   const [e, setE] = useState(email), [code, setCode] = useState('')
   const a = useAction(), r = useAction()
+  const [testCode, setTestCode] = useState<string | null>(null)
+  useEffect(() => { // test servers have no email provider: they show the code on screen
+    get('/app-config').then(c => c.testMode && e ? get(`/test/code?email=${encodeURIComponent(e)}`).then(x => { setTestCode(x.code); if (x.code) setCode(x.code) }) : null).catch(() => {})
+  }, [e])
   const submit = async () => { const out = await a.run(() => post('/auth/verify-email', { email: e, code, remember: true })); if (out) { await signIn(out.token); nav('/', { replace: true }) } }
   return (
     <Shell title="Check your email" sub="Enter the 6-digit code we sent you">
+      {testCode && <div className="mb-4 rounded-2xl bg-gold-soft p-3 text-sm text-amber-900"><b>Test server:</b> no email is sent. Your code is <b className="tracking-widest">{testCode}</b> (filled in for you).</div>}
       <form onSubmit={ev => { ev.preventDefault(); submit() }}>
         <Field label="Email" type="email" value={e} onChange={x => setE(x.target.value)} />
         <Field label="6-digit code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={code} onChange={x => setCode(x.target.value.replace(/\D/g, ''))} error={a.fields.code} />
