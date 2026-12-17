@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import './index.css'
 import { api, post, token } from './api'
 import Audit from './pages/Audit'
@@ -41,4 +41,4 @@ function App() {
     <Route path="/payments" element={<Payments />} /><Route path="/audit" element={<Audit />} /><Route path="/settings" element={<Settings admin={admin} reload={load} />} />
     <Route path="*" element={<Navigate to="/" replace />} /></Routes></Shell>
 }
-createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><Toaster /><App /></BrowserRouter></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><HashRouter><Toaster /><App /></HashRouter></StrictMode>)
