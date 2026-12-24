@@ -23,14 +23,12 @@ export default function ShopDetail() {
   const go = async () => { const r = await a.run(() => post(`/admin/shops/${id}/action`, { action: act, reason: reason || undefined }), 'Done'); if (r) { setAct(null); setReason(''); d.reload() } }
   return (
     <div>
-      <Link to="/shops" className="font-medium text-brand hover:underline">Back to shopkeepers</Link>
-      <div className="mt-3"><Head title={<>{s.name} <span className="ml-1 align-middle text-base"><Pill tone={statusTone(shown)}>{shown}</Pill></span></>} sub={[owner?.name, s.city].filter(Boolean).join(', ')}>
-        {actions.filter(x => !BLOCK[x]).map(x => <Btn key={x} variant={x === 'reject' ? 'ghost' : 'primary'} onClick={() => setAct(x)}>{x[0].toUpperCase() + x.slice(1)} shop</Btn>)}</Head></div>
+      <Head back={<Link to="/shops" className="mb-1 inline-block font-medium text-white/85 hover:text-white hover:underline">Back to shopkeepers</Link>} tabs={<Tabs bar items={TABS.map(t => [t, t])} value={tab} onChange={t => setTab(t as typeof tab)} />}
+        title={<>{s.name} <span className="ml-1 align-middle text-base"><Pill tone={statusTone(shown)}>{shown}</Pill></span></>} sub={[owner?.name, s.city].filter(Boolean).join(', ')}>
+        {actions.filter(x => !BLOCK[x]).map(x => <Btn key={x} variant={x === 'reject' ? 'ghost' : 'green'} onClick={() => setAct(x)}>{x[0].toUpperCase() + x.slice(1)} shop</Btn>)}</Head>
       {s.status_reason && <p className="mb-4 rounded-lg bg-amber-100 p-3">Note shown to the shopkeeper: {s.status_reason}</p>}
       {payments.some((p: any) => p.status === 'pending') && <Link to={`/payments?open=${payments.find((p: any) => p.status === 'pending').id}`} className="mb-4 block rounded-lg bg-amber-100 p-3 font-semibold text-amber-950 hover:underline">This shop has sent a payment. Check it now.</Link>}
       <Card className="mb-6 grid grid-cols-2 gap-px overflow-hidden !bg-slate-200 p-0 sm:grid-cols-4">{[['Last valid day', lastDay(s.sub_expires_at)], ['Mobile', <a key="m" href={`tel:${s.mobile}`} className="text-brand hover:underline">{s.mobile}</a>], ['Email', <a key="e" href={`mailto:${owner?.email}`} className="break-all text-brand hover:underline">{owner?.email}</a>], ['Joined', day(s.created_at)]].map(([k, v]) => <div key={String(k)} className="bg-white px-5 py-3"><p className="text-sm text-slate-600">{k}</p><p className="tnum font-semibold">{v}</p></div>)}</Card>
-      <Tabs items={TABS.map(t => [t, t])} value={tab} onChange={t => setTab(t as typeof tab)} />
-
       {tab === 'Overview' && <div className="space-y-8 pt-2">
         <div className="grid gap-x-4 gap-y-8 lg:grid-cols-2">
           <Section title="Subscription"><Card><SubForm id={id!} status={s.status} reload={d.reload} /></Card></Section>

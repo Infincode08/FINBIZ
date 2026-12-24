@@ -1,13 +1,13 @@
 import forms from '@tailwindcss/forms'
-// Same palette and type as frontend/tailwind.config.js: ink #21143D, violet #5140D9 only for things you can click.
+// Same palette and type as frontend/tailwind.config.js: blue for the title bar and things you can click, green for received, red for stopped or ended, amber for waiting.
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        brand: { DEFAULT: '#5140D9', dark: '#21143D', soft: '#EEECFB', tint: '#B9B1F0' },
-        slate: { 50: '#F8F7FA', 100: '#F1EFF5', 200: '#E3E0EA', 300: '#CBC6D6', 400: '#8C859C', 500: '#655D78', 600: '#514966', 700: '#3E3555', 800: '#2F2447', 900: '#21143D' },
+        brand: { DEFAULT: '#0B55C4', dark: '#0A2550', soft: '#E7F0FD', tint: '#A9C8F5' },
+        slate: { 50: '#F7F9FC', 100: '#EEF2F8', 200: '#DEE5EF', 300: '#C2CDDC', 400: '#7F8DA3', 500: '#56647B', 600: '#435068', 700: '#313D54', 800: '#1F2B42', 900: '#101B30' },
       },
       fontFamily: { sans: ['"Anek Latin Variable"', '"Anek Devanagari Variable"', 'system-ui', 'sans-serif'] },
     },

@@ -10,7 +10,7 @@ export default function Settings({ admin, reload }: { admin: Admin; reload: () =
   if (d.error) return <Failed e={d.error} retry={d.reload} />
   const { settings, plans } = d.data
   return (
-    <div className="max-w-3xl space-y-10"><Head title="Settings" />
+    <div className="max-w-3xl space-y-10"><div className="-mb-4"><Head title="Settings" /></div>
       <PaymentCard v={settings.payment ?? {}} reload={d.reload} /><Plans plans={plans} reload={d.reload} />
       <Support v={settings.support ?? {}} reload={d.reload} /><Security admin={admin} reload={reload} /></div>)
 }

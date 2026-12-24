@@ -14,7 +14,7 @@ export default function Audit() {
   const d = useApi(`/admin/audit?limit=50&offset=${page * 50}${shopId ? `&shopId=${shopId}` : ''}${action ? `&action=${encodeURIComponent(action)}` : ''}${actor ? `&actor=${actor}` : ''}`)
   return (
     <div>
-      <Head title="Audit log" sub={shopId ? <>Shop {d.data?.logs[0]?.shop_name ?? `#${shopId}`}. <Link to="/audit" className="font-medium text-brand hover:underline">Show all shops</Link></> : 'Who did what, and when. Entries cannot be edited.'}>
+      <Head title="Audit log" sub={shopId ? <>Shop {d.data?.logs[0]?.shop_name ?? `#${shopId}`}. <Link to="/audit" className="font-medium text-white underline">Show all shops</Link></> : 'Who did what, and when. Entries cannot be edited.'}>
         <select value={action} onChange={e => { setAction(e.target.value); setPage(0) }} aria-label="Action" className="h-10 rounded-lg border-slate-300 text-[15px]">{GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <select value={actor} onChange={e => { setActor(e.target.value); setPage(0) }} aria-label="Who" className="h-10 rounded-lg border-slate-300 text-[15px]"><option value="">Everyone</option><option value="admin">You (owner)</option><option value="user">Shopkeepers</option><option value="system">System</option></select></Head>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}

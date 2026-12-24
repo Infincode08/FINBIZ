@@ -1,6 +1,6 @@
 import forms from '@tailwindcss/forms'
 // Shop app colours: blue for the title bar and things you can tap, green for money received, red for money due.
-// `slate` is the neutral scale, tinted towards the blue. The owner panel in admin/ keeps the INFINCODE purple.
+// `slate` is the neutral scale, tinted towards the blue. admin/tailwind.config.js uses the same values.
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],

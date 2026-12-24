@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { HashRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { HashRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import './index.css'
 import { api, post, token, useApi } from './api'
 import Audit from './pages/Audit'
@@ -23,20 +23,20 @@ const NAV: [string, string, string][] = [
 ]
 function Shell({ admin, out, children }: { admin: Admin; out: () => void; children: ReactNode }) {
   const d = useApi('/admin/dashboard'), { pathname } = useLocation(), { reload } = d
-  useEffect(() => { reload(); scrollTo(0, 0); document.querySelector('nav [aria-current=page]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [pathname, reload])
+  useEffect(() => { reload(); scrollTo(0, 0) }, [pathname, reload])
+  useEffect(() => { document.querySelector('nav [aria-current=page]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [pathname, d.data]) // again once the counts have changed the widths
   useEffect(() => { addEventListener('admin:changed', reload); return () => removeEventListener('admin:changed', reload) }, [reload]) // after an approval or any other save
   const waiting: Record<string, number> = { '/payments': d.data?.payments.pending?.count ?? 0, '/shops': d.data?.shops.pending ?? 0 }
   return (
     <div className="min-h-screen md:flex">
-      <aside className="flex flex-col bg-brand-dark text-white md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0">
-        <div className="flex items-center gap-3 px-4 py-3 md:py-5"><Mark className="h-9 w-9" /><div className="flex-1 leading-tight"><p className="text-lg font-semibold">INFINCODE</p><p className="text-sm text-white/75">Owner panel</p></div>
+      <aside className="flex flex-col bg-brand text-white md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-r md:border-slate-200 md:bg-white md:text-slate-900">
+        <div className="flex items-center gap-3 px-4 py-3 md:h-[76px] md:bg-brand md:py-0 md:text-white"><Mark className="h-9 w-9" /><div className="flex-1 leading-tight"><p className="text-lg font-semibold">INFINCODE</p><p className="text-sm text-white/85">Owner panel</p></div>
           <button onClick={out} className="h-10 px-2 font-medium md:hidden">Sign out</button></div>
-        <nav className="no-scrollbar flex gap-1 overflow-x-auto px-2 pb-2 md:block md:flex-1 md:space-y-1" aria-label="Main">{NAV.map(([to, l, p]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `flex h-11 shrink-0 items-center gap-3 rounded-lg px-3 font-medium ${isActive ? 'bg-white text-brand-dark' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}>
+        <nav className="no-scrollbar flex gap-1 overflow-x-auto px-2 pb-2 md:block md:flex-1 md:space-y-1 md:px-3 md:pt-4" aria-label="Main">{NAV.map(([to, l, p]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `flex h-11 shrink-0 items-center gap-3 rounded-lg px-3 font-medium ${isActive ? 'bg-white text-brand md:bg-brand-soft' : 'text-white/85 hover:bg-white/10 md:text-slate-700 md:hover:bg-slate-100'}`}>
           <svg viewBox="0 0 24 24" className="hidden h-5 w-5 md:block" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={p} /></svg><span className="flex-1">{l}</span>{waiting[to] > 0 && <span className="tnum rounded bg-amber-400 px-1.5 text-sm font-semibold leading-5 text-amber-950"><span className="sr-only">Waiting: </span>{waiting[to]}</span>}</NavLink>)}</nav>
-        <div className="hidden border-t border-white/15 px-5 py-4 md:block"><p className="truncate font-medium">{admin.name || admin.email}</p><button onClick={out} className="mt-1 text-white/80 underline underline-offset-2 hover:text-white">Sign out</button></div>
+        <div className="hidden border-t border-slate-200 px-5 py-4 md:block"><p className="truncate font-medium">{admin.name || admin.email}</p><button onClick={out} className="mt-1 font-medium text-brand hover:underline">Sign out</button></div>
       </aside>
-      <main className="min-w-0 flex-1 p-4 md:p-8"><div className="mx-auto max-w-6xl">
-        {!admin.mfa && pathname === '/' && <p className="mb-6 rounded-lg bg-amber-100 px-4 py-3 text-amber-950">Two-step sign in is off, so a stolen password is enough to open this panel. <Link to="/settings" className="font-semibold underline">Turn it on in Settings</Link></p>}
+      <main className="min-w-0 flex-1 overflow-x-clip p-4 md:p-8"><div className="mx-auto max-w-6xl">
         {children}</div></main>
     </div>)
 }
@@ -50,7 +50,7 @@ function App() {
   if (!ready) return <Spinner />
   if (!admin) return <Login onDone={load} />
   return <Shell admin={admin} out={out}><Routes>
-    <Route path="/" element={<Dashboard />} /><Route path="/shops" element={<Shops />} /><Route path="/shops/:id" element={<ShopDetail />} />
+    <Route path="/" element={<Dashboard mfa={admin.mfa} />} /><Route path="/shops" element={<Shops />} /><Route path="/shops/:id" element={<ShopDetail />} />
     <Route path="/payments" element={<Payments />} /><Route path="/audit" element={<Audit />} /><Route path="/settings" element={<Settings admin={admin} reload={load} />} />
     <Route path="*" element={<Navigate to="/" replace />} /></Routes></Shell>
 }
