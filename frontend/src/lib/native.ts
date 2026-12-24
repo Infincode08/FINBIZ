@@ -55,7 +55,8 @@ export async function saveFile(name: string, data: Blob) {
   if (isNative) {
     const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')])
     const base64 = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(data) })
-    const { uri } = await Filesystem.writeFile({ path: name, data: base64, directory: Directory.Cache })
+    // Bill numbers look like INV2026-27/0001: a '/' would make a folder that does not exist, and the save fails.
+    const { uri } = await Filesystem.writeFile({ path: name.replace(/[\\/:*?"<>|]/g, '-'), data: base64, directory: Directory.Cache })
     await Share.share({ title: name, dialogTitle: name, files: [uri] }).catch(unlessCancelled)
     return
   }
