@@ -10,6 +10,7 @@ export type Me = {
   shop: Record<string, any>
   permissions: Record<string, boolean>
   modules: Record<string, boolean>
+  team?: { on: boolean; minPaise: number }
   access: { level: 'full' | 'read_only' | 'blocked'; reason: string; expiresAt: string | null; daysLeft: number | null }
 }
 type State = { me: Me | null; ready: boolean; refresh: () => Promise<Me | null>; signIn: (t: string) => Promise<void>; signOut: () => Promise<void>

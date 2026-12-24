@@ -88,4 +88,7 @@ export const hi: Record<string, string> = {
   'A new version of INFINCODE is ready. Updating takes a few seconds and keeps your login and data.': 'INFINCODE का नया वर्ज़न तैयार है। अपडेट में कुछ सेकंड लगते हैं और आपका लॉगिन और डेटा बना रहता है।',
   'This update needs the new app. Download it, then install it over this one.': 'इस अपडेट के लिए नया ऐप चाहिए। उसे डाउनलोड करके इसी ऐप के ऊपर इंस्टॉल करें।',
   'Check for updates': 'अपडेट देखें', 'Checking…': 'देख रहे हैं…', 'You have the latest version': 'आपके पास नया वर्ज़न है', 'The update list is not ready yet. Try again in a few minutes.': 'अपडेट की सूची अभी तैयार नहीं है। कुछ मिनट बाद फिर कोशिश करें।',
+  'Show password': 'पासवर्ड दिखाएँ', 'Hide password': 'पासवर्ड छिपाएँ',
+  'Print QR': 'QR प्रिंट',
+  'Give your staff their own sign-in and choose what each role can do. This comes with a bigger plan.': 'अपने स्टाफ़ को अलग लॉगिन दें और तय करें कि हर रोल क्या कर सकता है। यह बड़े प्लान में मिलता है।', 'Available in': 'इन प्लान में', 'See plans': 'प्लान देखें',
 }

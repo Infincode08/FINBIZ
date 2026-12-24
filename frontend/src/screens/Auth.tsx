@@ -33,7 +33,7 @@ function ServerLink() {
 
 export function Login() {
   const { t } = useI18n(); const { signIn } = useAuth(); const nav = useNavigate()
-  const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [show, setShow] = useState(false)
+  const [email, setEmail] = useState(''), [password, setPassword] = useState('')
   const a = useAction()
   const submit = async () => {
     const r = await a.run(() => post('/auth/login', { email, password, remember: true }))
@@ -44,8 +44,7 @@ export function Login() {
     <Shell title="Sign in to your shop" foot={<button type="button" onClick={async () => { setDemo(true); await signIn('demo'); nav('/', { replace: true }) }} className="block h-12 w-full border-t border-slate-200 text-[15px] font-semibold text-brand">{t('Try the demo without an account')}</button>}>
       <form onSubmit={e => { e.preventDefault(); submit() }}>
         <Field label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} error={a.fields.email} />
-        <div className="relative"><Field label="Password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} error={a.fields.password} />
-          <button type="button" onClick={() => setShow(!show)} className="absolute right-1 top-[25px] h-12 px-3 text-[15px] font-semibold text-brand">{show ? t('Hide') : t('Show')}</button></div>
+        <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} error={a.fields.password} />
         {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Sign in')}</Btn>
       </form>

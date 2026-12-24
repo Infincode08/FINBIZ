@@ -18,7 +18,7 @@ export function Stock() {
   const voice = async () => { try { const s = await listen(lang); if (s) setQ(s) } catch (e: any) { toast(e.message, true) } }
   const edit = can('edit_stock') && !readOnly, s = d.data?.summary
   return (
-    <Page title={t('Stock')} right={edit ? <HeadBtn icon="add" label="Add item" onClick={() => nav('/stock/new')} /> : null}
+    <Page title={t('Stock')} right={edit ? <div className="flex">{s?.count > 0 && <HeadBtn icon="qr_code_2" label="Print QR" onClick={() => nav('/stock/labels')} />}<HeadBtn icon="add" label="Add item" onClick={() => nav('/stock/new')} /></div> : null}
       tools={<div className="pt-3"><Search value={q} onChange={setQ} placeholder="Search name, SKU, barcode"><IconBtn icon="mic" label="Voice search" onClick={voice} className="text-slate-600" />{isNative && <IconBtn icon="qr_code_scanner" label="Scan" onClick={scan} className="text-brand" />}</Search>
         <Tabs value={filter} onChange={k => setSp(k ? { filter: k } : {})} items={[['', 'All'], ['low', s ? `${t('Low')} (${s.low})` : 'Low'], ['out', s ? `${t('Out of stock')} (${s.out})` : 'Out of stock'], ['in', 'In stock']]} /></div>}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
