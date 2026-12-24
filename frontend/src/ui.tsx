@@ -9,7 +9,7 @@ import { waLink } from './lib/receipt'
 
 export const Icon = ({ n, className = '' }: { n: string; className?: string }) => <span className={`material-symbols-outlined ${className}`} aria-hidden="true">{n}</span>
 
-export const Mark = ({ className = '' }: { className?: string }) => <svg viewBox="0 0 32 32" className={className} aria-hidden="true"><rect width="32" height="32" rx="7" fill="#5140D9" /><path fill="#fff" d="M9 6h14v20l-2.33-2-2.34 2L16 24l-2.33 2-2.34-2L9 26z" /><path fill="#21143D" d="M13 10h6v2h-2v6h2v2h-6v-2h2v-6h-2z" /></svg>
+export const Mark = ({ className = '' }: { className?: string }) => <svg viewBox="0 0 32 32" className={className} aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0B55C4" /><path fill="#fff" d="M9 6h14v20l-2.33-2-2.34 2L16 24l-2.33 2-2.34-2L9 26z" /><path fill="#0A2550" d="M13 10h6v2h-2v6h2v2h-6v-2h2v-6h-2z" /></svg>
 
 // ---- toast (one at a time, no library) ----
 let push: (m: string, bad?: boolean) => void = () => {}
@@ -22,8 +22,9 @@ export function Toaster() {
 }
 
 // ---- layout ----
-/** `tools` (search, filters) stays under the title while the list scrolls. `foot` is the screen's main action, always in thumb reach. */
-export function Page({ title, back, right, children, nav = true, tools, foot }: { title: string; back?: string; right?: ReactNode; children: ReactNode; nav?: boolean; tools?: ReactNode; foot?: ReactNode }) {
+/** `tools` (search, filters) stays under the title while the list scrolls. `foot` is the screen's main action, always in thumb reach.
+ * `hero` runs the title bar's blue down behind the first card, on screens that open with one key figure. */
+export function Page({ title, back, right, children, nav = true, tools, foot, hero }: { title: string; back?: string; right?: ReactNode; children: ReactNode; nav?: boolean; tools?: ReactNode; foot?: ReactNode; hero?: boolean }) {
   const go = useNavigate()
   const { me } = useAuth()
   const t = useT()
@@ -32,16 +33,16 @@ export function Page({ title, back, right, children, nav = true, tools, foot }: 
   return (
     <div className="mx-auto flex min-h-full max-w-2xl flex-col">
       <header className="sticky top-0 z-30">
-        <div className="bg-brand-dark pt-safe text-white"><div className="flex h-14 items-center gap-1 px-4">
+        <div className="bg-brand pt-safe text-white"><div className="flex h-14 items-center gap-1 px-4">
           {back && <button onClick={goBack} aria-label={t('Back')} className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg active:bg-white/10"><Icon n="arrow_back" /></button>}
           <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{title}</h1>
           {right}
         </div></div>
+        {tools && <div className="bg-brand px-4">{tools}</div>}
         {isDemo() && <p className="bg-amber-100 px-4 py-1 text-center text-[13px] font-medium text-amber-950">{t('Demo mode: your data stays on this phone only')}</p>}
         {me && me.access.level !== 'full' && <ReadOnlyBar />}
-        {tools && <div className="border-b border-slate-200 bg-white px-4">{tools}</div>}
       </header>
-      <main className={`flex-1 px-4 pt-4 ${nav || foot ? 'pb-28' : 'pb-8'}`}>{children}</main>
+      <main className={`relative flex-1 px-4 ${hero ? 'pt-1' : 'pt-4'} ${nav || foot ? 'pb-28' : 'pb-8'}`}>{hero && <div className="absolute inset-x-0 top-0 -z-10 h-20 bg-brand" />}{children}</main>
       {foot && <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-2xl border-t border-slate-200 bg-white pb-safe"><div className="px-4 py-3">{foot}</div></div>}
       {nav && !foot && me && <BottomNav />}
     </div>
@@ -66,8 +67,8 @@ function BottomNav() {
     <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-2xl border-t border-slate-200 bg-white pb-safe" aria-label="Main">
       <ul className="flex">
         {tabs.map(([to, icon, label]) => (
-          <li key={to} className="flex-1"><NavLink to={to} end={to === '/'} className={({ isActive }) => `flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium ${isActive ? 'text-brand' : to === '/billing' ? 'text-slate-900' : 'text-slate-500'}`}>
-            {({ isActive }) => <>{to === '/billing' ? <span className="flex h-8 w-14 items-center justify-center rounded-lg bg-brand text-white"><Icon n={icon} className="text-[26px]" /></span> : <Icon n={icon} className={`flex h-8 items-center text-[26px] ${isActive ? 'icon-fill' : ''}`} />}{t(label)}</>}
+          <li key={to} className="flex-1"><NavLink to={to} end={to === '/'} className={({ isActive }) => `flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium ${isActive || to === '/billing' ? 'text-brand' : 'text-slate-500'}`}>
+            {({ isActive }) => <>{to === '/billing' ? <span className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full border-4 border-white bg-brand text-white"><Icon n={icon} className="text-[30px]" /></span> : <Icon n={icon} className={`flex h-8 w-14 items-center justify-center rounded-full text-[24px] ${isActive ? 'icon-fill bg-brand-soft' : ''}`} />}{t(label)}</>}
           </NavLink></li>
         ))}
       </ul>
@@ -76,12 +77,12 @@ function BottomNav() {
 }
 
 // ---- basics ----
-/** A full-width ruled block, like a page of the day book. Screens stack these; nothing floats. */
-export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={`-mx-4 border-y border-slate-200 px-4 ${/\bpy-/.test(className) ? '' : 'py-4'} ${/\bbg-/.test(className) ? '' : 'bg-white'} ${className}`}>{children}</div>
+/** A white card on the pale page. One card holds one subject; its lines are ruled inside it. */
+export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={`rounded-xl border border-slate-200 px-4 ${/\bpy-/.test(className) ? '' : 'py-4'} ${/\bbg-/.test(className) ? '' : 'bg-white'} ${className}`}>{children}</div>
 export const Section = ({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) => { const t = useT(); return <section className="mb-6"><div className="mb-2 flex min-h-6 items-center justify-between gap-3"><h2 className="text-base font-semibold">{t(title)}</h2>{right}</div>{children}</section> }
 export const TextBtn = ({ className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" {...p} className={`-my-2 py-2 text-[15px] font-semibold text-brand active:underline disabled:opacity-50 ${className}`} />
-export function Btn({ variant = 'primary', busy, className = '', children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' | 'soft'; busy?: boolean }) {
-  const v = { primary: 'bg-brand text-white active:bg-brand-dark', ghost: 'border border-slate-300 bg-white text-slate-900 active:bg-slate-100', danger: 'bg-red-700 text-white active:bg-red-800', soft: 'bg-brand-soft text-brand active:bg-brand-tint' }[variant]
+export function Btn({ variant = 'primary', busy, className = '', children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' | 'soft' | 'green'; busy?: boolean }) {
+  const v = { primary: 'bg-brand text-white active:bg-brand-dark', ghost: 'border border-slate-300 bg-white text-slate-900 active:bg-slate-100', danger: 'bg-red-700 text-white active:bg-red-800', soft: 'bg-brand-soft text-brand active:bg-brand-tint', green: 'bg-green-700 text-white active:bg-green-800' }[variant]
   return <button {...p} disabled={p.disabled || busy} className={`inline-flex h-12 items-center justify-center gap-2 rounded-lg px-4 text-base font-semibold disabled:opacity-50 ${v} ${className}`}>{busy && <Icon n="progress_activity" className="animate-spin text-[20px]" />}{children}</button>
 }
 const input = (error?: string) => `h-12 w-full rounded-lg border bg-white px-3 ${error ? 'border-red-600' : 'border-slate-300'} focus:border-brand focus:ring-1 focus:ring-brand disabled:bg-slate-100 disabled:text-slate-600`
@@ -101,15 +102,15 @@ export const Switch = ({ label, hint, ...p }: Omit<InputHTMLAttributes<HTMLInput
   <span className="relative h-7 w-12 shrink-0"><input type="checkbox" role="switch" {...p} className="peer h-7 w-12 cursor-pointer appearance-none rounded-full border-0 bg-slate-300 !bg-none checked:bg-brand focus:ring-brand disabled:opacity-50" /><span className="pointer-events-none absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white transition-transform peer-checked:translate-x-5" /></span></label> }
 /** Pick one of a few values inside a form (payment method, attendance). */
 export const Chip = ({ on, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { on?: boolean }) => <button type="button" aria-pressed={!!on} {...p} className={`h-11 shrink-0 rounded-lg border px-4 text-[15px] font-medium ${on ? 'border-brand bg-brand-soft text-brand' : 'border-slate-300 bg-white text-slate-700'}`}>{children}</button>
-/** Filter a whole screen: one row of tabs under the title. */
-export const Tabs = ({ items, value, onChange }: { items: readonly (readonly [string, string])[]; value: string; onChange: (v: string) => void }) => { const t = useT(); return <div className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto px-4">{items.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`h-11 shrink-0 border-b-2 text-[15px] font-medium ${value === k ? 'border-brand text-brand' : 'border-transparent text-slate-500'}`}>{t(l)}</button>)}</div> }
-export const Search = ({ value, onChange, placeholder, children }: { value: string; onChange: (v: string) => void; placeholder: string; children?: ReactNode }) => { const t = useT(); return <div className="flex items-center rounded-lg bg-slate-100 pl-3 focus-within:ring-2 focus-within:ring-brand">
+/** Filter a whole screen: one row of tabs under the title, on the blue. */
+export const Tabs = ({ items, value, onChange }: { items: readonly (readonly [string, string])[]; value: string; onChange: (v: string) => void }) => { const t = useT(); return <div className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto px-4">{items.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`h-11 shrink-0 border-b-[3px] text-[15px] font-medium focus-visible:outline-white ${value === k ? 'border-white font-semibold text-white' : 'border-transparent text-white/85'}`}>{t(l)}</button>)}</div> }
+export const Search = ({ value, onChange, placeholder, children }: { value: string; onChange: (v: string) => void; placeholder: string; children?: ReactNode }) => { const t = useT(); return <div className="flex items-center rounded-lg bg-white pl-3 text-slate-900 focus-within:ring-2 focus-within:ring-brand-tint">
   <Icon n="search" className="text-[22px] text-slate-500" /><input type="search" value={value} onChange={e => onChange(e.target.value)} placeholder={t(placeholder)} aria-label={t(placeholder)} className="h-11 min-w-0 flex-1 border-0 bg-transparent px-2 placeholder:text-slate-500 focus:ring-0" />{children}</div> }
 export const IconBtn = ({ icon, label, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: string; label: string }) => { const t = useT(); return <button type="button" aria-label={t(label)} {...p} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg active:bg-slate-200 ${className}`}><Icon n={icon} /></button> }
 
-/** Normal states are plain words. Only exceptions (due, failed, needs a decision) get a coloured tag, so they are what the eye finds. */
+/** Green is paid or done, red is money due or stopped, amber is partly there. Everything else is plain words. */
 export const Pill = ({ tone = 'slate', children }: { tone?: 'slate' | 'green' | 'red' | 'amber' | 'violet'; children: ReactNode }) => {
-  const c = { slate: 'text-slate-500', green: 'text-green-800', red: 'rounded bg-red-100 px-1.5 text-red-800', amber: 'rounded bg-amber-100 px-1.5 text-amber-900', violet: 'rounded bg-brand-soft px-1.5 text-brand' }[tone]
+  const c = { slate: 'text-slate-500', green: 'rounded bg-green-100 px-1.5 text-green-800', red: 'rounded bg-red-100 px-1.5 text-red-800', amber: 'rounded bg-amber-100 px-1.5 text-amber-900', violet: 'rounded bg-brand-soft px-1.5 text-brand' }[tone]
   return <span className={`inline-block py-0.5 text-[13px] font-medium leading-tight ${c}`}>{children}</span>
 }
 export const Spinner = () => <div className="flex justify-center py-10"><Icon n="progress_activity" className="animate-spin text-[32px] text-brand" /></div>
@@ -121,9 +122,17 @@ export function Failed({ e, retry }: { e: ApiError; retry?: () => void }) {
   const t = useT()
   return <div role="alert" className="mb-4 rounded-lg bg-red-50 p-4 text-[15px] text-red-800"><p className="font-medium">{t(e.message)}</p>{retry && <button onClick={retry} className="mt-2 font-semibold underline">{t('Try again')}</button>}</div>
 }
-export const Row = ({ left, sub, right, onClick }: { left: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: () => void }) => {
+const TINTS = ['bg-blue-100 text-blue-800', 'bg-teal-100 text-teal-800', 'bg-violet-100 text-violet-800', 'bg-orange-100 text-orange-800']
+/** Initials of a person (round) or a product (`square`), always in the same colour, so a name is found faster in a long list. */
+export const Face = ({ name, square }: { name?: string | null; square?: boolean }) => {
+  const words = (name ?? '').split(/\s+/).filter(w => /^\p{L}/u.test(w)), key = [...(name ?? '')].reduce((n, c) => n + c.codePointAt(0)!, 0)
+  return <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center text-[15px] font-semibold uppercase ${square ? 'rounded-lg' : 'rounded-full'} ${words.length ? TINTS[key % TINTS.length] : 'bg-slate-100 text-slate-500'}`}>{words.length ? words.slice(0, 2).map(w => [...w][0]).join('') : <Icon n={square ? 'inventory_2' : 'person'} className="text-[22px]" />}</span>
+}
+/** A menu or shortcut icon on its pale blue tile. */
+export const Tile = ({ n }: { n: string }) => <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"><Icon n={n} className="text-[22px]" /></span>
+export const Row = ({ face, left, sub, right, onClick }: { face?: ReactNode; left: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: () => void }) => {
   const c = 'flex w-full items-center gap-3 border-b border-slate-200 py-3 text-left last:border-0'
-  const body = <><div className="min-w-0 flex-1"><div className="truncate font-medium">{left}</div>{sub && <div className="truncate text-sm text-slate-500">{sub}</div>}</div>{right && <div className="shrink-0 text-right">{right}</div>}</>
+  const body = <>{face}<div className="min-w-0 flex-1"><div className="truncate font-medium">{left}</div>{sub && <div className="truncate text-sm text-slate-500">{sub}</div>}</div>{right && <div className="shrink-0 text-right">{right}</div>}</>
   return onClick ? <button type="button" onClick={onClick} className={`${c} active:bg-slate-50`}>{body}</button> : <div className={c}>{body}</div>
 }
 /** One line of an account: name left, amount right. `rule` draws the line above a total. */

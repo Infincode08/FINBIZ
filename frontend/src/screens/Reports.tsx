@@ -15,8 +15,8 @@ export default function Reports() {
   const x = d.data
   return (
     <Page title={t('Reports')} back="/more" right={can('export_data') ? <HeadBtn icon="download" label="Export" onClick={() => download(`/reports/sales.csv?from=${r[0]}&to=${r[1]}`, 'sales.csv').catch(e => toast(errMsg(e), true))} /> : null}
-      tools={<><Tabs value={k} onChange={setK} items={[['0', 'Today'], ['7', 'Last 7 days'], ['m', 'This month'], ['c', 'Custom']]} />
-        {k === 'c' && <div className="grid grid-cols-2 gap-3 pt-3"><Field label="From" type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /><Field label="To" type="date" value={to} max={today()} onChange={e => setTo(e.target.value)} /></div>}</>}>
+      tools={<Tabs value={k} onChange={setK} items={[['0', 'Today'], ['7', 'Last 7 days'], ['m', 'This month'], ['c', 'Custom']]} />}>
+      {k === 'c' && <Card className="mb-6"><div className="-mb-4 grid grid-cols-2 gap-3"><Field label="From" type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /><Field label="To" type="date" value={to} max={today()} onChange={e => setTo(e.target.value)} /></div></Card>}
       {d.loading && !x && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
       {x && <>
         <Section title="Profit & loss"><Card>

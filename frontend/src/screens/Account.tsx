@@ -13,8 +13,8 @@ export function Account() {
   const s = useApi('/me/sessions'); const a = useAction(), b = useAction(), c = useAction()
   const [pw, setPw] = useState({ currentPassword: '', password: '', confirmPassword: '' }), [em, setEm] = useState({ newEmail: '', password: '' }), [code, setCode] = useState(''), [sent, setSent] = useState(false)
   return (
-    <Page title={t('My account')} back="/more" nav={false}>
-      <Card className="-mt-4 mb-6 border-t-0"><p className="text-lg font-semibold">{me?.user.name}</p><p className="text-sm text-slate-500">{me?.user.email}</p></Card>
+    <Page hero title={t('My account')} back="/more" nav={false}>
+      <Card className="mb-6"><p className="text-lg font-semibold">{me?.user.name}</p><p className="text-sm text-slate-500">{me?.user.email}</p></Card>
       <Section title="Change password"><Card><Field label="Current password" type="password" autoComplete="current-password" value={pw.currentPassword} onChange={e => setPw({ ...pw, currentPassword: e.target.value })} error={a.fields.currentPassword} /><Field label="New password" type="password" autoComplete="new-password" value={pw.password} onChange={e => setPw({ ...pw, password: e.target.value })} error={a.fields.password} /><Field label="Confirm new password" type="password" value={pw.confirmPassword} onChange={e => setPw({ ...pw, confirmPassword: e.target.value })} error={a.fields.confirmPassword} />
         {a.err && !Object.keys(a.fields).length && <p className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => post('/me/password', pw), t('Password changed. Other devices were signed out.')); if (r) setPw({ currentPassword: '', password: '', confirmPassword: '' }) }}>{t('Change password')}</Btn></Card></Section>
@@ -42,7 +42,7 @@ export function Printer() {
   const { t } = useI18n(); const [p, setP] = useState(savedPrinter()); const a = useAction()
   return (
     <Page title={t('Bluetooth printer')} back="/more" nav={false}>
-      {!isNative && <Card className="-mt-4 mb-4 border-t-0 bg-amber-50 text-[15px]">{t('Printer pairing works in the installed Android/iOS app, not in a browser.')}</Card>}
+      {!isNative && <Card className="mb-4 bg-amber-50 text-[15px]">{t('Printer pairing works in the installed Android/iOS app, not in a browser.')}</Card>}
       <Card className="mb-4">{p ? <><p className="font-semibold">{p.name}</p><p className="text-[13px] text-slate-500">{p.id}</p></> : <p className="text-slate-500">{t('No printer paired yet.')}</p>}</Card>
       <div className="grid gap-3"><Btn busy={a.busy} onClick={async () => { const r = await a.run(pairPrinter); if (r) setP(r) }}><Icon n="bluetooth_searching" />{t(p ? 'Pair a different printer' : 'Find and pair printer')}</Btn>
         {p && <Btn variant="soft" busy={a.busy} onClick={() => a.run(() => printBytes(escpos(['INFINCODE', 'Test print', 'If you can read this,', 'your printer works.', '--------------------------------'])), t('Test page sent'))}><Icon n="print" />{t('Print a test page')}</Btn>}
@@ -70,7 +70,7 @@ export function Automation() {
   return (
     <Page title={t('Automation & alerts')} back="/more" nav={false}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
-      {d.data && <><Card className="-mt-4 mb-6 border-t-0 py-0">{d.data.rules.map((r: any) => <Switch key={r.key} label={names[r.key] ?? r.key} checked={r.enabled} onChange={e => put(`/automation/${r.key}`, { enabled: e.target.checked }).then(d.reload).catch(x => toast(errMsg(x), true))} />)}</Card>
+      {d.data && <><Card className="mb-6 py-0">{d.data.rules.map((r: any) => <Switch key={r.key} label={names[r.key] ?? r.key} checked={r.enabled} onChange={e => put(`/automation/${r.key}`, { enabled: e.target.checked }).then(d.reload).catch(x => toast(errMsg(x), true))} />)}</Card>
         <Section title="Recent runs"><Card className="py-0">{d.data.log.length === 0 ? <Empty text="Nothing has run yet." /> : d.data.log.map((l: any) => <Row key={l.id} left={names[l.job]?.split(' (')[0] ?? l.job} sub={`${dmy(l.created_at ?? l.started_at)} ${hm(l.created_at ?? l.started_at)}`} right={<Pill tone={l.status === 'done' ? 'slate' : 'red'}>{t(l.status === 'done' ? 'Done' : 'Failed')}</Pill>} />)}</Card></Section></>}
     </Page>)
 }

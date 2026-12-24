@@ -3,7 +3,7 @@ import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { dmy, rs, toPaise, today, modeName } from '../lib/money'
-import { Btn, Card, Chip, Empty, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, useAction } from '../ui'
+import { Btn, Card, Chip, Empty, Face, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, useAction } from '../ui'
 
 export default function Employees() {
   const { t } = useI18n(); const { can, readOnly } = useAuth()
@@ -12,7 +12,7 @@ export default function Employees() {
   return (
     <Page title={t('Employees')} back="/more" right={!readOnly ? <HeadBtn icon="person_add" label="Add" onClick={() => setAdd(true)} /> : null}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
-      {d.data && <Card className="py-0">{d.data.employees.length === 0 ? <Empty icon="badge" text="No employees yet." /> : d.data.employees.map((e: any) => <Row key={e.id} onClick={() => setOpen(e)} left={e.name} sub={<><span className="capitalize">{t(e.role)}</span>, {rs(e.salary_paise)} {t(e.salary_type)}</>} right={e.status === 'active' ? <Pill tone="green">{t('Active')}</Pill> : <Pill>{t('Inactive')}</Pill>} />)}</Card>}
+      {d.data && <Card className="py-0">{d.data.employees.length === 0 ? <Empty icon="badge" text="No employees yet." /> : d.data.employees.map((e: any) => <Row key={e.id} face={<Face name={e.name} />} onClick={() => setOpen(e)} left={e.name} sub={<><span className="capitalize">{t(e.role)}</span>, {rs(e.salary_paise)} {t(e.salary_type)}</>} right={e.status === 'active' ? <Pill tone="green">{t('Active')}</Pill> : <Pill>{t('Inactive')}</Pill>} />)}</Card>}
       <EmpForm open={add} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload() }} />
       {open && <Detail e={open} readOnly={readOnly} onClose={() => { setOpen(null); d.reload() }} />}
     </Page>)

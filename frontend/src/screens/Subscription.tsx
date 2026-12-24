@@ -16,8 +16,8 @@ export default function Subscription() {
     no_subscription: 'Choose a plan to start billing.', suspended: 'This shop is suspended. Contact INFINCODE support.', deactivated: 'This shop is deactivated. Contact INFINCODE support.', rejected: 'This registration was not approved. Contact INFINCODE support.', ok: '' }
   const pay = async (planId: number) => { const r = await a.run(() => post('/subscription/payment-link', { planId })); if (r) { setLink(r.url); await openExternal(r.url) } }
   return (
-    <Page title={t('Subscription')} back={acc.level === 'blocked' ? undefined : '/more'} nav={acc.level !== 'blocked'}>
-      <Card className={`-mt-4 mb-6 border-t-0 ${acc.level === 'full' ? '' : 'bg-amber-50'}`}>
+    <Page hero title={t('Subscription')} back={acc.level === 'blocked' ? undefined : '/more'} nav={acc.level !== 'blocked'}>
+      <Card className={`mb-6 ${acc.level === 'full' ? '' : 'bg-amber-50'}`}>
         <div className="flex items-center gap-2"><Icon n={acc.level === 'full' ? 'verified' : 'lock_clock'} className={acc.level === 'full' ? 'text-green-800' : 'text-amber-800'} /><p className="text-lg font-semibold">{acc.level === 'full' ? t('Active') : acc.level === 'read_only' ? t('View only') : t('Blocked')}</p></div>
         {acc.expiresAt && <p className="mt-1 text-sm">{acc.level === 'full' ? t('Valid until {d}', { d: dmy(new Date(new Date(acc.expiresAt).getTime() - 1)) }) : t('Ended on {d}', { d: dmy(new Date(new Date(acc.expiresAt).getTime() - 1)) })}{acc.daysLeft !== null && acc.level === 'full' && `, ${acc.daysLeft} ${t('days left')}`}</p>}
         {msg[acc.reason] && <p className="mt-2 text-sm">{t(msg[acc.reason])}</p>}</Card>

@@ -13,7 +13,7 @@ export default function Offers() {
   return (
     <Page title={t('Offers & coupons')} back="/more" right={edit ? <HeadBtn icon="add" label="New offer" onClick={() => setAdd(true)} /> : null}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
-      {d.data?.suggestion && <Card className="-mt-4 mb-4 border-t-0 bg-amber-50"><p className="text-[15px]">{t('{n} {cat} products have not sold in 45 days. A discount could move them.', { n: d.data.suggestion.items, cat: d.data.suggestion.category ?? '' })}</p></Card>}
+      {d.data?.suggestion && <Card className="mb-4 bg-amber-50"><p className="text-[15px]">{t('{n} {cat} products have not sold in 45 days. A discount could move them.', { n: d.data.suggestion.items, cat: d.data.suggestion.category ?? '' })}</p></Card>}
       {d.data && <Card className="py-0">{d.data.offers.length === 0 ? <Empty icon="sell" text="No offers yet. Create a coupon to bring customers back." /> : d.data.offers.map((o: any) => <Row key={o.id} left={o.name} sub={`${o.code ? o.code + ', ' : ''}${o.type === 'pct' ? o.value + '% off' : o.type === 'flat' ? rs(o.value) + ' off' : `Buy ${o.buy_qty} get ${o.get_qty}`}, ${o.used} ${t('used')}`}
         right={<div className="flex items-center gap-2"><Pill tone={tone(o.state)}><span className="capitalize">{t(o.state)}</span></Pill>{edit && o.state !== 'expired' && <IconBtn icon="power_settings_new" label="Turn on or off" className="-mr-2 text-slate-600" onClick={() => a.run(() => post(`/offers/${o.id}/toggle`)).then(d.reload)} />}</div>} />)}</Card>}
       <NewOffer open={add} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload() }} />

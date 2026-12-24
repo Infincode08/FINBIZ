@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { fromPaise, rs, toPaise } from '../lib/money'
 import { isNative, listen, scanCode } from '../lib/native'
-import { Btn, Card, Confirm, Empty, errMsg, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Search, Section, Select, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
+import { Btn, Card, Confirm, Empty, errMsg, Face, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Search, Section, Select, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
 
 export function Stock() {
   const { t, lang } = useI18n(); const nav = useNavigate(); const { can, readOnly } = useAuth()
@@ -23,7 +23,7 @@ export function Stock() {
       {d.data && <>
         <div className="mb-3 flex items-baseline justify-between text-[15px] text-slate-600"><span>{s.count} {t('products')}</span>{s.stock_value !== undefined && <span>{t('Stock value at cost')} <b className="tnum font-semibold text-slate-900">{rs(s.stock_value)}</b></span>}</div>
         <Card className="py-0">{d.data.items.length === 0 ? <Empty icon="inventory_2" text="No products here yet." action={edit ? <Btn onClick={() => nav('/stock/new')}>{t('Add product')}</Btn> : undefined} /> :
-          d.data.items.map((i: any) => <Row key={i.id} onClick={() => nav(`/stock/${i.id}`)} left={i.name} sub={[i.sku, i.category].filter(Boolean).join(', ') || undefined} right={<><div className="tnum font-semibold">{rs(i.price_paise)}</div>{i.stock <= 0 ? <Pill tone="red">{t('Out of stock')}</Pill> : i.stock <= i.low_stock_at ? <Pill tone="amber">{i.stock} {t('left')}</Pill> : <Pill>{i.stock} {t('in stock')}</Pill>}</>} />)}</Card>
+          d.data.items.map((i: any) => <Row key={i.id} face={<Face square name={i.name} />} onClick={() => nav(`/stock/${i.id}`)} left={i.name} sub={[i.sku, i.category].filter(Boolean).join(', ') || undefined} right={<><div className="tnum font-semibold">{rs(i.price_paise)}</div>{i.stock <= 0 ? <Pill tone="red">{t('Out of stock')}</Pill> : i.stock <= i.low_stock_at ? <Pill tone="amber">{i.stock} {t('left')}</Pill> : <Pill>{i.stock} {t('in stock')}</Pill>}</>} />)}</Card>
         {edit && <button onClick={() => nav('/stock/import')} className="mt-4 flex h-12 items-center gap-2 text-[15px] font-semibold text-brand"><Icon n="upload_file" />{t('Import products from CSV')}</button>}</>}
     </Page>)
 }
@@ -54,8 +54,8 @@ export function ItemForm() {
   const i = cur.data?.item
   const two = 'grid grid-cols-2 gap-x-3'
   return (
-    <Page title={isNew ? t('Add product') : f.name || t('Product')} back="/stock" nav={false} foot={editable && <Btn type="submit" form="item" busy={a.busy} className="w-full">{t('Save product')}</Btn>}>
-      {!isNew && i && <Card className="-mt-4 mb-6 flex items-center justify-between gap-3 border-t-0"><div><p className="text-sm text-slate-500">{t('In stock')}</p><p className={`tnum text-2xl font-semibold leading-tight ${i.stock <= i.low_stock_at ? 'text-red-700' : ''}`}>{i.stock}</p></div>
+    <Page hero={!isNew} title={isNew ? t('Add product') : f.name || t('Product')} back="/stock" nav={false} foot={editable && <Btn type="submit" form="item" busy={a.busy} className="w-full">{t('Save product')}</Btn>}>
+      {!isNew && i && <Card className="mb-6 flex items-center justify-between gap-3"><div><p className="text-sm text-slate-500">{t('In stock')}</p><p className={`tnum text-2xl font-semibold leading-tight ${i.stock <= i.low_stock_at ? 'text-red-700' : ''}`}>{i.stock}</p></div>
         {editable && <div className="flex gap-2"><Btn variant="ghost" onClick={async () => { try { setQr(await get(`/qr/items/${id}`)) } catch (e) { toast(errMsg(e), true) } }}><Icon n="qr_code_2" />{t('QR label')}</Btn><Btn variant="soft" onClick={() => setAdj(true)}>{t('Adjust stock')}</Btn></div>}</Card>}
       <form id="item" onSubmit={e => { e.preventDefault(); save() }}>
         <fieldset disabled={!editable}>

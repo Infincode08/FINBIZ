@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { isNative, listen, scanCode } from '../lib/native'
 import { fromPaise, rs, toPaise, today, modeName } from '../lib/money'
-import { Btn, Card, Chip, Empty, errMsg, Field, HeadBtn, Icon, IconBtn, Page, Search, Sheet, Spinner, Sum, Switch, Tabs, toast, useAction } from '../ui'
+import { Btn, Card, Chip, Empty, errMsg, Face, Field, HeadBtn, Icon, IconBtn, Page, Search, Sheet, Spinner, Sum, Switch, Tabs, toast, useAction } from '../ui'
 
 type Line = { itemId?: number; name: string; price: number; qty: number; stock?: number; discount: number }
 type Cart = { lines: Line[]; customerName: string; customerMobile: string; coupon: string; discount: string; payMode: string; paid: string; dueDate: string; notes: string; interState: boolean }
@@ -99,12 +99,12 @@ export default function Billing() {
       foot={count > 0 && <Btn className="w-full justify-between" onClick={() => setOpen(true)} disabled={readOnly}><span className="tnum">{count} {t('items')}, {rs(total)}</span><span className="flex items-center gap-1">{t('Review bill')}<Icon n="chevron_right" /></span></Btn>}>
       {items.loading && !items.data && <Spinner />}
       {items.data && items.data.items.length === 0 && <Empty icon="inventory_2" text={q ? 'No product matches your search.' : 'No products yet. Add products in Stock first.'} action={!q && can('edit_stock') ? <Btn onClick={() => nav('/stock/new')}>{t('Add product')}</Btn> : undefined} />}
-      {items.data?.items.length > 0 && <Card className="-mt-4 border-t-0 py-0">
+      {items.data?.items.length > 0 && <Card className="py-0">
         {items.data.items.map((it: any) => { const i = inCart(it.id), none = it.stock <= 0 && !me?.shop.allow_negative_stock
           return <div key={it.id} className="flex items-center gap-3 border-b border-slate-200 last:border-0">
-            <button onClick={() => add(it)} disabled={none} className="min-w-0 flex-1 py-3 text-left disabled:opacity-50"><span className="block truncate font-medium">{it.name}</span>
-              <span className="tnum text-[15px]">{rs(it.price_paise)}</span><span className={`ml-3 text-sm ${it.stock <= it.low_stock_at ? 'font-medium text-red-700' : 'text-slate-500'}`}>{it.stock > 0 ? t('{n} left', { n: it.stock }) : t('Out of stock')}</span></button>
-            {i >= 0 ? <Stepper qty={cart.lines[i].qty} set={n => setQty(i, n)} /> : !none && <button onClick={() => add(it)} aria-label={`${t('Add')} ${it.name}`} className="h-10 w-[120px] shrink-0 rounded-lg border border-slate-300 text-[15px] font-semibold text-brand active:bg-brand-soft">{t('Add')}</button>}</div> })}
+            <button onClick={() => add(it)} disabled={none} className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left disabled:opacity-50"><Face square name={it.name} /><span className="min-w-0"><span className="block truncate font-medium">{it.name}</span>
+              <span className="tnum text-[15px]">{rs(it.price_paise)}</span><span className={`ml-3 text-sm ${it.stock <= it.low_stock_at ? 'font-medium text-red-700' : 'text-slate-500'}`}>{it.stock > 0 ? t('{n} left', { n: it.stock }) : t('Out of stock')}</span></span></button>
+            {i >= 0 ? <Stepper qty={cart.lines[i].qty} set={n => setQty(i, n)} /> : !none && <button onClick={() => add(it)} aria-label={`${t('Add')} ${it.name}`} className="h-10 w-[120px] shrink-0 rounded-lg border border-brand text-[15px] font-semibold text-brand active:bg-brand-soft">{t('Add')}</button>}</div> })}
       </Card>}
 
       <Sheet open={open} title="Review bill" onClose={() => setOpen(false)} foot={<>

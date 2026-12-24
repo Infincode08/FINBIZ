@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { dmy, rs, toPaise, modeName } from '../lib/money'
 import { waLink } from '../lib/receipt'
-import { Btn, Card, Chip, Empty, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Section, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
+import { Btn, Card, Chip, Empty, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Section, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
 import { statusPill } from './Bills'
 
 export function Customers() {
@@ -18,8 +18,8 @@ export function Customers() {
       tools={<div className="pt-3"><Search value={q} onChange={setQ} placeholder="Search name or mobile" /><Tabs value={seg} onChange={k => setSp(k ? { segment: k } : {})} items={[['', 'All'], ['due', 'Udhaar'], ['overdue', 'Overdue'], ['vip', 'VIP'], ['new', 'New'], ['inactive', 'Inactive']]} /></div>}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
       {d.data && <>
-        <div className="mb-3 flex items-baseline justify-between text-[15px] text-slate-600"><span>{d.data.totals.customers} {t('customers')}</span><span>{t('Total udhaar')} <b className="tnum text-xl font-semibold text-slate-900">{rs(d.data.totals.udhaar)}</b></span></div>
-        <Card className="py-0">{d.data.customers.length === 0 ? <Empty icon="group" text="No customers here yet. They are added when you bill with a mobile number." /> : d.data.customers.map((c: any) => <Row key={c.id} onClick={() => nav(`/customers/${c.id}`)} left={c.name} sub={c.mobile === c.name ? undefined : c.mobile} right={c.balance > 0 ? <><div className="tnum font-semibold text-amber-800">{rs(c.balance)}</div><span className="text-[13px] text-slate-500">{t('udhaar')}</span></> : <Pill>{c.visits} {t('visits')}</Pill>} />)}</Card></>}
+        <div className="mb-3 flex items-baseline justify-between text-[15px] text-slate-600"><span>{d.data.totals.customers} {t('customers')}</span><span>{t('Total udhaar')} <b className={`tnum text-xl font-semibold ${d.data.totals.udhaar > 0 ? 'text-red-700' : 'text-slate-900'}`}>{rs(d.data.totals.udhaar)}</b></span></div>
+        <Card className="py-0">{d.data.customers.length === 0 ? <Empty icon="group" text="No customers here yet. They are added when you bill with a mobile number." /> : d.data.customers.map((c: any) => <Row key={c.id} face={<Face name={c.name} />} onClick={() => nav(`/customers/${c.id}`)} left={c.name} sub={c.mobile === c.name ? undefined : c.mobile} right={c.balance > 0 ? <><div className="tnum font-semibold text-red-700">{rs(c.balance)}</div><span className="text-[13px] text-slate-500">{t('udhaar')}</span></> : <Pill>{c.visits} {t('visits')}</Pill>} />)}</Card></>}
       <CustomerSheet open={add} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload() }} />
     </Page>)
 }
@@ -45,12 +45,12 @@ export function CustomerDetail() {
   const { customer: c, ledger, bills } = d.data
   const remind = () => window.open(waLink(c.whatsapp || c.mobile, t('Namaste {name}, a gentle reminder from {shop}: {amt} is pending. Thank you!', { name: c.name, shop: me?.shop.name ?? '', amt: rs(c.balance) })), '_blank')
   return (
-    <Page title={c.name} back="/customers" nav={false} right={can('manage_customers') ? <HeadBtn icon="edit" label="Edit" onClick={() => setEdit(true)} /> : null}
-      foot={c.balance > 0 && <div className="flex gap-3"><Btn variant="ghost" className="flex-1" onClick={remind}>{t('WhatsApp reminder')}</Btn>{can('record_payment') && <Btn className="flex-1" disabled={readOnly} onClick={() => { setAmt(String(c.balance / 100)); setPay(true) }}>{t('Receive payment')}</Btn>}</div>}>
-      <Card className="-mt-4 mb-6 border-t-0"><div className="flex items-end justify-between gap-3"><div><p className="text-sm text-slate-500">{t('Udhaar balance')}</p><p className={`tnum text-3xl font-semibold leading-tight ${c.balance > 0 ? 'text-amber-800' : ''}`}>{rs(c.balance)}</p></div>
+    <Page hero title={c.name} back="/customers" nav={false} right={can('manage_customers') ? <HeadBtn icon="edit" label="Edit" onClick={() => setEdit(true)} /> : null}
+      foot={c.balance > 0 && <div className="flex gap-3"><Btn variant="ghost" className="flex-1" onClick={remind}>{t('WhatsApp reminder')}</Btn>{can('record_payment') && <Btn variant="green" className="flex-1" disabled={readOnly} onClick={() => { setAmt(String(c.balance / 100)); setPay(true) }}>{t('Receive payment')}</Btn>}</div>}>
+      <Card className="mb-6"><div className="flex items-end justify-between gap-3"><div><p className="text-sm text-slate-500">{t('Udhaar balance')}</p><p className={`tnum text-3xl font-semibold leading-tight ${c.balance > 0 ? 'text-red-700' : ''}`}>{rs(c.balance)}</p></div>
         <a href={`tel:${c.mobile}`} className="flex h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-[15px] font-semibold text-brand"><Icon n="call" className="text-[20px]" /><span className="tnum">{c.mobile}</span></a></div>
         <p className="mt-2 text-[15px] text-slate-600">{c.visits} {t('visits')}, {t('spent')} <span className="tnum">{rs(c.spent)}</span></p></Card>
-      <Section title="Khata ledger"><Card className="py-0">{ledger.length === 0 ? <Empty icon="menu_book" text="No entries yet." /> : ledger.map((e: any) => <Row key={e.id} left={e.note || (e.amount > 0 ? t('Credit given') : t('Payment received'))} sub={dmy(e.created_at)} right={<><div className={`tnum font-semibold ${e.amount > 0 ? 'text-amber-800' : 'text-green-800'}`}>{e.amount > 0 ? '+' : ''}{rs(e.amount)}</div><div className="tnum text-[13px] text-slate-500">{t('Bal')} {rs(e.balance)}</div></>} />)}</Card></Section>
+      <Section title="Khata ledger"><Card className="py-0">{ledger.length === 0 ? <Empty icon="menu_book" text="No entries yet." /> : ledger.map((e: any) => <Row key={e.id} left={e.note || (e.amount > 0 ? t('Credit given') : t('Payment received'))} sub={dmy(e.created_at)} right={<><div className={`tnum font-semibold ${e.amount > 0 ? 'text-red-700' : 'text-green-800'}`}>{e.amount > 0 ? '+' : ''}{rs(e.amount)}</div><div className="tnum text-[13px] text-slate-500">{t('Bal')} {rs(e.balance)}</div></>} />)}</Card></Section>
       <Section title="Bills"><Card className="py-0">{bills.length === 0 ? <Empty icon="receipt_long" text="No bills yet." /> : bills.map((b: any) => <Row key={b.id} onClick={() => nav(`/bills/${b.id}`)} left={b.bill_no} sub={dmy(b.created_at)} right={<><div className="tnum font-semibold">{rs(b.total)}</div>{statusPill(b, t)}</>} />)}</Card></Section>
       <Sheet open={pay} title="Receive payment" onClose={() => setPay(false)}>
         <p className="mb-3 text-sm text-slate-600">{t('Payment is applied to the oldest unpaid bills first.')}</p>

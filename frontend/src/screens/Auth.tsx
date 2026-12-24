@@ -10,8 +10,8 @@ function Shell({ title, sub, children, foot }: { title: string; sub?: string; ch
   const { t, lang, setLang } = useI18n()
   return (
     <div className="mx-auto flex min-h-full max-w-md flex-col bg-white">
-      <header className="bg-brand-dark pt-safe text-white"><div className="flex h-16 items-center justify-between px-5">
-        <div className="flex items-center gap-3"><Mark className="h-9 w-9" /><div className="leading-tight"><p className="text-lg font-semibold">INFINCODE</p><p className="text-[13px] text-white/75">Technology. Innovation. Growth.</p></div></div>
+      <header className="bg-brand pt-safe text-white"><div className="flex h-16 items-center justify-between px-5">
+        <div className="flex items-center gap-3"><Mark className="h-9 w-9" /><div className="leading-tight"><p className="text-lg font-semibold">INFINCODE</p><p className="text-[13px] text-white/85">Technology. Innovation. Growth.</p></div></div>
         <button onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="-mr-2 h-11 rounded-lg px-2 text-[15px] font-medium active:bg-white/10">{lang === 'en' ? 'हिन्दी' : 'English'}</button>
       </div></header>
       <main className="flex flex-1 flex-col px-5 pb-6 pt-8"><h1 className="text-[28px] font-semibold leading-tight">{t(title)}</h1>{sub && <p className="mt-1 text-slate-600">{t(sub)}</p>}
