@@ -3,7 +3,7 @@ import knexLib from 'knex'
 import kf from '../knexfile'
 import { randomUUID } from 'node:crypto'
 import { db } from '../src/db'
-import { api, auth, closeDb, newAdmin, newShop, resetDb, type Shop } from './helpers'
+import { api, auth, closeDb, codeFrom, newAdmin, newShop, resetDb, waitMail, type Shop } from './helpers'
 beforeAll(resetDb); afterAll(closeDb)
 
 let A: Shop, B: Shop
@@ -101,7 +101,7 @@ describe('roles inside a shop', () => {
     const o = await newShop()
     const item = await mk(o, 'Soap')
     await api().post('/api/team').set(auth(o.token)).send({ name: 'Cash Ier', email: `cashier-${o.email}`, role: 'cashier' }).expect(201)
-    const mail = (await db('email_outbox').where({ to: `cashier-${o.email}` }).first()).body.match(/\b(\d{6})\b/)[1]
+    const mail = codeFrom(await waitMail(`cashier-${o.email}`))
     const v = await api().post('/api/auth/forgot/verify').send({ email: `cashier-${o.email}`, code: mail }).expect(200)
     await api().post('/api/auth/reset').send({ resetToken: v.body.resetToken, password: 'Cashier123', confirmPassword: 'Cashier123' }).expect(200)
     const c = (await api().post('/api/auth/login').send({ email: `cashier-${o.email}`, password: 'Cashier123' }).expect(200)).body
