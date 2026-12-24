@@ -6,7 +6,7 @@ import { localDate } from '../src/util'
 import { createBackup, readBackup, restoreBackup } from '../src/backup'
 import { shopAccess } from '../src/access'
 import { grantExpiry, expiryThrough } from '../src/subscription'
-import { api, auth, closeDb, newAdmin, newShop, resetDb, setExpiry, clearLimits, lastMail, codeFrom, PW, type Shop } from './helpers'
+import { api, auth, closeDb, newAdmin, newShop, resetDb, setExpiry, clearLimits, waitMail, codeFrom, PW, type Shop } from './helpers'
 import { sys } from '../src/db'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex')
 beforeAll(resetDb); afterAll(closeDb)
@@ -351,7 +351,7 @@ describe('team invite', () => {
     const inv = await api().post('/api/team').set(H).send({ name: 'X again', email: 'x@shop.test', role: 'cashier' }).expect(409) // an email can belong to one account only
     expect(inv.body.code).toBe('EMAIL_TAKEN')
     await api().post('/api/team').set(H).send({ name: 'Ravi Cashier', email: 'ravi2@shop.test', role: 'cashier' }).expect(201)
-    const code = codeFrom(await lastMail('ravi2@shop.test'))
+    const code = codeFrom(await waitMail('ravi2@shop.test'))
     await api().post('/api/auth/login').send({ email: 'ravi2@shop.test', password: PW }).expect(401) // no password yet
     const v = await api().post('/api/auth/forgot/verify').send({ email: 'ravi2@shop.test', code }).expect(200)
     await api().post('/api/auth/forgot/verify').send({ email: 'ravi2@shop.test', code }).expect(400) // single use

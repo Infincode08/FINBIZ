@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { db } from '../src/db'
-import { api, auth, clearLimits, closeDb, codeFrom, lastMail, newAdmin, newShop, PW, resetDb, type Shop } from './helpers'
+import { api, auth, clearLimits, closeDb, codeFrom, waitMail, newAdmin, newShop, PW, resetDb, type Shop } from './helpers'
 beforeAll(resetDb); afterAll(closeDb)
 
 /** Invites someone to the shop in this role and logs them in. */
@@ -9,7 +9,7 @@ async function join(o: Shop, role: 'manager' | 'cashier') {
   await clearLimits()
   const email = `${role}-${o.email}`
   await api().post('/api/team').set(auth(o.token)).send({ name: role, email, role }).expect(201)
-  const v = await api().post('/api/auth/forgot/verify').send({ email, code: codeFrom(await lastMail(email)) }).expect(200)
+  const v = await api().post('/api/auth/forgot/verify').send({ email, code: codeFrom(await waitMail(email)) }).expect(200)
   await api().post('/api/auth/reset').send({ resetToken: v.body.resetToken, password: PW, confirmPassword: PW }).expect(200)
   return auth((await api().post('/api/auth/login').send({ email, password: PW }).expect(200)).body.token)
 }
