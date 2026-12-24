@@ -1,5 +1,6 @@
 import knexLib from 'knex'
 import request from 'supertest'
+import { vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { app } from '../src/app'
 import { db } from '../src/db'
@@ -21,6 +22,8 @@ export async function resetDb() {
 }
 export const closeDb = () => db.destroy()
 export const lastMail = async (to: string) => (await db('email_outbox').where({ to }).orderBy('id', 'desc').first())?.body as string | undefined
+/** For mails sent after the response (team invites, email change): waits until one has arrived. */
+export const waitMail = (to: string) => vi.waitFor(async () => { const m = await lastMail(to); if (!m) throw new Error(`no mail to ${to}`); return m }, { timeout: 5000 })
 export const codeFrom = (body?: string) => body?.match(/\b(\d{6})\b/)?.[1] as string
 
 export type Shop = { token: string; email: string; shopId: number; userId: number }

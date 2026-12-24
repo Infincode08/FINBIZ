@@ -11,8 +11,8 @@ shows your 6-digit code on screen, and a new shop is active immediately (no owne
 2. **API (Render, free):** create an account at render.com, then *New > Blueprint*, choose the `Infincode08/FINBIZ` repository. Paste the Neon string
    as `DATABASE_URL`, then *Apply*. Wait until the service says *Live*. Copy its address (`https://finbiz-api-xxxx.onrender.com`).
    The free plan sleeps after 15 minutes idle; the first request afterwards takes about a minute.
-3. **App:** download `infincode-test.apk` from the repository's *Releases* page (`test-apk`), install it on the phone, open it, tap **Server** at the bottom of the
-   sign-in screen, paste the Render address, *Save and test*.
+3. **App:** download `infincode-test.apk` from the repository's *Releases* page (`test-apk`) and install it on the phone. It already uses
+   `https://finbiz.onrender.com`; for another server, tap **Server** at the bottom of the sign-in screen.
 4. Create your shop account. The verification code appears on screen.
 
 Uploaded files (payment screenshots, backups) are stored on the free server's disk and disappear on restart. That is fine for testing only.
