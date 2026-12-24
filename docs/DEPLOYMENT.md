@@ -1,12 +1,12 @@
 # Deployment guide
 
-Three separate things (per the product plan): **mobile app** (shopkeepers), **admin portal** (owner only, Vercel), **API** (one Node service + Postgres).
+Three separate things (per the product plan): **mobile app** (shopkeepers), **admin portal** (owner only, Netlify), **API** (one Node service + Postgres).
 The marketing website is deferred. The UPI payment page is served by the API itself at `/pay/:token`.
 
 ```
 Phone app (Capacitor) ──┐
                         ├──► API (Node 22, Express) ──► Postgres 16 (RLS)  + S3-compatible storage + SMTP
-Admin portal (Vercel) ──┘         ▲ in-process scheduler (3-hourly summary, expiry reminders, backups)
+Admin portal (Netlify) ─┘         ▲ in-process scheduler (3-hourly summary, expiry reminders, backups)
 Payment page /pay/:token ─────────┘
 ```
 
@@ -19,19 +19,20 @@ Payment page /pay/:token ─────────┘
 
 ## 2. API
 `backend/Dockerfile` builds a Node 22 image (**not built or run in this session — the container had no Docker daemon**; test it once locally: `docker build -t infincode-api backend`).
-Set every variable in `backend/.env.example`. In production the server refuses to start without `SECRET_KEY` (≥32 chars).
+The image runs migrations and creates the restricted role itself, so `DATABASE_URL` is the database **owner's** address.
+Set every other variable in `backend/.env.example`. In production the server refuses to start without `SECRET_KEY` (≥32 chars).
 Put it behind HTTPS (Caddy, Cloudflare, or the host's proxy) and set `TRUST_PROXY=1`. Health check: `GET /api/health`.
 Run **one** instance unless you set `JOBS_ENABLED=false` on the others (jobs are deduped in `job_runs`, so two instances are safe but wasteful).
 Check: open `https://api…/api/health`, then register a test shop in the app and confirm the verification email arrives.
 
-## 3. Admin portal (Vercel)
-- Import the `admin/` folder as a Vercel project (framework Vite). Set `VITE_API_URL=https://api.yourdomain`. **No other variables; never put DB or service keys here.**
-- `admin/vercel.json` adds the SPA rewrite and security headers (CSP, HSTS, frame-deny).
-- Set `ADMIN_ORIGINS=https://your-admin-domain` on the API.
-- Use a **Vercel Pro** team for a commercial product (Hobby is for non-commercial use). Turn on MFA for your owner account in Settings on first login.
+## 3. Admin portal and web app (Netlify)
+- `netlify.toml` builds both: the shop app at `/`, the owner panel at `/admin/`. Netlify deploys on every push to `main`.
+- The API address is in `admin/.env.production` and `frontend/.env.production`. **Never put DB or service keys there.**
+- Set `ADMIN_ORIGINS` and `SHOP_ORIGINS` on the API to the Netlify address, or browsers there are refused.
+- Turn on MFA for your owner account in Settings on first login.
 
 ## 4. Mobile app
-Config: `frontend/.env` with `VITE_API_URL=https://api.yourdomain`. App id `com.infincode.manager`, name INFINCODE.
+Config: `VITE_API_URL` in `frontend/.env.production`. App id `com.infincode.manager`, name INFINCODE.
 - **Android** (no Android SDK in this session, `dl.google.com` is blocked, so **no APK/AAB has been built**): either push to GitHub and run the workflow `.github/workflows/mobile-and-backend.yml` (builds a debug APK; the release AAB step is commented out until you add a keystore as secrets), or locally: `cd frontend && npm ci && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug` (Node ≥ 24 for the Capacitor CLI, JDK 21).
 - **iOS** (needs a Mac): `cd frontend && npm ci && npm run build && npx cap sync ios && npx cap open ios`, set your Team under Signing, enable the Push Notifications capability and upload an APNs key to Firebase. A signed IPA needs your Apple Developer account; none was produced here.
 - Push: add `google-services.json` (Android) / `GoogleService-Info.plist` (iOS), set `FCM_SERVICE_ACCOUNT_B64` on the API and `VITE_PUSH_ENABLED=1` in the app build.

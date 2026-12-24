@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { db } from '../src/db'
-import { api, auth, closeDb, codeFrom, lastMail, newShop, PW, resetDb } from './helpers'
+import { api, auth, closeDb, codeFrom, lastMail, waitMail, newShop, PW, resetDb } from './helpers'
 beforeAll(resetDb); afterAll(closeDb)
 
 describe('registration, login, sessions', () => {
@@ -116,7 +116,7 @@ describe('account management', () => {
     const next = `new-${s.email}`
     await api().post('/api/me/email').set(auth(s.token)).send({ newEmail: next, password: 'Fresh12345' }).expect(200)
     await api().post('/api/me/email/verify').set(auth(s.token)).send({ code: '123456' }).expect(400)
-    await api().post('/api/me/email/verify').set(auth(s.token)).send({ code: codeFrom(await lastMail(next)) }).expect(200)
+    await api().post('/api/me/email/verify').set(auth(s.token)).send({ code: codeFrom(await waitMail(next)) }).expect(200)
     await api().post('/api/auth/login').send({ email: next, password: 'Fresh12345' }).expect(200)
   })
 })
