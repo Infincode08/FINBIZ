@@ -30,6 +30,8 @@ async function requireAdmin(req: Request, res: Response, next: NextFunction) {
 const A = (fn: (req: Request, res: Response, k: Knex.Transaction) => Promise<unknown>) => ah((req, res) => afterCommit(res, () => sys(k => fn(req, res, k))))
 
 // ---------- owner authentication ----------
+// A secret still marked pending: was never confirmed with a code, so it must not guard (or block) the login.
+const mfaOn = (secret: string | null) => !!secret && !secret.startsWith('pending:')
 admin.post('/admin/auth/login', ah(async (req, res) => {
   const b = parse(z.object({ email, password: z.string().min(1).max(128), totp: z.string().regex(/^\d{6}$/).optional() }), req.body)
   await rateLimit(`admin-ip:${ipOf(req)}`, 20, 900); await rateLimit(`admin-email:${b.email}`, 8, 900)
@@ -40,7 +42,7 @@ admin.post('/admin/auth/login', ah(async (req, res) => {
     if (a) await db('platform_admins').where({ id: a.id }).update(a.failed_logins + 1 >= 5 ? { failed_logins: 0, locked_until: new Date(Date.now() + 15 * 60000) } : { failed_logins: a.failed_logins + 1 })
     throw httpError(401, 'Email or password is wrong', 'BAD_CREDENTIALS')
   }
-  if (a.totp_secret) {
+  if (mfaOn(a.totp_secret)) {
     if (!b.totp) throw httpError(401, 'Enter your 6-digit authenticator code', 'MFA_REQUIRED')
     if (!checkTotp(a.totp_secret, b.totp)) throw httpError(401, 'Authenticator code is wrong', 'MFA_WRONG')
   }
@@ -48,11 +50,11 @@ admin.post('/admin/auth/login', ah(async (req, res) => {
   await db('admin_sessions').insert({ admin_id: a.id, token_hash: tokenHash(token), ip: ipOf(req), user_agent: String(req.headers['user-agent'] ?? '').slice(0, 300), expires_at: new Date(Date.now() + config.adminSessionHours * 3600000) })
   await db('platform_admins').where({ id: a.id }).update({ failed_logins: 0, locked_until: null, last_login_at: db.fn.now() })
   await sys(k => audit(k, { type: 'admin', id: a.id }, 'admin.login', { ip: ipOf(req) }))
-  res.json({ token, admin: { id: a.id, email: a.email, name: a.name, mfa: !!a.totp_secret } })
+  res.json({ token, admin: { id: a.id, email: a.email, name: a.name, mfa: mfaOn(a.totp_secret) } })
 }))
 admin.use('/admin', requireAdmin)
 admin.post('/admin/auth/logout', ah(async (req, res) => { await db('admin_sessions').where({ id: (req as unknown as { adminSession: number }).adminSession }).update({ revoked_at: db.fn.now() }); res.json({ ok: true }) }))
-admin.get('/admin/me', ah(async (req, res) => { const a = await db('platform_admins').where({ id: req.admin.id }).first('id', 'email', 'name', 'totp_secret'); res.json({ admin: { id: a.id, email: a.email, name: a.name, mfa: !!a.totp_secret } }) }))
+admin.get('/admin/me', ah(async (req, res) => { const a = await db('platform_admins').where({ id: req.admin.id }).first('id', 'email', 'name', 'totp_secret'); res.json({ admin: { id: a.id, email: a.email, name: a.name, mfa: mfaOn(a.totp_secret) } }) }))
 admin.post('/admin/auth/password', ah(async (req, res) => {
   const b = parse(z.object({ currentPassword: z.string().min(1), password }), req.body)
   const a = await db('platform_admins').where({ id: req.admin.id }).first()
@@ -64,7 +66,8 @@ admin.post('/admin/auth/password', ah(async (req, res) => {
 // MFA: start returns a secret to add to an authenticator app; confirm with a code to switch it on.
 admin.post('/admin/auth/mfa/start', ah(async (req, res) => {
   const secret = newTotpSecret()
-  await db('platform_admins').where({ id: req.admin.id }).whereNull('totp_secret').update({ totp_secret: 'pending:' + secret })
+  const n = await db('platform_admins').where({ id: req.admin.id }).whereRaw("coalesce(totp_secret, 'pending:') like 'pending:%'").update({ totp_secret: 'pending:' + secret })
+  if (!n) throw httpError(409, 'Two-step sign in is already on', 'MFA_ON')
   res.json({ secret, otpauth: `otpauth://totp/INFINCODE:${encodeURIComponent(req.admin.email)}?secret=${secret}&issuer=INFINCODE` })
 }))
 admin.post('/admin/auth/mfa/confirm', ah(async (req, res) => {

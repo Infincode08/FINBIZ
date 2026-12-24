@@ -20,7 +20,7 @@ import Offers from './screens/Offers'
 import Purchases from './screens/Purchases'
 import Reports from './screens/Reports'
 import Settings from './screens/Settings'
-import { ImportCsv, ItemForm, Stock } from './screens/Stock'
+import { ImportCsv, ItemForm, Labels, Stock } from './screens/Stock'
 import Subscription from './screens/Subscription'
 import Team from './screens/Team'
 import { Spinner, Toaster } from './ui'
@@ -77,7 +77,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/verify" element={<Public><Verify /></Public>} /><Route path="/forgot" element={<Public><Forgot /></Public>} />
         <Route path="/" element={priv(<Home />)} /><Route path="/billing" element={priv(<Billing />)} />
         <Route path="/bills" element={priv(<Bills />)} /><Route path="/bills/:id" element={priv(<BillDetail />)} />
-        <Route path="/stock" element={priv(<Stock />)} /><Route path="/stock/new" element={priv(<ItemForm />)} /><Route path="/stock/import" element={priv(<ImportCsv />)} /><Route path="/stock/:id" element={priv(<ItemForm />)} />
+        <Route path="/stock" element={priv(<Stock />)} /><Route path="/stock/new" element={priv(<ItemForm />)} /><Route path="/stock/import" element={priv(<ImportCsv />)} /><Route path="/stock/labels" element={priv(<Labels />)} /><Route path="/stock/:id" element={priv(<ItemForm />)} />
         <Route path="/customers" element={priv(<Customers />)} /><Route path="/customers/:id" element={priv(<CustomerDetail />)} />
         <Route path="/expenses" element={priv(<Expenses />)} /><Route path="/reports" element={priv(<Reports />)} />
         <Route path="/purchases" element={priv(<Purchases />)} /><Route path="/employees" element={priv(<Employees />)} /><Route path="/offers" element={priv(<Offers />)} />

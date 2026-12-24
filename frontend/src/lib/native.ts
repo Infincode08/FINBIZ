@@ -1,6 +1,11 @@
 import { Capacitor } from '@capacitor/core'
+import { ApiError } from './api'
 
 export const isNative = Capacitor.isNativePlatform()
+/** An error whose text is meant for the shopkeeper. */
+const stop = (m: string) => new ApiError(0, m, 'DEVICE')
+/** Closing the phone's share sheet is not an error. */
+const unlessCancelled = (e: unknown) => { if (!/cancel/i.test(String((e as Error)?.message))) throw e }
 
 // shortcut: none of the functions below can be exercised without a phone (camera, microphone, Bluetooth). They are written against the plugins' documented APIs and need a device test.
 
@@ -9,7 +14,7 @@ export async function scanCode(): Promise<string | null> {
   if (!isNative) return null
   const { BarcodeScanner } = await import('@capacitor-mlkit/barcode-scanning')
   const p = await BarcodeScanner.requestPermissions()
-  if (p.camera !== 'granted' && p.camera !== 'limited') throw new Error('Allow camera access in Settings to scan codes.')
+  if (p.camera !== 'granted' && p.camera !== 'limited') throw stop('Allow camera access in Settings to scan codes.')
   if (Capacitor.getPlatform() === 'android') {
     const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable()
     if (!available) await BarcodeScanner.installGoogleBarcodeScannerModule()
@@ -24,25 +29,39 @@ export async function listen(lang: 'en' | 'hi'): Promise<string | null> {
   if (isNative) {
     const { SpeechRecognition } = await import('@capacitor-community/speech-recognition')
     const { available } = await SpeechRecognition.available()
-    if (!available) throw new Error('Voice input is not available on this phone.')
+    if (!available) throw stop('Voice input is not available on this phone.')
     const p = await SpeechRecognition.requestPermissions()
-    if (p.speechRecognition !== 'granted') throw new Error('Allow microphone access in Settings to use voice.')
+    if (p.speechRecognition !== 'granted') throw stop('Allow microphone access in Settings to use voice.')
     const r = await SpeechRecognition.start({ language, maxResults: 1, popup: true, partialResults: false })
     return r.matches?.[0] ?? null
   }
   const W = window as any, SR = W.SpeechRecognition ?? W.webkitSpeechRecognition
-  if (!SR) throw new Error('Voice input is not supported here. Type instead.')
+  if (!SR) throw stop('Voice input is not supported here. Type instead.')
   return new Promise((resolve, reject) => {
     const r = new SR(); r.lang = language; r.maxAlternatives = 1
-    r.onresult = (e: any) => resolve(e.results[0][0].transcript); r.onerror = (e: any) => reject(new Error(e.error === 'not-allowed' ? 'Allow microphone access to use voice.' : 'Could not hear anything. Try again.')); r.onend = () => resolve(null)
+    r.onresult = (e: any) => resolve(e.results[0][0].transcript); r.onerror = (e: any) => reject(stop(e.error === 'not-allowed' ? 'Allow microphone access to use voice.' : 'Could not hear anything. Try again.')); r.onend = () => resolve(null)
     r.start()
   })
 }
 
 export async function share(text: string, title = 'Bill') {
-  if (isNative) { const { Share } = await import('@capacitor/share'); await Share.share({ title, text, dialogTitle: title }); return }
+  if (isNative) { const { Share } = await import('@capacitor/share'); await Share.share({ title, text, dialogTitle: title }).catch(unlessCancelled); return }
   if (navigator.share) { await navigator.share({ title, text }); return }
   await navigator.clipboard?.writeText(text)
+}
+
+/** Give a file to the person: a browser downloads it; a phone opens the share sheet (save to Files or Drive, WhatsApp, print). */
+export async function saveFile(name: string, data: Blob) {
+  if (isNative) {
+    const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')])
+    const base64 = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(data) })
+    const { uri } = await Filesystem.writeFile({ path: name, data: base64, directory: Directory.Cache })
+    await Share.share({ title: name, dialogTitle: name, files: [uri] }).catch(unlessCancelled)
+    return
+  }
+  const url = URL.createObjectURL(data), a = document.createElement('a')
+  a.href = url; a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
 
 /** Open a link in the system browser (payment page, WhatsApp). */
@@ -58,7 +77,7 @@ export const savedPrinter = (): { id: string; name: string } | null => { try { r
 export const forgetPrinter = () => localStorage.removeItem(PKEY)
 
 export async function pairPrinter() {
-  if (!isNative) throw new Error('Printer pairing works in the Android/iOS app.')
+  if (!isNative) throw stop('Printer pairing works in the Android/iOS app.')
   const { BleClient } = await import('@capacitor-community/bluetooth-le')
   await BleClient.initialize({ androidNeverForLocation: true })
   const d = await BleClient.requestDevice({ optionalServices: PRINT_SERVICES })
@@ -70,14 +89,14 @@ const PRINT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1
 
 export async function printBytes(data: Uint8Array) {
   const p = savedPrinter()
-  if (!p) throw new Error('No printer paired. Pair one in More → Printer.')
+  if (!p) throw stop('No printer paired. Pair one in More → Printer.')
   const { BleClient } = await import('@capacitor-community/bluetooth-le')
   await BleClient.initialize({ androidNeverForLocation: true })
   await BleClient.connect(p.id)
   try {
     const services = await BleClient.getServices(p.id)
     const ch = services.flatMap(s => s.characteristics.map(c => ({ s: s.uuid, c: c.uuid, p: c.properties }))).find(x => x.p.write || x.p.writeWithoutResponse)
-    if (!ch) throw new Error('This printer has no writable channel. It may be a classic-Bluetooth printer.')
+    if (!ch) throw stop('This printer has no writable channel. It may be a classic-Bluetooth printer.')
     for (let i = 0; i < data.length; i += 100) {
       const chunk = new DataView(data.slice(i, i + 100).buffer)
       if (ch.p.write) await BleClient.write(p.id, ch.s, ch.c, chunk); else await BleClient.writeWithoutResponse(p.id, ch.s, ch.c, chunk)

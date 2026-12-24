@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { demoApi, isDemo } from './demo'
+import { demoApi, demoFile, isDemo } from './demo'
+import { saveFile } from './native'
+import { token } from './token'
+
+export { token }
 
 // Inside the Android/iOS app there is no same-origin server, so VITE_API_URL must be the public API address.
 const BUILD_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '')
@@ -8,10 +12,6 @@ const SERVER_KEY = 'inf.server'
 export const apiBase = () => (localStorage.getItem(SERVER_KEY) ?? BUILD_API_URL).replace(/\/$/, '')
 export const setApiBase = (u: string) => { const v = u.trim().replace(/\/$/, ''); if (v) localStorage.setItem(SERVER_KEY, v); else localStorage.removeItem(SERVER_KEY) }
 const NO_SERVER = 'Cannot reach the server. Check the server address on the sign-in screen and your internet.'
-
-// shortcut: token in localStorage (WebView sandbox, not hardware-backed). Upgrade to Android Keystore / iOS Keychain before store release.
-const KEY = 'inf.token'
-export const token = { get: () => localStorage.getItem(KEY), set: (t: string) => localStorage.setItem(KEY, t), clear: () => localStorage.removeItem(KEY) }
 
 export class ApiError extends Error {
   status: number; code: string; data: Record<string, unknown>
@@ -52,14 +52,14 @@ export const post = <T = any>(p: string, body?: unknown) => api<T>(p, { method: 
 export const put = <T = any>(p: string, body?: unknown) => api<T>(p, { method: 'PUT', body: body ?? {} })
 export const del = <T = any>(p: string) => api<T>(p, { method: 'DELETE' })
 
-/** Download a protected file (CSV, backup) with the login token, then hand it to the OS/browser. */
+/** Download a protected file (CSV, backup) with the login token, then hand it to the phone or browser. */
 export async function download(path: string, name: string) {
-  if (isDemo()) throw new ApiError(0, 'Downloads are not available in the demo.', 'DEMO')
-  const res = await fetch(apiBase() + '/api' + path, { headers: { Authorization: `Bearer ${token.get()}` } })
+  if (isDemo()) return saveFile(name.replace(/\.gz$/, ''), demoFile(path)) // demo backups are plain JSON
+  let res: Response
+  try { res = await fetch(apiBase() + '/api' + path, { headers: { Authorization: `Bearer ${token.get()}` } }) }
+  catch { throw new ApiError(0, 'No internet connection. Check your network and try again.', 'NETWORK') }
   if (!res.ok) throw new ApiError(res.status, 'Download failed')
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a'); a.href = url; a.download = name; a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10000)
+  await saveFile(name, await res.blob())
 }
 
 /** Load data from the API; keeps the old data on screen while reloading. Pass null to skip. */

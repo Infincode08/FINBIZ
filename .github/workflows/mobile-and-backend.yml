@@ -30,6 +30,10 @@ jobs:
         working-directory: backend
       - run: npx vitest run
         working-directory: backend
+      - name: Known security holes in what we ship
+        run: for d in backend frontend admin; do (cd $d && npm audit --omit=dev --audit-level=high) || exit 1; done
+      - name: The image the server runs from still builds
+        run: docker build -t infincode-api backend
 
   android-apk:
     runs-on: ubuntu-latest
@@ -41,6 +45,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
+        working-directory: frontend
+      - run: npx vitest run
         working-directory: frontend
       - name: Build web app (API address comes from the repository variable VITE_API_URL)
         run: npm run build

@@ -28,7 +28,7 @@ export default function Home() {
           <dl className={`grid ${x.received.length % 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-x-3 gap-y-3 border-t border-slate-200 pt-3`}>
             {x.received.length === 0 && <Fig l="Cash received" v={x.cashToday} tone="text-green-800" />}
             {x.received.map((r: any) => <Fig key={r.mode} l={MODE[r.mode] ?? r.mode} v={r.total} tone="text-green-800" />)}
-            <Fig l="Expenses" v={x.expensesToday} tone="text-red-700" />
+            {x.expensesToday !== undefined && <Fig l="Expenses" v={x.expensesToday} tone="text-red-700" />}
           </dl>
           {trend && <Link to="/reports" className="-mb-2 mt-3 flex min-h-11 items-center gap-2 border-t border-slate-200 text-[15px]"><Icon n={trend.pct < 0 ? 'trending_down' : 'trending_up'} className={`text-[22px] ${trend.pct < 0 ? 'text-red-700' : 'text-green-800'}`} /><span className="flex-1">{t('Sales compared to last week')}</span><b className={`tnum font-semibold ${trend.pct < 0 ? 'text-red-700' : 'text-green-800'}`}>{trend.pct > 0 ? '+' : ''}{trend.pct}%</b></Link>}
         </Card>

@@ -7,12 +7,13 @@ import { h, httpError, id, paise, parse, ymd } from '../util'
 export const purchases = Router()
 
 purchases.get('/purchases', h(async (req, res) => {
+  await must(req, 'manage_purchases')
   const k = req.db
   const q = k('purchases as p').leftJoin('suppliers as s', 's.id', 'p.supplier_id').where('p.shop_id', req.auth.shopId)
   if (req.query.status) q.where('p.status', String(req.query.status))
   if (req.query.supplierId) q.where('p.supplier_id', Number(req.query.supplierId))
   const rows = await q.select('p.*', 's.name as supplier_name', 's.mobile as supplier_mobile',
-    k.raw("(select coalesce(json_agg(json_build_object('id', l.id, 'itemId', l.item_id, 'name', l.name, 'qty', l.qty, 'received', l.received_qty, 'cost', l.cost_paise) order by l.id), '[]') from purchase_lines l where l.purchase_id = p.id) as lines"))
+    k.raw("(select coalesce(json_agg(json_build_object('id', l.id, 'itemId', l.item_id, 'name', l.name, 'qty', l.qty, 'received', l.received_qty, 'cost', l.cost_paise) order by l.id), '[]') from purchase_lines l where l.shop_id = p.shop_id and l.purchase_id = p.id) as lines"))
     .orderBy('p.created_at', 'desc').limit(200)
   res.json({ purchases: rows, open: rows.filter(r => ['draft', 'ordered', 'partial'].includes(r.status)) })
 }))
@@ -50,7 +51,7 @@ purchases.post('/purchases/:id/receive', h(async (req, res) => {
   if (!p) throw httpError(404, 'Purchase order not found', 'NOT_FOUND')
   if (await k('purchase_receipts').where({ shop_id: sid, idempotency_key: b.idempotencyKey }).first('id')) return res.json({ purchase: p, duplicate: true })
   if (!['draft', 'ordered', 'partial'].includes(p.status)) throw httpError(409, p.status === 'received' ? 'This order is already fully received' : 'This order is cancelled', 'BAD_STATUS')
-  const lines = await k('purchase_lines').where({ purchase_id: p.id }).forUpdate()
+  const lines = await k('purchase_lines').where({ shop_id: sid, purchase_id: p.id }).forUpdate()
   for (const r of b.lines) {
     const l = lines.find(x => x.id === r.lineId)
     if (!l) throw httpError(400, 'Line does not belong to this order')

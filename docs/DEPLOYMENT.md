@@ -18,8 +18,9 @@ Payment page /pay/:token ─────────┘
 4. Create your owner login: `npm run admin:create -- you@domain 'StrongPassword!' 'Your Name'`.
 
 ## 2. API
-`backend/Dockerfile` builds a Node 22 image (**not built or run in this session — the container had no Docker daemon**; test it once locally: `docker build -t infincode-api backend`).
+`backend/Dockerfile` builds a Node 22 image (CI builds it on every push).
 Set every variable in `backend/.env.example`. In production the server refuses to start without `SECRET_KEY` (≥32 chars).
+Set `SHOP_ORIGINS` and `ADMIN_ORIGINS` to the exact web addresses of the app and the admin panel, or browsers there are refused (`render.yaml` has the GitHub Pages ones).
 Put it behind HTTPS (Caddy, Cloudflare, or the host's proxy) and set `TRUST_PROXY=1`. Health check: `GET /api/health`.
 Run **one** instance unless you set `JOBS_ENABLED=false` on the others (jobs are deduped in `job_runs`, so two instances are safe but wasteful).
 Check: open `https://api…/api/health`, then register a test shop in the app and confirm the verification email arrives.
@@ -32,8 +33,8 @@ Check: open `https://api…/api/health`, then register a test shop in the app an
 
 ## 4. Mobile app
 Config: `frontend/.env` with `VITE_API_URL=https://api.yourdomain`. App id `com.infincode.manager`, name INFINCODE.
-- **Android** (no Android SDK in this session, `dl.google.com` is blocked, so **no APK/AAB has been built**): either push to GitHub and run the workflow `.github/workflows/mobile-and-backend.yml` (builds a debug APK; the release AAB step is commented out until you add a keystore as secrets), or locally: `cd frontend && npm ci && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug` (Node ≥ 24 for the Capacitor CLI, JDK 21).
-- **iOS** (needs a Mac): `cd frontend && npm ci && npm run build && npx cap sync ios && npx cap open ios`, set your Team under Signing, enable the Push Notifications capability and upload an APNs key to Firebase. A signed IPA needs your Apple Developer account; none was produced here.
+- **Android** (CI builds the debug APK): either push to GitHub and run the workflow `.github/workflows/mobile-and-backend.yml` (builds a debug APK; the release AAB step is commented out until you add a keystore as secrets), or locally: `cd frontend && npm ci && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug` (Node ≥ 24 for the Capacitor CLI, JDK 21).
+- **iOS** (needs a Mac): `cd frontend && npm ci && npm run build && npx cap sync ios && npx cap open ios`, set your Team under Signing, enable the Push Notifications capability and upload an APNs key to Firebase. A signed IPA needs your Apple Developer account; none was produced here. iPhones need iOS 16 or later. The barcode plugin has no Swift Package, so **scanning is not in the iPhone build yet**. App Store review also needs a `PrivacyInfo.xcprivacy` file.
 - Push: add `google-services.json` (Android) / `GoogleService-Info.plist` (iOS), set `FCM_SERVICE_ACCOUNT_B64` on the API and `VITE_PUSH_ENABLED=1` in the app build.
 - Printer: Bluetooth **LE** thermal printers only (classic SPP printers are not supported by the plugin). Needs a physical test with your model.
 
