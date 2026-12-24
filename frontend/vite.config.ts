@@ -5,5 +5,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   base: './',
-  server: { proxy: { '/api': 'http://localhost:4000', '/pay': 'http://localhost:4000' } },
+  // The demo reuses the server's own bill arithmetic (backend/src/bill.ts), so dev may read one folder up.
+  server: { fs: { allow: ['..'] }, proxy: { '/api': 'http://localhost:4000', '/pay': 'http://localhost:4000' } },
 })

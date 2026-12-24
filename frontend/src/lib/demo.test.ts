@@ -1,0 +1,73 @@
+import { beforeAll, expect, test, vi } from 'vitest'
+
+// The demo is a small server of its own, so it gets the checks the real one gets. Node has no localStorage: this is a stand-in.
+const box = new Map<string, string>()
+vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v), removeItem: (k: string) => box.delete(k) })
+let api: typeof import('./demo').demoApi, file: typeof import('./demo').demoFile, labels: typeof import('./labels')
+beforeAll(async () => { ({ demoApi: api, demoFile: file } = await import('./demo')); labels = await import('./labels') })
+const today = new Date().toLocaleDateString('en-CA')
+
+test('GST: off by default, charged and reported once turned on, and a GSTIN is required', async () => {
+  const { item } = await api('POST', '/items', { name: 'Oil', pricePaise: 10500, costPaise: 5000, gstRate: 5, initialStock: 10 })
+  const sell = () => api('POST', '/bills', { idempotencyKey: crypto.randomUUID(), lines: [{ itemId: item.id, qty: 1 }], payMode: 'cash' })
+  expect((await sell()).bill).toMatchObject({ cgst: 0, total: 10500, profit: 5500 })
+  await expect(api('PUT', '/shop', { gstMode: 'regular', gstin: 'nope' })).rejects.toThrow('GSTIN')
+  await api('PUT', '/shop', { gstMode: 'regular', gstin: '08AABCS1429B1Z5', city: 'Jaipur' })
+  expect((await sell()).bill).toMatchObject({ cgst: 250, sgst: 250, taxable: 10000, total: 10500, profit: 5000 })
+  expect((await api('GET', '/reports')).gst).toMatchObject({ cgst: 250, sgst: 250 })
+  expect((await api('GET', '/me')).shop).toMatchObject({ gst_mode: 'regular', city: 'Jaipur' })
+})
+
+test('purchases: receive in parts, a repeated tap adds nothing, too many is refused, supplier dues follow', async () => {
+  const { supplier } = await api('POST', '/suppliers', { name: 'Gupta' })
+  const { item } = await api('POST', '/items', { name: 'Soap', pricePaise: 4000, costPaise: 2000, lowStockAt: 5, supplierId: supplier.id })
+  const { purchase: p } = await api('POST', '/purchases', { supplierId: supplier.id, billDate: today, lines: [{ itemId: item.id, qty: 10, costPaise: 2500 }] })
+  const got = (qty: number, key: string = crypto.randomUUID()) => api('POST', `/purchases/${p.id}/receive`, { idempotencyKey: key, lines: [{ lineId: p.lines[0].id, qty }], paidPaise: 5000 })
+  await got(4, 'k'); await got(4, 'k')
+  expect((await api('GET', `/items/${item.id}`)).item).toMatchObject({ stock: 4, cost_paise: 2500 })
+  await expect(got(7)).rejects.toThrow('only 6 left')
+  await got(6)
+  expect((await api('GET', '/purchases')).purchases[0]).toMatchObject({ status: 'received', supplier_name: 'Gupta', total: 25000, paid: 10000 })
+  expect((await api('GET', '/suppliers')).suppliers[0].owed).toBe(15000)
+  await api('POST', `/items/${item.id}/adjust`, { change: -8, note: 'broken' })
+  expect((await api('POST', '/purchases/drafts')).drafts).toHaveLength(1)
+  expect((await api('POST', '/purchases/drafts')).drafts).toHaveLength(0) // already on an open order
+})
+
+test('CSV import: the preview saves nothing, errors are listed, an update keeps columns the file does not have', async () => {
+  const rows = [{ name: 'Tea', pricePaise: 5000, costPaise: 3000, sku: 'T1', gstRate: 5, initialStock: 7 }, { name: 'Bad', pricePaise: 'x' }]
+  const count = async () => (await api('GET', '/items')).total, before = await count()
+  expect((await api('POST', '/items/import', { rows, commit: false })).summary).toMatchObject({ new: 1, error: 1 })
+  expect(await count()).toBe(before)
+  expect((await api('POST', '/items/import', { rows, commit: true })).summary).toMatchObject({ created: 1, error: 1 })
+  await api('POST', '/items/import', { rows: [{ name: 'Tea', sku: 't1', pricePaise: 6000 }], commit: true, onDuplicate: 'update' })
+  expect((await api('GET', '/items?q=tea')).items[0]).toMatchObject({ price_paise: 6000, cost_paise: 3000, gst_rate: 5, stock: 7 })
+})
+
+test('downloads work, and things that need a server say so', async () => {
+  expect((await file('/reports/sales.csv').text()).split('\r\n')).toHaveLength(4) // heading, two bills, end
+  await api('POST', '/backups')
+  expect(JSON.parse(await file(`/backups/${(await api('GET', '/backups')).backups[0].id}/download`).text()).items.length).toBeGreaterThan(2)
+  await expect(api('POST', '/team', { email: 'a@b.c' })).rejects.toThrow('Not available in the demo')
+})
+
+test('cancelling an udhaar bill after a part payment leaves the customer owing nothing', async () => {
+  const { item } = await api('POST', '/items', { name: 'Bag', pricePaise: 10000, initialStock: 1 })
+  const { bill } = await api('POST', '/bills', { lines: [{ itemId: item.id, qty: 1 }], amountPaidPaise: 0, customerName: 'Asha', customerMobile: '9876500001' })
+  await api('POST', `/bills/${bill.id}/payments`, { amountPaise: 4000, mode: 'cash' })
+  await api('POST', `/bills/${bill.id}/cancel`, { reason: 'returned' })
+  expect((await api('GET', `/customers/${bill.customer_id}`)).customer.balance).toBe(0)
+})
+
+test('labels: the payload matches the server format, the printer gets the right QR length, the PDF index points at its objects', async () => {
+  const { items } = await api('GET', '/items?q=tea')
+  const { labels: [l] } = await api('POST', '/qr/labels', { itemIds: [items[0].id] })
+  expect(l.payload).toBe(`INFQ1|${items[0].qr_code}|Tea|t1|60`)
+  const b = labels.escposLabels([l]), at = b.findIndex((_, i) => b[i] === 0x31 && b[i + 1] === 0x50)
+  expect(b[at - 2] + b[at - 1] * 256).toBe(`INFQ1|${items[0].qr_code}`.length + 3)
+  const pdf = new TextDecoder('latin1').decode(await labels.imagePdf([{ jpeg: new Uint8Array([255, 216, 200, 217]), w: 1, h: 1 }]).arrayBuffer())
+  const offs = [...pdf.matchAll(/^(\d{10}) 00000 n/gm)].map(m => Number(m[1]))
+  expect(offs.map(o => pdf.slice(o, o + 7))).toEqual([1, 2, 3, 4, 5].map(n => `${n} 0 obj`))
+  expect(pdf.slice(Number(pdf.match(/startxref\n(\d+)/)![1])).startsWith('xref')).toBe(true)
+  expect(labels.wrap('Basmati rice 5 kg', 12, s => s.length)).toEqual(['Basmati rice', '5 kg'])
+})

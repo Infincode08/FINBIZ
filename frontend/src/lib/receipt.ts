@@ -28,11 +28,12 @@ export function receiptText(d: BillDetail, w = 32): string[] {
 
 // ---- ESC/POS bytes for thermal printers ----
 const enc = new TextEncoder()
+export const ESC_INIT = [0x1b, 0x40], ESC_CUT = [0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x00] // feed + cut (ignored by printers without a cutter)
+export const ascii = (s: string) => enc.encode(s.replace(/₹/g, 'Rs.').replace(/[^\x20-\x7e]/g, '?')) // printers take ASCII; ₹ and Hindi would print as junk
 export function escpos(lines: string[]): Uint8Array {
-  const parts: number[] = [0x1b, 0x40] // initialise
-  for (const l of lines) parts.push(...enc.encode(l.replace(/₹/g, 'Rs.').replace(/[^\x20-\x7e]/g, '?')), 0x0a) // printers take ASCII; ₹ and Hindi would print as junk
-  parts.push(0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x00) // feed + cut (ignored by printers without a cutter)
-  return Uint8Array.from(parts)
+  const parts: number[] = [...ESC_INIT]
+  for (const l of lines) parts.push(...ascii(l), 0x0a)
+  return Uint8Array.from([...parts, ...ESC_CUT])
 }
 
 export const waLink = (mobile: string | undefined, text: string) => `https://wa.me/${mobile ? '91' + mobile.replace(/\D/g, '').slice(-10) : ''}?text=${encodeURIComponent(text)}`

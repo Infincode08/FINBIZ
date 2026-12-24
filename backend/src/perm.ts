@@ -12,6 +12,10 @@ export async function can(req: Request, permission: Permission) {
   }
   return cache.get(permission)!
 }
+/** Cost and profit are only for roles with see_profit: every answer that carries a bill or its totals goes through here. */
+export async function hideProfit<T extends object>(req: Request, row: T): Promise<T> {
+  return (await can(req, 'see_profit')) ? row : { ...row, cost: undefined, profit: undefined }
+}
 export async function must(req: Request, permission: Permission) {
   if (!(await can(req, permission))) throw httpError(403, 'You do not have permission for this', 'FORBIDDEN', { permission })
 }

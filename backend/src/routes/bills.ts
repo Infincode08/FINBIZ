@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { billNo, calcTotals, type Line } from '../bill'
 import { offerDiscount, type Offer } from '../offers'
-import { can, must } from '../perm'
+import { can, hideProfit, must } from '../perm'
 import { moveStock } from '../stock'
 import { payBill } from '../ledger'
 import { audit } from '../guard'
@@ -15,7 +15,7 @@ const billBody = z.object({
   idempotencyKey: z.uuid(),
   lines: z.array(z.object({
     itemId: z.number().int().positive().optional(), name: z.string().trim().min(1).max(120).optional(), qty: z.number().int().positive().max(100000),
-    pricePaise: paise.optional(), discountPaise: paise.default(0), gstRate: z.union([z.literal(0), z.literal(3), z.literal(5), z.literal(12), z.literal(18), z.literal(28)]).optional(),
+    pricePaise: paise.optional(), discountPaise: paise.default(0), gstRate: z.union([z.literal(0), z.literal(3), z.literal(5), z.literal(12), z.literal(18), z.literal(28), z.literal(40)]).optional(),
   }).refine(l => l.itemId || (l.name && l.pricePaise), 'Custom items need a name and a price')).min(1, 'Add at least one item').max(200),
   discountPaise: paise.default(0), offerId: z.number().int().positive().optional(), couponCode: z.string().trim().max(30).optional(),
   payMode: z.enum(MODES).default('cash'), amountPaidPaise: paise.optional(), dueDate: ymd.optional(),
@@ -81,7 +81,7 @@ async function price(req: Parameters<typeof must>[0], b: z.infer<typeof billBody
 bills.post('/bills/preview', h(async (req, res) => {
   const b = parse(billBody.partial({ idempotencyKey: true }).transform(v => ({ idempotencyKey: '00000000-0000-4000-8000-000000000000', ...v }) as z.infer<typeof billBody>), req.body)
   const p = await price(req, b, false)
-  res.json({ totals: p.totals, couponDiscount: p.couponDiscount, offerId: p.offer?.id ?? null })
+  res.json({ totals: await hideProfit(req, p.totals), couponDiscount: p.couponDiscount, offerId: p.offer?.id ?? null })
 }))
 
 bills.post('/bills', h(async (req, res) => {
@@ -90,7 +90,7 @@ bills.post('/bills', h(async (req, res) => {
   // Serialise bill creation per shop: unique numbers, and a repeated request (same key) returns the saved bill instead of a second one.
   await k('shops').where({ id: sid }).forUpdate().first('id')
   const dup = await k('bills').where({ shop_id: sid, idempotency_key: b.idempotencyKey }).first()
-  if (dup) return res.status(200).json({ bill: dup, duplicate: true })
+  if (dup) return res.status(200).json({ bill: await hideProfit(req, dup), duplicate: true })
   const p = await price(req, b, true)
   const total = p.totals.total
   const paid = b.amountPaidPaise ?? total
@@ -118,7 +118,7 @@ bills.post('/bills', h(async (req, res) => {
   for (const l of p.lines) if (l.itemId) await moveStock(k, { shopId: sid, itemId: l.itemId, change: -l.qty, reason: 'sale', refType: 'bill', refId: bill.id, userId: req.auth.userId })
   if (paid > 0) await k('payments').insert({ shop_id: sid, customer_id: customerId, bill_id: bill.id, amount: paid, mode: b.payMode, kind: 'bill', created_by: req.auth.userId })
   if (outstanding > 0) await k('khata_entries').insert({ shop_id: sid, customer_id: customerId, amount: outstanding, bill_id: bill.id, mode: 'bill', due_date: b.dueDate, note: `Bill ${bill.bill_no}` })
-  res.status(201).json({ bill })
+  res.status(201).json({ bill: await hideProfit(req, bill) })
 }))
 
 bills.get('/bills', h(async (req, res) => {
@@ -133,8 +133,9 @@ bills.get('/bills', h(async (req, res) => {
   if (req.query.payStatus) q.where('payment_status', String(req.query.payStatus))
   if (req.query.payMode) q.where('pay_mode', String(req.query.payMode))
   if (req.query.customerId) q.where('customer_id', Number(req.query.customerId))
+  // Joins and subqueries name the shop too: the indexes start with shop_id, and RLS alone does not let Postgres use them.
   const [rows, agg] = await Promise.all([
-    q.clone().select('bills.*', k.raw('(select count(*)::int from bill_lines where bill_id = bills.id) as item_count')).orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).offset(offset),
+    q.clone().select('bills.*', k.raw('(select count(*)::int from bill_lines l where l.shop_id = bills.shop_id and l.bill_id = bills.id) as item_count')).orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).offset(offset),
     q.clone().where('status', 'active').first(k.raw('count(*)::int as count'), k.raw('coalesce(sum(total),0)::bigint as total'), k.raw('coalesce(sum(profit),0)::bigint as profit'), k.raw('coalesce(sum(total - amount_paid),0)::bigint as outstanding')),
   ])
   const showProfit = await can(req, 'see_profit')
@@ -169,7 +170,7 @@ bills.post('/bills/:id/cancel', h(async (req, res) => {
   if (!b) throw httpError(404, 'Bill not found', 'NOT_FOUND')
   if (b.status !== 'active') throw httpError(409, 'Bill is already cancelled', 'ALREADY_CANCELLED')
   await k('bills').where({ id: b.id }).update({ status: 'cancelled', cancel_reason: reason, cancelled_at: k.fn.now() })
-  for (const l of await k('bill_lines').where({ bill_id: b.id }).orderBy('item_id')) if (l.item_id) await moveStock(k, { shopId: sid, itemId: l.item_id, change: l.qty, reason: 'sale_cancel', refType: 'bill', refId: b.id, userId: req.auth.userId })
+  for (const l of await k('bill_lines').where({ shop_id: sid, bill_id: b.id }).orderBy('item_id')) if (l.item_id) await moveStock(k, { shopId: sid, itemId: l.item_id, change: l.qty, reason: 'sale_cancel', refType: 'bill', refId: b.id, userId: req.auth.userId })
   const owed = b.total - b.amount_paid
   if (owed > 0 && b.customer_id) await k('khata_entries').insert({ shop_id: sid, customer_id: b.customer_id, amount: -owed, bill_id: b.id, mode: 'bill', note: `Bill ${b.bill_no} cancelled` })
   if (b.amount_paid > 0) await k('payments').insert({ shop_id: sid, customer_id: b.customer_id, bill_id: b.id, amount: -b.amount_paid, mode: 'other', kind: 'refund', note: `Refund: ${b.bill_no} cancelled`, created_by: req.auth.userId })

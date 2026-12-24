@@ -44,8 +44,9 @@ misc.post('/notifications/read', h(async (req, res) => {
 }))
 misc.put('/notifications/prefs', h(async (req, res) => {
   const prefs = parse(z.object({ sales_summary: z.boolean(), low_stock: z.boolean(), udhaar: z.boolean(), subscription: z.boolean(), push: z.boolean() }).partial(), req.body)
-  await req.db('shop_members').where({ shop_id: req.auth.shopId, user_id: req.auth.userId }).update({ notification_prefs: JSON.stringify(prefs) })
-  res.json({ prefs })
+  const [m] = await req.db('shop_members').where({ shop_id: req.auth.shopId, user_id: req.auth.userId })
+    .update({ notification_prefs: req.db.raw("coalesce(notification_prefs, '{}'::jsonb) || ?::jsonb", [JSON.stringify(prefs)]) }).returning('notification_prefs')
+  res.json({ prefs: m.notification_prefs })
 }))
 misc.get('/notifications/prefs', h(async (req, res) => {
   const m = await req.db('shop_members').where({ shop_id: req.auth.shopId, user_id: req.auth.userId }).first('notification_prefs')

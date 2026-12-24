@@ -3,7 +3,7 @@ import { download, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { daysAgo, dmy, rs, today } from '../lib/money'
-import { Bars, Card, Empty, errMsg, Failed, Field, HeadBtn, Page, Row, Section, Spinner, Sum, Tabs, toast } from '../ui'
+import { Bars, Card, Empty, errMsg, Failed, Field, GstOff, HeadBtn, Page, Row, Section, Spinner, Sum, Tabs, toast } from '../ui'
 
 export default function Reports() {
   const { t } = useI18n(); const { can } = useAuth()
@@ -28,7 +28,7 @@ export default function Reports() {
         {x.topItems.length > 0 && <Section title="Top products by profit"><Card className="py-0">{x.topItems.slice(0, 10).map((i: any) => <Row key={i.name} left={i.name} sub={`${i.qty} ${t('sold')}, ${i.margin_pct}% ${t('margin')}`} right={<><div className="tnum font-semibold">{rs(i.profit)}</div><div className="tnum text-sm text-slate-500">{t('Sales')} {rs(i.sales)}</div></>} />)}</Card></Section>}
         {x.byCategory.length > 0 && <Section title="Sales by category"><Card className="py-0">{x.byCategory.map((c: any) => <Row key={c.category} left={c.category} right={<><div className="tnum font-semibold">{rs(c.sales)}</div><div className="tnum text-sm text-slate-500">{t('Profit')} {rs(c.profit)}</div></>} />)}</Card></Section>}
         {x.expensesByCategory?.length > 0 && <Section title="Expenses by category"><Card>{x.expensesByCategory.map((c: any) => <Sum key={c.category} l={c.category} v={c.total} />)}</Card></Section>}
-        <Section title="GST collected"><Card><Sum l="CGST" v={x.gst.cgst} /><Sum l="SGST" v={x.gst.sgst} /><Sum l="IGST" v={x.gst.igst} /></Card></Section>
+        <Section title="GST collected"><Card><Sum l="CGST" v={x.gst.cgst} /><Sum l="SGST" v={x.gst.sgst} /><Sum l="IGST" v={x.gst.igst} /><GstOff className="mt-2" /></Card></Section>
         <Section title="Money position"><Card><Sum l="Udhaar outstanding" v={x.creditOutstanding} /><Sum l="Stock value (at cost)" v={x.inventoryValue.atCost} /><Sum l="Stock value (at selling price)" v={x.inventoryValue.atPrice} /><Sum l="Purchases received" v={x.purchasesReceived} /></Card></Section></>}
     </Page>)
 }
