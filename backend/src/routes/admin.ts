@@ -9,7 +9,7 @@ import { checkPassword, checkTotp, hashPassword, newTotpSecret, password, random
 import { getObject, saveUpload } from '../storage'
 import { grantExpiry, expiryThrough } from '../subscription'
 import { csv, rupees } from '../csv'
-import { ah, email, httpError, id, like, page, paise, parse, ymd } from '../util'
+import { afterCommit, ah, email, httpError, id, like, page, paise, parse, ymd } from '../util'
 import { notifyShop } from '../notify'
 
 // Platform-owner API. Separate login, separate session table, separate allowed origins. A shopkeeper token is not
@@ -27,7 +27,7 @@ async function requireAdmin(req: Request, res: Response, next: NextFunction) {
     next()
   } catch (e) { next(e) }
 }
-const A = (fn: (req: Request, res: Response, k: Knex.Transaction) => Promise<unknown>) => ah(async (req, res) => { await sys(k => fn(req, res, k) as Promise<void>) })
+const A = (fn: (req: Request, res: Response, k: Knex.Transaction) => Promise<unknown>) => ah((req, res) => afterCommit(res, () => sys(k => fn(req, res, k))))
 
 // ---------- owner authentication ----------
 admin.post('/admin/auth/login', ah(async (req, res) => {

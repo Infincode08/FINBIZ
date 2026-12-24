@@ -1,13 +1,16 @@
 import forms from '@tailwindcss/forms'
-// INFINCODE: Royal Purple #21143D and Electric Violet #5140D9.
+// Shop app colours: blue for the title bar and things you can tap, green for money received, red for money due.
+// `slate` is the neutral scale, tinted towards the blue. admin/tailwind.config.js uses the same values.
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
-      colors: { brand: { DEFAULT: '#5140D9', dark: '#21143D', soft: '#EEEBFF', mid: '#8C80F0', deep: '#3A1F7A' }, gold: { DEFAULT: '#C9A24B', soft: '#FBF3DD' } },
-      fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['Poppins', 'Inter', 'sans-serif'] },
-      boxShadow: { soft: '0 10px 28px -14px rgba(33,20,61,.28)', float: '0 12px 32px -8px rgba(33,20,61,.35)', glow: '0 10px 24px -8px rgba(81,64,217,.55)' },
+      colors: {
+        brand: { DEFAULT: '#0B55C4', dark: '#0A2550', soft: '#E7F0FD', tint: '#A9C8F5' },
+        slate: { 50: '#F7F9FC', 100: '#EEF2F8', 200: '#DEE5EF', 300: '#C2CDDC', 400: '#7F8DA3', 500: '#56647B', 600: '#435068', 700: '#313D54', 800: '#1F2B42', 900: '#101B30' },
+      },
+      fontFamily: { sans: ['"Anek Latin Variable"', '"Anek Devanagari Variable"', 'system-ui', 'sans-serif'] },
     },
   },
   plugins: [forms],

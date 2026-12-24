@@ -3,7 +3,7 @@ import { post, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { rs, toPaise } from '../lib/money'
-import { Btn, Card, Empty, Failed, Field, Icon, Page, Pill, Row, Select, Sheet, Spinner, useAction } from '../ui'
+import { Btn, Card, Empty, Failed, Field, HeadBtn, IconBtn, Page, Pill, Row, Select, Sheet, Spinner, useAction } from '../ui'
 
 export default function Offers() {
   const { t } = useI18n(); const { can, readOnly } = useAuth()
@@ -11,11 +11,11 @@ export default function Offers() {
   const edit = can('manage_offers') && !readOnly
   const tone = (s: string) => (s === 'active' ? 'green' : s === 'scheduled' ? 'violet' : s === 'inactive' ? 'slate' : 'red') as 'green'
   return (
-    <Page title={t('Offers & coupons')} back="/more" right={edit ? <button aria-label={t('New offer')} onClick={() => setAdd(true)} className="flex h-10 w-10 items-center justify-center"><Icon n="add" /></button> : null}>
+    <Page title={t('Offers & coupons')} back="/more" right={edit ? <HeadBtn icon="add" label="New offer" onClick={() => setAdd(true)} /> : null}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
-      {d.data?.suggestion && <Card className="mb-3 bg-amber-50"><p className="text-sm">{t('{n} {cat} products have not sold in 45 days. A discount could move them.', { n: d.data.suggestion.items, cat: d.data.suggestion.category ?? '' })}</p></Card>}
-      {d.data && <Card className="py-1">{d.data.offers.length === 0 ? <Empty icon="sell" text="No offers yet. Create a coupon to bring customers back." /> : d.data.offers.map((o: any) => <Row key={o.id} left={o.name} sub={`${o.code ? o.code + ' · ' : ''}${o.type === 'pct' ? o.value + '% off' : o.type === 'flat' ? rs(o.value) + ' off' : `Buy ${o.buy_qty} get ${o.get_qty}`} · ${o.used} ${t('used')}`}
-        right={<div className="flex items-center gap-2"><Pill tone={tone(o.state)}>{t(o.state)}</Pill>{edit && o.state !== 'expired' && <button aria-label={t('Turn on or off')} onClick={() => a.run(() => post(`/offers/${o.id}/toggle`)).then(d.reload)} className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100"><Icon n="power_settings_new" className="text-[20px]" /></button>}</div>} />)}</Card>}
+      {d.data?.suggestion && <Card className="mb-4 bg-amber-50"><p className="text-[15px]">{t('{n} {cat} products have not sold in 45 days. A discount could move them.', { n: d.data.suggestion.items, cat: d.data.suggestion.category ?? '' })}</p></Card>}
+      {d.data && <Card className="py-0">{d.data.offers.length === 0 ? <Empty icon="sell" text="No offers yet. Create a coupon to bring customers back." /> : d.data.offers.map((o: any) => <Row key={o.id} left={o.name} sub={`${o.code ? o.code + ', ' : ''}${o.type === 'pct' ? o.value + '% off' : o.type === 'flat' ? rs(o.value) + ' off' : `Buy ${o.buy_qty} get ${o.get_qty}`}, ${o.used} ${t('used')}`}
+        right={<div className="flex items-center gap-2"><Pill tone={tone(o.state)}><span className="capitalize">{t(o.state)}</span></Pill>{edit && o.state !== 'expired' && <IconBtn icon="power_settings_new" label="Turn on or off" className="-mr-2 text-slate-600" onClick={() => a.run(() => post(`/offers/${o.id}/toggle`)).then(d.reload)} />}</div>} />)}</Card>}
       <NewOffer open={add} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload() }} />
     </Page>)
 }
@@ -34,6 +34,6 @@ function NewOffer({ open, onClose, done }: { open: boolean; onClose: () => void;
     {f.type === 'bxgy' ? <div className="grid grid-cols-2 gap-x-3"><Field label="Buy" inputMode="numeric" value={f.buyQty} onChange={set('buyQty')} error={a.fields.buyQty} /><Field label="Get free" inputMode="numeric" value={f.getQty} onChange={set('getQty')} /></div> : <Field label={f.type === 'pct' ? 'Percent (1-100)' : 'Amount (₹)'} inputMode="decimal" value={f.value} onChange={set('value')} error={a.fields.value} />}
     <div className="grid grid-cols-2 gap-x-3"><Field label="Minimum bill (₹)" inputMode="decimal" value={f.minBill} onChange={set('minBill')} /><Field label="Uses per customer" inputMode="numeric" value={f.limitPerCustomer} onChange={set('limitPerCustomer')} /></div>
     <Field label="Valid until" type="date" value={f.endsAt} onChange={set('endsAt')} error={a.fields.endsAt} />
-    {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
+    {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
     <Btn busy={a.busy} className="w-full" onClick={save}>{t('Create offer')}</Btn></Sheet>
 }

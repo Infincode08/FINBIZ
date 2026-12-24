@@ -9,7 +9,8 @@
     "preview": "vite preview --port 5174"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.1",
+    "@fontsource-variable/anek-devanagari": "^5.3.1",
+    "@fontsource-variable/anek-latin": "^5.3.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -26,6 +26,7 @@ export async function api<T = any>(path: string, o: Opts = {}): Promise<T> {
     const { error, code, ...rest } = json
     throw new ApiError(res.status, error ?? `Something went wrong (${res.status})`, code, rest)
   }
+  if (headers['Content-Type']) window.dispatchEvent(new Event('admin:changed'))
   return json as T
 }
 export const post = <T = any>(p: string, body?: unknown) => api<T>(p, { method: 'POST', body: body ?? {} })
@@ -59,3 +60,17 @@ export const dt = (d?: string | Date | null) => (d ? new Date(d).toLocaleString(
 export const day = (d?: string | Date | null) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
 /** The subscription's last valid day: the stored expiry is the instant AFTER it, so show one millisecond earlier. */
 export const lastDay = (d?: string | null) => (d ? day(new Date(new Date(d).getTime() - 1)) : '—')
+
+const ACTIONS: Record<string, string> = {
+  login: 'Signed in', 'admin.login': 'Signed in to the owner panel', 'password.change': 'Changed password', 'password.reset': 'Reset password', 'email.change': 'Changed email',
+  'shop.register': 'Registered a shop', 'shop.settings': 'Changed shop settings', 'shop.view': 'Opened shop details', 'shop.modules': 'Changed shop features', 'shop.data.view': 'Viewed shop data', 'shop.data.export': 'Exported shop data',
+  'shop.approve': 'Approved the shop', 'shop.reject': 'Rejected the shop', 'shop.suspend': 'Suspended the shop', 'shop.reactivate': 'Reactivated the shop', 'shop.deactivate': 'Deactivated the shop', 'shop.activate': 'Activated the shop',
+  'payment.link': 'Opened the payment page', 'payment.submitted': 'Submitted a payment', 'payment.approve': 'Approved a payment', 'payment.reject': 'Rejected a payment', 'payments.export': 'Exported payments',
+  'plan.update': 'Changed a plan', 'settings.update': 'Changed settings', 'settings.payment_qr': 'Changed the payment QR', 'file.view': 'Opened a payment file', 'backup.download': 'Downloaded a backup',
+  'bill.cancel': 'Cancelled a bill', 'item.delete': 'Deleted a product', 'items.import': 'Imported products', 'offer.delete': 'Deleted an offer', 'permissions.update': 'Changed role permissions', 'team.invite': 'Invited a team member', 'team.update': 'Changed a team member',
+  'subscription.extend': 'Added subscription time', 'subscription.set_expiry': 'Set the last valid day', 'subscription.expire_now': 'Ended a subscription', utr: 'UTR',
+  approve: 'Approved', reject: 'Rejected', suspend: 'Suspended', reactivate: 'Reactivated', deactivate: 'Deactivated', activate: 'Activated', extend: 'Time added', set_expiry: 'Last day changed', expire_now: 'Ended now', trial_started: 'Trial started', payment_approved: 'Payment approved', payment_rejected: 'Payment rejected',
+}
+/** Log codes in plain words. An unknown code still reads as text: "shop.new_thing" gives "Shop new thing". */
+export const actionName = (a: string) => ACTIONS[a] ?? (s => s[0].toUpperCase() + s.slice(1))(a.replace(/[._]/g, ' '))
+export const actorName = (a: string) => ({ admin: 'You (owner)', user: 'Shopkeeper', payer: 'Shopkeeper', system: 'System' })[a] ?? a
