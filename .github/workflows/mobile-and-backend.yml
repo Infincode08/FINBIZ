@@ -57,8 +57,15 @@ jobs:
       - run: npx cap sync android
         working-directory: frontend
       - name: Debug APK (installable on any phone; not for the Play Store)
-        run: ./gradlew assembleDebug
         working-directory: frontend/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/app.jks"; export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/app.jks"
+          else echo "::warning::ANDROID_KEYSTORE_B64 is not set: this APK gets a random key and cannot update the installed app"; fi
+          ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: infincode-debug-apk, path: frontend/android/app/build/outputs/apk/debug/*.apk }
       - name: Publish the APK as a GitHub Release (download link that never changes)
