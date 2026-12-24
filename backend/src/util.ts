@@ -6,22 +6,23 @@ import { inShop } from './db'
 export const httpError = (status: number, message: string, code?: string, extra?: Record<string, unknown>) =>
   Object.assign(new Error(message), { status, code, extra })
 
-/**
- * Shop route handler. Runs inside one transaction scoped to the caller's shop (RLS), exposed as req.db.
- * The response is held until the transaction commits, so a client never sees data that could still roll back.
- */
-export const h = (fn: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
+/** Holds what `run` (a transaction) answers until it has committed, so a client never sees data that could still roll back or is not saved yet. */
+export async function afterCommit(res: Response, run: () => Promise<unknown>) {
   const calls: [keyof Response, unknown[]][] = []
   const real = { json: res.json, send: res.send, end: res.end }
   for (const k of ['json', 'send', 'end'] as const) (res as unknown as Record<string, unknown>)[k] = (...args: unknown[]) => { calls.push([k, args]); return res }
   const restore = () => Object.assign(res, real)
+  try { await run() } finally { restore() }
+  for (const [k, args] of calls) (res[k] as (...a: unknown[]) => unknown)(...args)
+}
+
+/** Shop route handler. Runs inside one transaction scoped to the caller's shop (RLS), exposed as req.db. */
+export const h = (fn: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
   try {
     req.after = []
-    await inShop(req.auth.shopId!, async trx => { req.db = trx; await fn(req, res) })
-    restore()
-    for (const [k, args] of calls) (res[k] as (...a: unknown[]) => unknown)(...args)
+    await afterCommit(res, () => inShop(req.auth.shopId!, async trx => { req.db = trx; await fn(req, res) }))
     for (const job of req.after) job().catch(e => console.error('after-commit job failed', e))
-  } catch (e) { restore(); next(e) }
+  } catch (e) { next(e) }
 }
 
 /** Plain async handler (auth, public and owner routes manage their own transactions). */
