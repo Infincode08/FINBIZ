@@ -18,9 +18,11 @@ services:
         value: production
       - key: TEST_MODE        # TEST ONLY: shows email codes in the app and activates new shops. Remove for real customers.
         value: "1"
-      - key: SHOP_ORIGINS     # the GitHub Pages copy of the app, plus the Android and iOS apps
-        value: https://infincode08.github.io,capacitor://localhost,https://localhost,http://localhost
-      - key: ADMIN_ORIGINS    # the owner panel at /finbiz/admin/ on the same site
-        value: https://infincode08.github.io
+      - key: SHOP_ORIGINS     # the app on Netlify, plus the Android and iOS apps
+        value: https://finbiz-infincode.netlify.app,capacitor://localhost,https://localhost,http://localhost
+      - key: ADMIN_ORIGINS    # the owner panel at /admin/ on the same site
+        value: https://finbiz-infincode.netlify.app
+      - key: SHOP_APP_URL
+        value: https://finbiz-infincode.netlify.app
       - key: STORAGE_DRIVER
         value: local

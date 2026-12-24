@@ -48,11 +48,10 @@ jobs:
         working-directory: frontend
       - run: npx vitest run
         working-directory: frontend
-      - name: Build web app (API address comes from the repository variable VITE_API_URL)
+      - name: Build web app (API address comes from frontend/.env.production)
         run: npm run build
         working-directory: frontend
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_PUSH_ENABLED: ${{ vars.VITE_PUSH_ENABLED || '0' }}
       - run: npx cap sync android
         working-directory: frontend
@@ -86,7 +85,6 @@ jobs:
       - run: npm run build
         working-directory: frontend
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_PUSH_ENABLED: ${{ vars.VITE_PUSH_ENABLED || '0' }}
       - run: npx cap sync ios
         working-directory: frontend

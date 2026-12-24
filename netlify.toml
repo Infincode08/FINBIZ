@@ -1,0 +1,23 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  command = """
+    npm --prefix frontend ci &&
+    npm --prefix frontend run build &&
+    npm --prefix admin ci &&
+    npm --prefix admin run build &&
+    mkdir -p site/admin &&
+    cp -R frontend/dist/. site/ &&
+    cp -R admin/dist/. site/admin/
+  """
+  publish = "site"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
