@@ -8,7 +8,7 @@ import { isNative } from './native'
 // Bump src/native-version.json when a plugin or Android setting changes.
 const BASE = 'https://github.com/Infincode08/FINBIZ/releases/download/test-apk/'
 export const BUILD = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? 'dev'
-export const APK_URL = BASE + 'infincode-test.apk'
+export const APK_URL = BASE + 'finbiz.apk'
 export type Update = { kind: 'web'; id: string } | { kind: 'apk' }
 
 const within = <T,>(p: Promise<T>, ms: number, what: string) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error(what)), ms))])

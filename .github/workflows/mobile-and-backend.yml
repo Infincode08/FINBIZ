@@ -72,11 +72,12 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk infincode-test.apk
+          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk finbiz.apk
+          cp finbiz.apk infincode-test.apk # older apps still download this name
           (cd frontend/dist && zip -qr ../../web.zip .) # the same screens as the APK, for in-app updates
           echo "{\"version\":\"$GITHUB_SHA\",\"native\":$(jq .native frontend/src/native-version.json)}" > latest.json
           gh release delete test-apk --yes --cleanup-tag || true
-          gh release create test-apk infincode-test.apk web.zip latest.json --prerelease --title "INFINCODE test APK" \
+          gh release create test-apk finbiz.apk infincode-test.apk web.zip latest.json --prerelease --title "FinBiz app" \
             --notes "Debug build of commit ${GITHUB_SHA::7} for testing. Install it on an Android phone. Not for the Play Store."
       # Play Store bundle: needs your upload keystore. Add ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD /
       # ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD as repository secrets, then enable the step below.

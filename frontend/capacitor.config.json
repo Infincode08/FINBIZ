@@ -1,6 +1,6 @@
 {
   "appId": "com.infincode.manager",
-  "appName": "INFINCODE",
+  "appName": "FinBiz",
   "webDir": "dist",
   "plugins": {
     "SystemBars": {
