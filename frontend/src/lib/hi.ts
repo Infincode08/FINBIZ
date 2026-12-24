@@ -87,4 +87,5 @@ export const hi: Record<string, string> = {
   'Update available': 'अपडेट उपलब्ध है', Later: 'बाद में', 'Update now': 'अभी अपडेट करें', 'Download new app': 'नया ऐप डाउनलोड करें',
   'A new version of INFINCODE is ready. Updating takes a few seconds and keeps your login and data.': 'INFINCODE का नया वर्ज़न तैयार है। अपडेट में कुछ सेकंड लगते हैं और आपका लॉगिन और डेटा बना रहता है।',
   'This update needs the new app. Download it, then install it over this one.': 'इस अपडेट के लिए नया ऐप चाहिए। उसे डाउनलोड करके इसी ऐप के ऊपर इंस्टॉल करें।',
+  'Check for updates': 'अपडेट देखें', 'Checking…': 'देख रहे हैं…', 'You have the latest version': 'आपके पास नया वर्ज़न है', 'The update list is not ready yet. Try again in a few minutes.': 'अपडेट की सूची अभी तैयार नहीं है। कुछ मिनट बाद फिर कोशिश करें।',
 }

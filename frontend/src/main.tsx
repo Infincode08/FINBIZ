@@ -23,7 +23,7 @@ import Settings from './screens/Settings'
 import { ImportCsv, ItemForm, Labels, Stock } from './screens/Stock'
 import Subscription from './screens/Subscription'
 import Team from './screens/Team'
-import { APK_URL, applyUpdate, checkUpdate, type Update } from './lib/update'
+import { APK_URL, appReady, applyUpdate, checkUpdate, type Update } from './lib/update'
 import { openExternal } from './lib/native'
 import { Btn, Sheet, Spinner, Toaster } from './ui'
 
@@ -70,7 +70,9 @@ function UpdatePrompt() {
   const t = useT(); const [u, setU] = useState<Update | null>(null), [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!isNative) return
+    appReady()
     const look = () => checkUpdate().then(setU, e => console.warn('Update check failed', e))
+    window.addEventListener('inf:update', ((e: CustomEvent<Update>) => setU(e.detail)) as EventListener)
     look(); let off: (() => void) | undefined
     import('@capacitor/app').then(async ({ App }) => { const h = await App.addListener('resume', look); off = () => h.remove() })
     return () => off?.()

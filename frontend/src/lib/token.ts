@@ -15,8 +15,9 @@ export const token = {
     const old = localStorage.getItem(KEY)
     if (!isNative) { mem = old; return }
     if (old) { localStorage.setItem(COPY, old); localStorage.removeItem(KEY) } // a login saved by an older version
-    await queue(async () => { mem = (await (await store()).getItem(KEY)) as string | null })
-    mem ??= localStorage.getItem(COPY)
+    // The app copy first: on a real Android 10 phone secure storage never answered, so waiting on it signed people out.
+    mem = localStorage.getItem(COPY)
+    if (!mem) await Promise.race([queue(async () => { mem = (await (await store()).getItem(KEY)) as string | null }), new Promise(r => setTimeout(r, 3000))])
   },
   get: () => mem,
   set(t: string) { mem = t; if (isNative) { localStorage.setItem(COPY, t); queue(async () => (await store()).setItem(KEY, t)) } else localStorage.setItem(KEY, t) },
