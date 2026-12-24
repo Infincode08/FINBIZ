@@ -16,8 +16,10 @@ services:
         generateValue: true
       - key: NODE_ENV
         value: production
-      - key: TEST_MODE        # TEST ONLY: shows email codes in the app and activates new shops. Remove for real customers.
+      - key: OWNER_CODES      # no email service yet: sign-in codes appear in the owner panel. Ignored once SMTP_URL is set.
         value: "1"
+      - key: OTP_MINUTES      # time for the owner to pass a code on
+        value: "60"
       - key: SHOP_ORIGINS     # the app on Netlify, plus the Android and iOS apps
         value: https://finbiz-infincode.netlify.app,capacitor://localhost,https://localhost,http://localhost
       - key: ADMIN_ORIGINS    # the owner panel at /admin/ on the same site
@@ -25,4 +27,4 @@ services:
       - key: SHOP_APP_URL
         value: https://finbiz-infincode.netlify.app
       - key: STORAGE_DRIVER
-        value: local
+        value: db             # Render's free disk is wiped on restart

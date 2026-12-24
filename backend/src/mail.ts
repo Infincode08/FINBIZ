@@ -7,14 +7,15 @@ export const mailConfigured = () => !!transport
 
 /**
  * Sends an email through the configured SMTP provider. Without SMTP, development and tests write it to the
- * email_outbox table instead; production refuses (a reset code must never be silently dropped or logged).
+ * email_outbox table instead (OWNER_CODES=1 does the same and the owner panel lists the codes); production refuses (a reset code must never be silently dropped or logged).
  */
 export async function sendMail(to: string, subject: string, text: string) {
   if (transport) {
     await transport.sendMail({ from: config.mailFrom, to, subject, text, html: htmlFrom(text, subject) })
     return
   }
-  if (isProd && !config.testMode) throw Object.assign(new Error('Email is not configured on the server (SMTP_URL)'), { status: 503, code: 'EMAIL_NOT_CONFIGURED' })
+  if (isProd && !config.testMode && !config.ownerCodes) throw Object.assign(new Error('Email is not configured on the server (SMTP_URL)'), { status: 503, code: 'EMAIL_NOT_CONFIGURED' })
+  if (config.ownerCodes) await db('email_outbox').where('created_at', '<', db.raw("now() - interval '2 days'")).del()
   await db('email_outbox').insert({ to, subject, body: text })
 }
 

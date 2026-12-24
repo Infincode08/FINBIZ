@@ -4,6 +4,7 @@ import { HashRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react
 import './index.css'
 import { api, post, token, useApi } from './api'
 import Audit from './pages/Audit'
+import Codes from './pages/Codes'
 import Dashboard from './pages/Dashboard'
 import Login from './pages/Login'
 import Payments from './pages/Payments'
@@ -18,6 +19,7 @@ const NAV: [string, string, string][] = [
   ['/', 'Dashboard', 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z'],
   ['/payments', 'Payments', 'M3 6h18v12H3zM3 10h18M7 14.5h4'],
   ['/shops', 'Shopkeepers', 'M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M10 20v-5h4v5'],
+  ['/codes', 'Sign-in codes', 'M4 6h16v12H4zM8 12h.01M12 12h.01M16 12h.01'],
   ['/audit', 'Audit log', 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'],
   ['/settings', 'Settings', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5'],
 ]
@@ -51,7 +53,7 @@ function App() {
   if (!admin) return <Login onDone={load} />
   return <Shell admin={admin} out={out}><Routes>
     <Route path="/" element={<Dashboard mfa={admin.mfa} />} /><Route path="/shops" element={<Shops />} /><Route path="/shops/:id" element={<ShopDetail />} />
-    <Route path="/payments" element={<Payments />} /><Route path="/audit" element={<Audit />} /><Route path="/settings" element={<Settings admin={admin} reload={load} />} />
+    <Route path="/payments" element={<Payments />} /><Route path="/codes" element={<Codes />} /><Route path="/audit" element={<Audit />} /><Route path="/settings" element={<Settings admin={admin} reload={load} />} />
     <Route path="*" element={<Navigate to="/" replace />} /></Routes></Shell>
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><HashRouter><Toaster /><App /></HashRouter></StrictMode>)

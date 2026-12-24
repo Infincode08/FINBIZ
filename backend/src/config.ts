@@ -42,7 +42,7 @@ export const config = {
   smtpUrl: e.SMTP_URL, // e.g. smtps://user:pass@smtp.example.com:465
   mailFrom: e.MAIL_FROM ?? 'INFINCODE <no-reply@infincode.local>',
 
-  storageDriver: (e.STORAGE_DRIVER ?? 'local') as 'local' | 's3',
+  storageDriver: (e.STORAGE_DRIVER ?? 'local') as 'local' | 's3' | 'db',
   storageDir: e.STORAGE_DIR ?? './storage-data',
   s3: { endpoint: e.S3_ENDPOINT, region: e.S3_REGION ?? 'auto', bucket: e.S3_BUCKET ?? '', accessKeyId: e.S3_ACCESS_KEY_ID ?? '', secretAccessKey: e.S3_SECRET_ACCESS_KEY ?? '' },
 
@@ -56,6 +56,8 @@ export const config = {
   /** Run the in-process scheduler (turn off on all but one instance if you prefer the /api/cron endpoint). */
   /** TEST DEPLOYMENTS ONLY. Shows email codes through /api/test/code and activates shops on sign-up, so the app can be tried without SMTP or an owner approving payments. Never set in production. */
   testMode: e.TEST_MODE === '1',
+  /** No email service yet: codes are kept for the owner panel (Sign-in codes), and the owner passes them on. Ignored once SMTP_URL is set. */
+  ownerCodes: e.OWNER_CODES === '1' && !e.SMTP_URL,
   testActivateDays: Number(e.TEST_ACTIVATE_DAYS ?? 30),
 
   jobsEnabled: e.JOBS_ENABLED !== 'false' && !isTest,
