@@ -47,7 +47,7 @@ export function useAction() {
 /** An image behind the admin login: fetched with the token, shown from a temporary local URL. */
 export function AuthImg({ path, alt, className }: { path: string; alt: string; className?: string }) {
   const [src, set] = useState<string>(); const [bad, setBad] = useState(false)
-  useEffect(() => { let u: string | undefined; blob(path).then(b => { u = URL.createObjectURL(b); set(u) }).catch(() => setBad(true)); return () => { if (u) URL.revokeObjectURL(u) } }, [path])
+  useEffect(() => { let u: string | undefined; setBad(false); blob(path).then(b => { u = URL.createObjectURL(b); set(u) }).catch(() => setBad(true)); return () => { if (u) URL.revokeObjectURL(u) } }, [path])
   return bad ? <p className="text-sm text-red-600">Could not load the image.</p> : src ? <img src={src} alt={alt} className={className} /> : <p className="text-sm text-slate-500">Loading image…</p>
 }
 export function Pager({ total, page, size, set }: { total: number; page: number; size: number; set: (p: number) => void }) {

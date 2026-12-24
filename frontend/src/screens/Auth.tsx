@@ -77,13 +77,14 @@ export function Register() {
     </Shell>)
 }
 
-/** Test servers have no email provider: they show the emailed code on screen. Renders nothing on a real server. Remount (key) after sending a new code. */
+/** Without an email service: a test server shows the code on screen, a live one says to ask INFINCODE for it. Renders nothing once emails are sent. Remount (key) after sending a new code. */
 export function TestCode({ email, onCode }: { email: string; onCode: (code: string) => void }) {
-  const [code, setCode] = useState('')
+  const { t } = useI18n(); const [code, setCode] = useState(''), [ask, setAsk] = useState(false)
   useEffect(() => {
     let live = true; setCode('')
     ;(async () => {
-      if (!email || !(await get('/app-config')).testMode) return
+      const c = await get('/app-config'); if (live) setAsk(!!c.ownerCodes)
+      if (!email || !c.testMode) return
       for (let i = 0; i < 5 && live; i++) { // some mails are written just after the reply
         const c = (await get(`/test/code?email=${encodeURIComponent(email)}`)).code
         if (c) { if (live) { setCode(c); onCode(c) } return }
@@ -92,6 +93,7 @@ export function TestCode({ email, onCode }: { email: string; onCode: (code: stri
     })().catch(() => {})
     return () => { live = false }
   }, [email]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (ask) return <div className="mb-4 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950">{t('We do not send emails yet. Call or WhatsApp INFINCODE to get your 6-digit code, then type it here. The code works for one hour.')}</div>
   return code ? <div className="mb-4 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950"><b>Test server:</b> no email is sent. Your code is <b className="tnum">{code}</b> (filled in for you).</div> : null
 }
 
@@ -102,7 +104,7 @@ export function Verify() {
   const a = useAction(), r = useAction(); const [sent, setSent] = useState(0)
   const submit = async () => { const out = await a.run(() => post('/auth/verify-email', { email: e, code, remember: true })); if (out) { await signIn(out.token); nav('/', { replace: true }) } }
   return (
-    <Shell title="Check your email" sub="Enter the 6-digit code we sent you">
+    <Shell title="Enter the code" sub="Your 6-digit code confirms this email is yours">
       <TestCode key={sent} email={e} onCode={setCode} />
       <form onSubmit={ev => { ev.preventDefault(); submit() }}>
         <Field label="Email" type="email" value={e} onChange={x => setE(x.target.value)} />
@@ -123,7 +125,7 @@ export function Forgot() {
   const a = useAction()
   const title = step === 1 ? 'Reset your password' : step === 2 ? 'Enter the code' : 'Choose a new password'
   return (
-    <Shell title={title} sub={step === 1 ? 'We email you a 6-digit code. Invited by a shop? Use the same screen.' : step === 2 ? 'The code is valid for 5 minutes' : 'You will be signed out everywhere else'}>
+    <Shell title={title} sub={step === 1 ? 'We email you a 6-digit code. Invited by a shop? Use the same screen.' : step === 2 ? 'The code works once' : 'You will be signed out everywhere else'}>
       {step === 1 && <form onSubmit={e => { e.preventDefault(); a.run(() => post('/auth/forgot', { email })).then(r => r && setStep(2)) }}>
         <Field label="Email" type="email" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} error={a.fields.email} />
         <Btn type="submit" busy={a.busy} className="w-full">{t('Send code')}</Btn></form>}

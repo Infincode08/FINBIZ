@@ -24,4 +24,4 @@ no rate-limit test behind a real proxy (set `TRUST_PROXY` correctly or limits ke
 The phone app keeps its session token in the Android Keystore / iOS Keychain (`frontend/src/lib/token.ts`); not yet tried on a real phone.
 In a browser there is no such store, so the web copy still uses `localStorage`.
 
-Before real customers: turn `TEST_MODE` off. While it is on, `/api/test/code` hands anyone the email code of any address.
+Before real customers: turn `TEST_MODE` off and set `OWNER_CODES=1` (codes appear only in the owner panel) or `SMTP_URL` (codes are emailed). While it is on, `/api/test/code` hands anyone the email code of any address.

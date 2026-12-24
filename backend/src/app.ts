@@ -41,7 +41,7 @@ app.use('/api', (req, res, next) => (req.path.startsWith('/admin') || req.path.s
 app.use(express.json({ limit: '1mb' }))
 app.get('/api/health', async (_req, res) => { await db.raw('select 1'); res.json({ ok: true }) })
 
-app.get('/api/app-config', (_req, res) => res.json({ testMode: config.testMode }))
+app.get('/api/app-config', (_req, res) => res.json({ testMode: config.testMode, ownerCodes: config.ownerCodes }))
 // Test deployments only (TEST_MODE=1): the app shows the emailed code on screen because no email provider is connected.
 app.get('/api/test/code', async (req, res) => {
   if (!config.testMode) return res.sendStatus(404)

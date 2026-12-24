@@ -4,11 +4,13 @@ import path from 'node:path'
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
 import type { Knex } from 'knex'
 import { config } from './config'
+import { db } from './db'
 import { httpError } from './util'
 
 // Private object storage: local disk in development, any S3-compatible bucket in production
-// (Cloudflare R2, Supabase Storage S3, AWS S3). Files are never public; they are streamed through the API after an access check.
+// (Cloudflare R2, Supabase Storage S3, AWS S3), or the database for a small deployment without a bucket or a lasting disk. Files are never public; they are streamed through the API after an access check.
 const s3 = config.storageDriver === 's3' ? new S3Client({ region: config.s3.region, endpoint: config.s3.endpoint, forcePathStyle: true, credentials: { accessKeyId: config.s3.accessKeyId, secretAccessKey: config.s3.secretAccessKey } }) : null
+const inDb = config.storageDriver === 'db'
 const local = (key: string) => {
   const p = path.resolve(config.storageDir, key)
   if (!p.startsWith(path.resolve(config.storageDir) + path.sep)) throw new Error('Bad storage key')
@@ -17,14 +19,18 @@ const local = (key: string) => {
 
 export async function putObject(key: string, body: Buffer, mime: string) {
   if (s3) await s3.send(new PutObjectCommand({ Bucket: config.s3.bucket, Key: key, Body: body, ContentType: mime }))
+  // shortcut: files share the database's size limit and its safety; move to s3 when shops upload a lot or need off-site backups
+  else if (inDb) await db('stored_objects').insert({ key, body }).onConflict('key').merge()
   else { await fs.mkdir(path.dirname(local(key)), { recursive: true }); await fs.writeFile(local(key), body) }
 }
 export async function getObject(key: string): Promise<Buffer> {
   if (s3) { const r = await s3.send(new GetObjectCommand({ Bucket: config.s3.bucket, Key: key })); return Buffer.from(await r.Body!.transformToByteArray()) }
+  if (inDb) { const r = await db('stored_objects').where({ key }).first('body'); if (!r) throw httpError(404, 'File not found', 'NOT_FOUND'); return r.body }
   return fs.readFile(local(key))
 }
 export async function deleteObject(key: string) {
   if (s3) await s3.send(new DeleteObjectCommand({ Bucket: config.s3.bucket, Key: key }))
+  else if (inDb) await db('stored_objects').where({ key }).del()
   else await fs.rm(local(key), { force: true })
 }
 

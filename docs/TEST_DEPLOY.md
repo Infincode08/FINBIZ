@@ -1,7 +1,7 @@
 # Test deployment (to try the whole app on your phone)
 
 This puts the real API and database online for free so the Android APK can talk to it. **Test mode** is on: there is no email provider, so the app
-shows your 6-digit code on screen, and a new shop is active immediately (no owner approval). Turn `TEST_MODE` off before real customers.
+shows your 6-digit code on screen, and a new shop is active immediately (no owner approval). Turn `TEST_MODE` off before real customers and set `OWNER_CODES=1` (you pass on the codes from the owner panel's Sign-in codes page) or `SMTP_URL`.
 
 1. **Database (Neon or Supabase, free; MongoDB will not work, the app is built on PostgreSQL):**
    - Neon: create a project at neon.tech and copy the *connection string* (starts with `postgresql://`).
