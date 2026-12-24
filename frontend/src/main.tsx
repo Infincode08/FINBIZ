@@ -23,7 +23,9 @@ import Settings from './screens/Settings'
 import { ImportCsv, ItemForm, Labels, Stock } from './screens/Stock'
 import Subscription from './screens/Subscription'
 import Team from './screens/Team'
-import { Spinner, Toaster } from './ui'
+import { APK_URL, applyUpdate, checkUpdate, type Update } from './lib/update'
+import { openExternal } from './lib/native'
+import { Btn, Sheet, Spinner, Toaster } from './ui'
 
 /** First screen while the saved login is checked. The free server sleeps when idle, so say why it can take a minute. */
 function Starting() {
@@ -63,6 +65,22 @@ function Native() {
   return null
 }
 
+/** Asks before switching to new screens downloaded in the background (or, rarely, to a new APK). */
+function UpdatePrompt() {
+  const t = useT(); const [u, setU] = useState<Update | null>(null), [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!isNative) return
+    const look = () => checkUpdate().then(setU, e => console.warn('Update check failed', e))
+    look(); let off: (() => void) | undefined
+    import('@capacitor/app').then(async ({ App }) => { const h = await App.addListener('resume', look); off = () => h.remove() })
+    return () => off?.()
+  }, [])
+  if (!u) return null
+  return <Sheet open title={t('Update available')} onClose={() => setU(null)} foot={<div className="flex gap-3"><Btn variant="ghost" onClick={() => setU(null)}>{t('Later')}</Btn>
+    <Btn className="flex-1" busy={busy} onClick={() => { setBusy(true); if (u.kind === 'web') applyUpdate(u.id).catch(() => setBusy(false)); else openExternal(APK_URL).finally(() => setBusy(false)) }}>{t(u.kind === 'web' ? 'Update now' : 'Download new app')}</Btn></div>}>
+    <p className="text-[15px]">{t(u.kind === 'web' ? 'A new version of INFINCODE is ready. Updating takes a few seconds and keeps your login and data.' : 'This update needs the new app. Download it, then install it over this one.')}</p></Sheet>
+}
+
 class Boundary extends Component<{ children: ReactNode }, { err?: Error }> {
   state: { err?: Error } = {}
   static getDerivedStateFromError(err: Error) { return { err } }
@@ -77,7 +95,7 @@ const priv = (el: ReactNode) => <Private>{el}</Private>
 createRoot(document.getElementById('root')!).render(
   <StrictMode><Boundary>
     <I18nProvider><AuthProvider><HashRouter>
-      <Native /><Toaster />
+      <Native /><Toaster /><UpdatePrompt />
       <Routes>
         <Route path="/login" element={<Public><Login /></Public>} /><Route path="/register" element={<Public><Register /></Public>} />
         <Route path="/verify" element={<Public><Verify /></Public>} /><Route path="/forgot" element={<Public><Forgot /></Public>} />

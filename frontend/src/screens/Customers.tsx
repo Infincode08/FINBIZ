@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
+import { useKept } from '../lib/kept'
 import { dmy, rs, toPaise, modeName } from '../lib/money'
 import { waLink } from '../lib/receipt'
 import { Btn, Card, Chip, Empty, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Section, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
@@ -26,13 +27,13 @@ export function Customers() {
 
 function CustomerSheet({ open, onClose, done, c }: { open: boolean; onClose: () => void; done: () => void; c?: any }) {
   const { t } = useI18n(); const a = useAction()
-  const [f, setF] = useState({ name: c?.name ?? '', mobile: c?.mobile ?? '', whatsapp: c?.whatsapp ?? '', address: c?.address ?? '' })
+  const [f, setF, clear] = useKept(c ? null : 'customer', { name: c?.name ?? '', mobile: c?.mobile ?? '', whatsapp: c?.whatsapp ?? '', address: c?.address ?? '' })
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
   return <Sheet open={open} title={c ? 'Edit customer' : 'Add customer'} onClose={onClose}>
     <Field label="Name" value={f.name} onChange={set('name')} error={a.fields.name} /><Field label="Mobile number" type="tel" inputMode="numeric" maxLength={10} value={f.mobile} onChange={set('mobile')} error={a.fields.mobile} />
     <Field label="WhatsApp number (if different)" type="tel" inputMode="numeric" maxLength={10} value={f.whatsapp} onChange={set('whatsapp')} error={a.fields.whatsapp} /><Field label="Address" value={f.address} onChange={set('address')} />
     {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
-    <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => (c ? put(`/customers/${c.id}`, f) : post('/customers', f)), t('Saved')); if (r) done() }}>{t('Save')}</Btn></Sheet>
+    <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => (c ? put(`/customers/${c.id}`, f) : post('/customers', f)), t('Saved')); if (r) { clear(); done() } }}>{t('Save')}</Btn></Sheet>
 }
 
 export function CustomerDetail() {

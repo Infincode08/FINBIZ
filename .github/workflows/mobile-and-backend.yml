@@ -53,6 +53,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_PUSH_ENABLED: ${{ vars.VITE_PUSH_ENABLED || '0' }}
+          VITE_APP_VERSION: ${{ github.sha }} # the app compares this with latest.json to offer in-app updates
       - run: npx cap sync android
         working-directory: frontend
       - name: Debug APK (installable on any phone; not for the Play Store)
@@ -65,8 +66,10 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cp frontend/android/app/build/outputs/apk/debug/app-debug.apk infincode-test.apk
+          (cd frontend/dist && zip -qr ../../web.zip .) # the same screens as the APK, for in-app updates
+          echo "{\"version\":\"$GITHUB_SHA\",\"native\":$(jq .native frontend/src/native-version.json)}" > latest.json
           gh release delete test-apk --yes --cleanup-tag || true
-          gh release create test-apk infincode-test.apk --prerelease --title "INFINCODE test APK" \
+          gh release create test-apk infincode-test.apk web.zip latest.json --prerelease --title "INFINCODE test APK" \
             --notes "Debug build of commit ${GITHUB_SHA::7} for testing. Install it on an Android phone. Not for the Play Store."
       # Play Store bundle: needs your upload keystore. Add ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD /
       # ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD as repository secrets, then enable the step below.

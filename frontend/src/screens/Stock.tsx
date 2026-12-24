@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { del, get, post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
+import { useKept } from '../lib/kept'
 import { fromPaise, rs, toPaise } from '../lib/money'
 import { escposLabels, labelsPdf, type Label } from '../lib/labels'
 import { isNative, listen, printBytes, saveFile, savedPrinter, scanCode } from '../lib/native'
@@ -36,7 +37,7 @@ export function ItemForm() {
   const isNew = !id
   const cur = useApi(isNew ? null : `/items/${id}`)
   const sup = useApi('/suppliers')
-  const [f, setF] = useState<Record<string, string>>({ gstRate: '0', lowStockAt: '5', initialStock: '0' })
+  const [f, setF, clear] = useKept<Record<string, string>>(isNew ? 'item' : null, { gstRate: '0', lowStockAt: '5', initialStock: '0' })
   const loaded = useRef(false)
   useEffect(() => { if (cur.data && !loaded.current) { loaded.current = true; const i = cur.data.item; setF({ name: i.name, sku: i.sku ?? '', barcode: i.barcode ?? '', category: i.category ?? '', brand: i.brand ?? '', hsn: i.hsn ?? '', size: i.size ?? '', color: i.color ?? '', gstRate: String(i.gst_rate), cost: fromPaise(i.cost_paise ?? 0), mrp: fromPaise(i.mrp_paise), price: fromPaise(i.price_paise), lowStockAt: String(i.low_stock_at), supplierId: i.supplier_id ? String(i.supplier_id) : '' }) } }, [cur.data])
   const a = useAction(); const [qr, setQr] = useState<any>(null), [adj, setAdj] = useState(false), [rm, setRm] = useState(false)
@@ -48,7 +49,7 @@ export function ItemForm() {
       mrpPaise: toPaise(f.mrp || '0') ?? 0, costPaise: toPaise(f.cost || '0') ?? 0, lowStockAt: Number(f.lowStockAt || 0), supplierId: f.supplierId ? Number(f.supplierId) : null }
     if (isNew) body.initialStock = Number(f.initialStock || 0)
     const r = await a.run(() => (isNew ? post('/items', body) : put(`/items/${id}`, body)), t('Saved'))
-    if (r) nav('/stock', { replace: true })
+    if (r) { if (isNew) clear(); nav('/stock', { replace: true }) }
   }
   if (!isNew && cur.loading && !cur.data) return <Page title={t('Product')} back="/stock" nav={false}><Spinner /></Page>
   const price = toPaise(f.price ?? ''), cost = toPaise(f.cost || '0') ?? 0

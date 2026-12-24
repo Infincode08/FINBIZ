@@ -8,7 +8,7 @@ import { fromPaise, rs, toPaise, today, modeName } from '../lib/money'
 import { Btn, Card, Chip, Empty, errMsg, Face, Field, HeadBtn, Icon, IconBtn, Page, Search, Sheet, Spinner, Sum, Switch, Tabs, toast, useAction } from '../ui'
 
 type Line = { itemId?: number; name: string; price: number; qty: number; stock?: number; discount: number }
-type Cart = { lines: Line[]; customerName: string; customerMobile: string; coupon: string; discount: string; payMode: string; paid: string; dueDate: string; notes: string; interState: boolean }
+type Cart = { lines: Line[]; customerName: string; customerMobile: string; coupon: string; offerId?: number; discount: string; payMode: string; paid: string; dueDate: string; notes: string; interState: boolean }
 const EMPTY: Cart = { lines: [], customerName: '', customerMobile: '', coupon: '', discount: '', payMode: 'cash', paid: '', dueDate: '', notes: '', interState: false }
 const MODES = ['cash', 'upi', 'card', 'bank', 'other']
 const DRAFT_KEY = 'inf.draft'
@@ -24,6 +24,8 @@ export default function Billing() {
   const key = useRef(crypto.randomUUID()) // one key per bill attempt: a double tap or retry returns the same bill
   const items = useApi(`/items?limit=60${q ? `&q=${encodeURIComponent(q)}` : ''}${cat ? `&category=${encodeURIComponent(cat)}` : ''}`)
   const dl = useApi('/drafts')
+  const offers = useApi('/offers') // an offer without a code is applied by tapping it here
+  const liveOffers = (offers.data?.offers ?? []).filter((o: any) => o.state === 'active')
   const a = useAction()
 
   // ---- cart edits ----
@@ -41,8 +43,8 @@ export default function Billing() {
   // ---- server-side price preview (the server is the only source of truth for totals, tax and coupons) ----
   const body = useMemo(() => ({
     lines: cart.lines.map(l => (l.itemId ? { itemId: l.itemId, qty: l.qty, pricePaise: l.price, discountPaise: l.discount } : { name: l.name, qty: l.qty, pricePaise: l.price, discountPaise: l.discount })),
-    discountPaise: toPaise(cart.discount || '0') ?? 0, couponCode: cart.coupon || undefined, interState: cart.interState, customerMobile: /^\d{10}$/.test(cart.customerMobile) ? cart.customerMobile : undefined,
-  }), [cart.lines, cart.discount, cart.coupon, cart.interState, cart.customerMobile])
+    discountPaise: toPaise(cart.discount || '0') ?? 0, offerId: cart.offerId, couponCode: cart.offerId ? undefined : cart.coupon || undefined, interState: cart.interState, customerMobile: /^\d{10}$/.test(cart.customerMobile) ? cart.customerMobile : undefined,
+  }), [cart.lines, cart.discount, cart.coupon, cart.offerId, cart.interState, cart.customerMobile])
   useEffect(() => {
     if (!cart.lines.length) { setPreview(null); setPvErr(''); return }
     let live = true
@@ -123,8 +125,11 @@ export default function Billing() {
           <Field label="Customer mobile" type="tel" inputMode="numeric" maxLength={10} value={cart.customerMobile} onChange={e => patch({ customerMobile: e.target.value.replace(/\D/g, '') })} error={needCustomer ? 'Needed to record udhaar' : undefined} />
           <Field label="Customer name" value={cart.customerName} onChange={e => patch({ customerName: e.target.value })} />
         </div>
+        {liveOffers.length > 0 && <><h3 className="mb-2 font-semibold">{t('Offers')}</h3>
+          <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">{liveOffers.map((o: any) => <Chip key={o.id} on={cart.offerId === o.id} onClick={() => patch({ offerId: cart.offerId === o.id ? undefined : o.id, coupon: '' })}>{o.name}</Chip>)}</div>
+          {preview?.couponDiscount > 0 && <p className="-mt-2 mb-4 text-[15px] font-medium text-green-800">{t('Offer saves {v}', { v: rs(preview.couponDiscount) })}</p>}</>}
         <details className="mb-5 border-y border-slate-200" open={!!(cart.coupon || cart.discount || cart.interState) || undefined}><summary className="flex h-12 cursor-pointer list-none items-center justify-between text-[15px] font-medium">{t('Discount, coupon or other state')}<Icon n="expand_more" className="text-slate-500" /></summary>
-          <div className="grid grid-cols-2 gap-x-3 pt-1"><Field label="Extra discount (₹)" inputMode="decimal" value={cart.discount} onChange={e => patch({ discount: e.target.value })} /><Field label="Coupon code" value={cart.coupon} onChange={e => patch({ coupon: e.target.value.toUpperCase() })} /></div>
+          <div className="grid grid-cols-2 gap-x-3 pt-1"><Field label="Extra discount (₹)" inputMode="decimal" value={cart.discount} onChange={e => patch({ discount: e.target.value })} /><Field label="Coupon code" value={cart.coupon} onChange={e => patch({ coupon: e.target.value.toUpperCase(), offerId: undefined })} /></div>
           <Switch label="Customer is in another state (IGST)" checked={cart.interState} onChange={e => patch({ interState: e.target.checked })} /></details>
 
         <h3 className="mb-2 font-semibold">{t('Payment')}</h3>

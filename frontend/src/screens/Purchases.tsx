@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { post, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
+import { useKept } from '../lib/kept'
 import { dmy, rs, toPaise, today } from '../lib/money'
 import { Btn, Card, Empty, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, TextBtn, toast, useAction } from '../ui'
 
@@ -25,7 +26,7 @@ export default function Purchases() {
 }
 
 function SupplierSheet({ open, onClose, done }: { open: boolean; onClose: () => void; done: () => void }) {
-  const { t } = useI18n(); const a = useAction(); const [f, setF] = useState({ name: '', mobile: '' })
+  const { t } = useI18n(); const a = useAction(); const [f, setF] = useKept('supplier', { name: '', mobile: '' })
   return <Sheet open={open} title="Add supplier" onClose={onClose}><Field label="Name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} error={a.fields.name} /><Field label="Mobile" type="tel" inputMode="numeric" maxLength={10} value={f.mobile} onChange={e => setF({ ...f, mobile: e.target.value })} />
     <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => post('/suppliers', f), t('Saved')); if (r) { setF({ name: '', mobile: '' }); done() } }}>{t('Save')}</Btn></Sheet>
 }

@@ -4,7 +4,8 @@ import { download, post, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { daysAgo, dmy, hm, rs, toPaise, today, modeName } from '../lib/money'
-import { printBytes, savedPrinter, share } from '../lib/native'
+import { isNative, printBytes, saveFile, savedPrinter, share } from '../lib/native'
+import { billPdf } from '../lib/labels'
 import { escpos, receiptText, waLink } from '../lib/receipt'
 import { Btn, Card, Chip, Confirm, Empty, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Sheet, Spinner, Sum, Tabs, toast, useAction, errMsg } from '../ui'
 
@@ -37,6 +38,8 @@ export function BillDetail() {
   const due = b.total - b.amount_paid
   const text = receiptText(d.data, 32).join('\n')
   const doPrint = async () => { const w = shop.invoice_size === '80mm' ? 48 : 32; await p.run(() => printBytes(escpos(receiptText(d.data, w))), t('Sent to printer')) }
+  // WhatsApp gets the bill as a PDF. Android lets an app hand a file only to WhatsApp's share screen, so the shopkeeper picks the chat there.
+  const doPdf = async () => { try { await saveFile(`${b.bill_no}.pdf`, await billPdf(d.data)) } catch (e: any) { if (e?.name !== 'AbortError') toast(errMsg(e), true) } }
   const doShare = async () => { try { await share(text, b.bill_no) } catch (e: any) { if (e?.name !== 'AbortError') toast(errMsg(e), true) } }
   const live = b.status === 'active', cell = 'py-2 align-top'
   return (
@@ -53,7 +56,7 @@ export function BillDetail() {
           {!live && <p className="py-1 text-[15px] font-medium text-red-700">{t('Cancelled')}: {b.cancel_reason}</p>}</div>
         {shop.bill_footer && <p className="pt-2 text-center text-sm text-slate-600">{shop.bill_footer}</p>}
       </article></div>
-      <div className="mx-auto mt-4 grid max-w-sm grid-cols-3 gap-2">{([['chat', 'WhatsApp', () => window.open(waLink(b.customer_whatsapp || b.customer_mobile, text), '_blank')], ['share', 'Share', doShare], ['print', savedPrinter() ? 'Print' : 'Set up printer', savedPrinter() ? doPrint : () => nav('/printer')]] as const).map(([ic, l, go]) => <button key={l} disabled={l === 'Print' && p.busy} onClick={go} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-1 text-center text-sm font-medium active:bg-slate-100 disabled:opacity-50"><Icon n={ic} className="text-[22px] text-brand" />{t(l)}</button>)}</div>
+      <div className="mx-auto mt-4 grid max-w-sm grid-cols-3 gap-2">{([['chat', 'WhatsApp', isNative ? doPdf : () => window.open(waLink(b.customer_whatsapp || b.customer_mobile, text), '_blank')], ['share', 'Share', doShare], ['print', savedPrinter() ? 'Print' : 'Set up printer', savedPrinter() ? doPrint : () => nav('/printer')]] as const).map(([ic, l, go]) => <button key={l} disabled={l === 'Print' && p.busy} onClick={go} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-1 text-center text-sm font-medium active:bg-slate-100 disabled:opacity-50"><Icon n={ic} className="text-[22px] text-brand" />{t(l)}</button>)}</div>
       {live && (b.profit !== undefined || can('cancel_bill')) && <div className="mx-auto mt-6 max-w-sm border-t border-slate-300 pt-2">
         {b.profit !== undefined && <><Sum l="Your profit on this bill" v={b.profit} bold /><p className="text-[13px] text-slate-500">{t('Not printed or shared with the customer.')}</p></>}
         {can('cancel_bill') && <button disabled={readOnly} onClick={() => setCancel(true)} className="mt-3 h-11 text-[15px] font-semibold text-red-700 disabled:opacity-50">{t('Cancel this bill')}</button>}</div>}

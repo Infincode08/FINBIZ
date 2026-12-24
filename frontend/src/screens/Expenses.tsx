@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { del, download, post, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
+import { useKept } from '../lib/kept'
 import { dmy, rs, toPaise, today, modeName } from '../lib/money'
 import { Bars, Btn, Card, Confirm, Empty, errMsg, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Tabs, TextBtn, toast, useAction } from '../ui'
 
@@ -34,7 +35,7 @@ export default function Expenses() {
 
 function AddExpense({ open, cats, onClose, done }: { open: boolean; cats: any[]; onClose: () => void; done: () => void }) {
   const { t } = useI18n(); const a = useAction()
-  const [f, setF] = useState({ title: '', amount: '', categoryId: '', newCat: '', mode: 'cash', spentOn: today(), notes: '' })
+  const [f, setF] = useKept('expense', { title: '', amount: '', categoryId: '', newCat: '', mode: 'cash', spentOn: today(), notes: '' })
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
   const save = async () => {
     const amt = toPaise(f.amount); if (!amt) return toast(t('Enter a valid amount'), true)

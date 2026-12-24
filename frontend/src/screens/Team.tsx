@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
+import { useKept } from '../lib/kept'
 import { Btn, Card, Chip, Empty, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Switch, TextBtn, toast, useAction, errMsg } from '../ui'
 
 const PERMS = ['create_bill', 'edit_price', 'discount_above_10', 'cancel_bill', 'see_profit', 'edit_stock', 'manage_customers', 'record_payment', 'manage_expenses', 'manage_purchases', 'manage_offers', 'manage_employees', 'view_salary', 'view_reports', 'export_data', 'manage_settings']
@@ -25,7 +26,7 @@ export default function Team() {
     </Page>)
 }
 function Invite({ open, onClose, done, a }: { open: boolean; onClose: () => void; done: () => void; a: ReturnType<typeof useAction> }) {
-  const { t } = useI18n(); const [f, setF] = useState({ name: '', email: '', role: 'cashier' })
+  const { t } = useI18n(); const [f, setF] = useKept('invite', { name: '', email: '', role: 'cashier' })
   return <Sheet open={open} title="Invite a team member" onClose={onClose}>
     <p className="mb-3 text-sm text-slate-600">{t('They get an email with a code. On the sign-in screen they tap "Forgot password / first login" and set their own password.')}</p>
     <Field label="Name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} error={a.fields.name} /><Field label="Email" type="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} error={a.fields.email} />

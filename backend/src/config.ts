@@ -32,7 +32,7 @@ export const config = {
   trustProxy: e.TRUST_PROXY ?? (isProd ? '1' : 'loopback'),
 
   sessionHours: Number(e.SESSION_HOURS ?? 12),
-  rememberDays: Number(e.REMEMBER_DAYS ?? 30),
+  rememberDays: Number(e.REMEMBER_DAYS ?? 7),
   adminSessionHours: Number(e.ADMIN_SESSION_HOURS ?? 8),
   otpMinutes: Number(e.OTP_MINUTES ?? 5),
   otpMaxAttempts: Number(e.OTP_MAX_ATTEMPTS ?? 5),

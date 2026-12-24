@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
+import { useKept } from '../lib/kept'
 import { dmy, rs, toPaise, today, modeName } from '../lib/money'
 import { Btn, Card, Chip, Empty, Face, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, useAction } from '../ui'
 
@@ -19,12 +20,12 @@ export default function Employees() {
 }
 
 function EmpForm({ open, onClose, done }: { open: boolean; onClose: () => void; done: () => void }) {
-  const { t } = useI18n(); const a = useAction(); const [f, setF] = useState({ name: '', mobile: '', role: 'staff', salary: '', salaryType: 'monthly' })
+  const { t } = useI18n(); const a = useAction(); const [f, setF, clear] = useKept('employee', { name: '', mobile: '', role: 'staff', salary: '', salaryType: 'monthly' })
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
   return <Sheet open={open} title="Add employee" onClose={onClose}><Field label="Name" value={f.name} onChange={set('name')} error={a.fields.name} /><Field label="Mobile" type="tel" inputMode="numeric" maxLength={10} value={f.mobile} onChange={set('mobile')} error={a.fields.mobile} />
     <div className="grid grid-cols-2 gap-x-3"><Select label="Role" value={f.role} onChange={set('role')}>{['manager', 'cashier', 'staff', 'helper', 'delivery'].map(r => <option key={r} value={r}>{r}</option>)}</Select><Select label="Salary type" value={f.salaryType} onChange={set('salaryType')}>{['monthly', 'daily', 'hourly'].map(r => <option key={r} value={r}>{t(r)}</option>)}</Select></div>
     <Field label="Salary (₹)" inputMode="decimal" value={f.salary} onChange={set('salary')} />
-    <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => post('/employees', { name: f.name, mobile: f.mobile || undefined, role: f.role, salaryType: f.salaryType, salaryPaise: toPaise(f.salary || '0') ?? 0 }), t('Saved')); if (r) done() }}>{t('Save')}</Btn></Sheet>
+    <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => post('/employees', { name: f.name, mobile: f.mobile || undefined, role: f.role, salaryType: f.salaryType, salaryPaise: toPaise(f.salary || '0') ?? 0 }), t('Saved')); if (r) { clear(); done() } }}>{t('Save')}</Btn></Sheet>
 }
 
 function Detail({ e, readOnly, onClose }: { e: any; readOnly: boolean; onClose: () => void }) {
