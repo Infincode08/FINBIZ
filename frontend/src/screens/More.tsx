@@ -4,14 +4,16 @@ import { put } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { isDemo, resetDemo } from '../lib/demo'
 import { useI18n } from '../lib/i18n'
-import { Card, Confirm, Face, Icon, Page, Row, Section, Tile } from '../ui'
+import { isNative } from '../lib/native'
+import { BUILD, checkUpdate } from '../lib/update'
+import { Card, Confirm, errMsg, Face, Icon, Page, Row, Section, Tile, toast } from '../ui'
 
 type Item = [to: string, icon: string, label: string, show: boolean, note?: string]
 const LINE = 'flex min-h-14 w-full items-center gap-3 border-b border-slate-200 text-left last:border-0'
 
 export default function More() {
   const { t, lang, setLang } = useI18n(); const nav = useNavigate(); const { me, can, on, signOut } = useAuth()
-  const [out, setOut] = useState(false), [wipe, setWipe] = useState(false)
+  const [out, setOut] = useState(false), [wipe, setWipe] = useState(false), [busy, setBusy] = useState(false)
   const left = me?.access.level === 'full' && me.access.daysLeft !== null ? `${me.access.daysLeft} ${t('days left')}` : undefined
   // Grouped by the job being done, most used first.
   const groups: [string, Item[]][] = [
@@ -31,6 +33,7 @@ export default function More() {
           <div className="flex rounded-lg border border-slate-300">{(['en', 'hi'] as const).map(l => <button key={l} onClick={() => { setLang(l); put('/me', { language: l }).catch(() => {}) }} aria-pressed={lang === l} className={`h-10 rounded-[7px] px-3 text-[15px] font-medium ${lang === l ? 'bg-brand text-white' : 'text-slate-600'}`}>{l === 'en' ? 'English' : 'हिन्दी'}</button>)}</div></div>
         {line(['/help', 'help', 'Help & support', true])}
         {isDemo() && <button onClick={() => setWipe(true)} className={LINE}><Tile n="restart_alt" />{t('Erase demo data')}</button>}
+        {isNative && <button disabled={busy} onClick={async () => { setBusy(true); try { const u = await checkUpdate(); if (u) window.dispatchEvent(new CustomEvent('inf:update', { detail: u })); else toast(t('You have the latest version')) } catch (e) { toast(e instanceof Error ? e.message : errMsg(e), true) } finally { setBusy(false) } }} className={`${LINE} disabled:opacity-50`}><Tile n="system_update" /><span className="flex-1">{t(busy ? 'Checking…' : 'Check for updates')}</span><span className="text-sm text-slate-500">{BUILD.slice(0, 7)}</span></button>}
         <button onClick={() => setOut(true)} className={`${LINE} text-red-700`}><span className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-50"><Icon n="logout" className="text-[22px]" /></span>{t('Sign out')}</button>
       </Card></Section>
       <p className="text-center text-[13px] text-slate-500">INFINCODE. Technology. Innovation. Growth.</p>

@@ -1,5 +1,5 @@
-import { CapacitorHttp } from '@capacitor/core'
 import v from '../native-version.json'
+import { apiBase } from './api'
 import { isNative } from './native'
 
 // Updates without a new APK: CI publishes the built screens as web.zip with latest.json next to the test APK.
@@ -11,18 +11,21 @@ export const BUILD = (import.meta.env.VITE_APP_VERSION as string | undefined) ??
 export const APK_URL = BASE + 'infincode-test.apk'
 export type Update = { kind: 'web'; id: string } | { kind: 'apk' }
 
+const within = <T,>(p: Promise<T>, ms: number, what: string) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error(what)), ms))])
+/** Tells the updater this version started fine; without it a new version is rolled back on the next start. */
+export const appReady = () => isNative ? import('@capgo/capacitor-updater').then(m => m.CapacitorUpdater.notifyAppReady()).catch(e => console.warn('notifyAppReady', e)) : undefined
+
 export async function checkUpdate(): Promise<Update | null> {
   if (!isNative) return null
+  const latest = await (await fetch(apiBase() + '/api/app-update', { cache: 'no-store' })).json() as { version?: string; native?: number }
+  if (!latest?.version) throw new Error('The update list is not ready yet. Try again in a few minutes.')
+  if ((latest.native ?? 0) > v.native) return { kind: 'apk' }
   const { CapacitorUpdater: U } = await import('@capgo/capacitor-updater')
-  await U.notifyAppReady() // without this the plugin rolls a new bundle back, so a broken update undoes itself
-  const r = await CapacitorHttp.get({ url: BASE + 'latest.json', headers: { 'Cache-Control': 'no-cache' } })
-  const latest = (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as { version: string; native: number }
-  if (r.status !== 200 || !latest?.version) return null
-  if (latest.native > v.native) return { kind: 'apk' }
-  const cur = (await U.current()).bundle
+  const cur = (await within(U.current(), 10000, 'The updater did not answer')).bundle
   if ((cur.id === 'builtin' ? BUILD : cur.version) === latest.version) return null
-  const have = (await U.list()).bundles.find(b => b.version === latest.version && (b.status === 'success' || b.status === 'pending'))
-  const b = have ?? await U.download({ url: BASE + 'web.zip', version: latest.version })
+  const want = latest.version
+  const have = (await U.list()).bundles.find(b => b.version === want && (b.status === 'success' || b.status === 'pending'))
+  const b = have ?? await within(U.download({ url: BASE + 'web.zip', version: want }), 120000, 'The download took too long. Check the internet and try again.')
   return { kind: 'web', id: b.id }
 }
 export async function applyUpdate(id: string) {

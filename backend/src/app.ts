@@ -41,6 +41,16 @@ app.use('/api', (req, res, next) => (req.path.startsWith('/admin') || req.path.s
 app.use(express.json({ limit: '1mb' }))
 app.get('/api/health', async (_req, res) => { await db.raw('select 1'); res.json({ ok: true }) })
 
+// The phone app asks here for the newest screens (published by CI next to the test APK). GitHub's download link sends
+// no CORS headers, so the app cannot read it itself. Cached for 2 minutes.
+let latest: { at: number; body: unknown } | null = null
+app.get('/api/app-update', async (_req, res) => {
+  if (!latest || Date.now() - latest.at > 120000) {
+    const r = await fetch('https://github.com/Infincode08/FINBIZ/releases/download/test-apk/latest.json', { signal: AbortSignal.timeout(10000) }).catch(() => null)
+    if (r?.ok) latest = { at: Date.now(), body: await r.json().catch(() => null) }
+  }
+  res.set('Cache-Control', 'no-store').json(latest?.body ?? {})
+})
 app.get('/api/app-config', (_req, res) => res.json({ testMode: config.testMode, ownerCodes: config.ownerCodes }))
 // Test deployments only (TEST_MODE=1): the app shows the emailed code on screen because no email provider is connected.
 app.get('/api/test/code', async (req, res) => {
