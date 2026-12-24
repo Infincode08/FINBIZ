@@ -173,7 +173,9 @@ bills.post('/bills/:id/cancel', h(async (req, res) => {
   for (const l of await k('bill_lines').where({ shop_id: sid, bill_id: b.id }).orderBy('item_id')) if (l.item_id) await moveStock(k, { shopId: sid, itemId: l.item_id, change: l.qty, reason: 'sale_cancel', refType: 'bill', refId: b.id, userId: req.auth.userId })
   const owed = b.total - b.amount_paid
   if (owed > 0 && b.customer_id) await k('khata_entries').insert({ shop_id: sid, customer_id: b.customer_id, amount: -owed, bill_id: b.id, mode: 'bill', note: `Bill ${b.bill_no} cancelled` })
-  if (b.amount_paid > 0) await k('payments').insert({ shop_id: sid, customer_id: b.customer_id, bill_id: b.id, amount: -b.amount_paid, mode: 'other', kind: 'refund', note: `Refund: ${b.bill_no} cancelled`, created_by: req.auth.userId })
+  // Each payment goes back the way it came in, so the day's cash, UPI and card totals stay right.
+  for (const p of await k('payments').where({ shop_id: sid, bill_id: b.id }).groupBy('mode').select('mode', k.raw('sum(amount)::bigint as paid'))) if (Number(p.paid) > 0)
+    await k('payments').insert({ shop_id: sid, customer_id: b.customer_id, bill_id: b.id, amount: -Number(p.paid), mode: p.mode, kind: 'refund', note: `Refund: ${b.bill_no} cancelled`, created_by: req.auth.userId })
   await audit(k, { type: 'user', id: req.auth.userId }, 'bill.cancel', { shopId: sid, targetType: 'bill', targetId: b.id, meta: { billNo: b.bill_no, reason, total: b.total } })
   res.json({ ok: true })
 }))

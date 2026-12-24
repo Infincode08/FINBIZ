@@ -18,7 +18,7 @@ export default function Billing() {
   const [cart, setCart] = useState<Cart>(EMPTY)
   const [q, setQ] = useState(''), [cat, setCat] = useState('')
   const [open, setOpen] = useState(false), [drafts, setDrafts] = useState(false)
-  const [preview, setPreview] = useState<any>(null), [pvErr, setPvErr] = useState('')
+  const [preview, setPreview] = useState<any>(null), [priced, setPriced] = useState<unknown>(null), [pvErr, setPvErr] = useState('')
   const [codeSheet, setCodeSheet] = useState(false), [code, setCode] = useState('')
   const draftId = useRef(localStorage.getItem(DRAFT_KEY) || crypto.randomUUID())
   const key = useRef(crypto.randomUUID()) // one key per bill attempt: a double tap or retry returns the same bill
@@ -45,8 +45,9 @@ export default function Billing() {
   }), [cart.lines, cart.discount, cart.coupon, cart.interState, cart.customerMobile])
   useEffect(() => {
     if (!cart.lines.length) { setPreview(null); setPvErr(''); return }
-    const h = setTimeout(() => { post('/bills/preview', body).then(r => { setPreview(r); setPvErr('') }, e => { setPreview(null); setPvErr(errMsg(e)) }) }, 300)
-    return () => clearTimeout(h)
+    let live = true
+    const h = setTimeout(() => { post('/bills/preview', body).then(r => { if (live) { setPreview(r); setPriced(body); setPvErr('') } }, e => { if (live) { setPreview(null); setPvErr(errMsg(e)) } }) }, 300)
+    return () => { live = false; clearTimeout(h) }
   }, [body, cart.lines.length])
 
   // ---- drafts live on the server, so they survive app restarts and reinstalls ----
@@ -76,6 +77,7 @@ export default function Billing() {
   const voice = async () => { try { const s = await listen(lang); if (s) setQ(s) } catch (e: any) { toast(e.message, true) } }
 
   // ---- checkout ----
+  const fresh = preview && priced === body // the total on screen belongs to this exact cart; an old total would be sent as the amount received
   const total = preview?.totals.total ?? gross
   const paidP = cart.paid === '' ? total : toPaise(cart.paid)
   const due = paidP === null ? 0 : Math.max(0, total - paidP)
@@ -111,7 +113,7 @@ export default function Billing() {
         {pvErr && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(pvErr)}</p>}
         {a.err?.code === 'INSUFFICIENT_STOCK' && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <div className="flex gap-3"><Btn variant="ghost" onClick={newDraft}>{t('Clear')}</Btn>
-          <Btn busy={a.busy} onClick={checkout} disabled={!preview || needCustomer || readOnly} className="flex-1"><span className="tnum">{t('Create bill')}, {rs(total)}</span></Btn></div></>}>
+          <Btn busy={a.busy} onClick={checkout} disabled={!fresh || needCustomer || readOnly} className="flex-1"><span className="tnum">{t('Create bill')}, {rs(total)}</span></Btn></div></>}>
         <div className="mb-5">{cart.lines.map((l, i) => <div key={i} className="flex items-center gap-3 border-b border-slate-200 py-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{l.name}</p><p className="tnum text-sm text-slate-500">{l.qty} × {rs(l.price)} = {rs(l.price * l.qty)}</p>
           {l.stock !== undefined && l.qty > l.stock && !me?.shop.allow_negative_stock && <p className="text-[13px] font-medium text-red-700">{t('Only {n} in stock', { n: l.stock })}</p>}</div>
           <Stepper qty={l.qty} set={n => setQty(i, n)} /></div>)}</div>

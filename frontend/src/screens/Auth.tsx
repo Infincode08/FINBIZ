@@ -77,26 +77,40 @@ export function Register() {
     </Shell>)
 }
 
+/** Test servers have no email provider: they show the emailed code on screen. Renders nothing on a real server. Remount (key) after sending a new code. */
+export function TestCode({ email, onCode }: { email: string; onCode: (code: string) => void }) {
+  const [code, setCode] = useState('')
+  useEffect(() => {
+    let live = true; setCode('')
+    ;(async () => {
+      if (!email || !(await get('/app-config')).testMode) return
+      for (let i = 0; i < 5 && live; i++) { // some mails are written just after the reply
+        const c = (await get(`/test/code?email=${encodeURIComponent(email)}`)).code
+        if (c) { if (live) { setCode(c); onCode(c) } return }
+        await new Promise(r => setTimeout(r, 1000))
+      }
+    })().catch(() => {})
+    return () => { live = false }
+  }, [email]) // eslint-disable-line react-hooks/exhaustive-deps
+  return code ? <div className="mb-4 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950"><b>Test server:</b> no email is sent. Your code is <b className="tnum">{code}</b> (filled in for you).</div> : null
+}
+
 export function Verify() {
   const { t } = useI18n(); const nav = useNavigate(); const { signIn } = useAuth()
   const email = (useLocation().state as { email?: string } | null)?.email ?? ''
   const [e, setE] = useState(email), [code, setCode] = useState('')
-  const a = useAction(), r = useAction()
-  const [testCode, setTestCode] = useState<string | null>(null)
-  useEffect(() => { // test servers have no email provider: they show the code on screen
-    get('/app-config').then(c => c.testMode && e ? get(`/test/code?email=${encodeURIComponent(e)}`).then(x => { setTestCode(x.code); if (x.code) setCode(x.code) }) : null).catch(() => {})
-  }, [e])
+  const a = useAction(), r = useAction(); const [sent, setSent] = useState(0)
   const submit = async () => { const out = await a.run(() => post('/auth/verify-email', { email: e, code, remember: true })); if (out) { await signIn(out.token); nav('/', { replace: true }) } }
   return (
     <Shell title="Check your email" sub="Enter the 6-digit code we sent you">
-      {testCode && <div className="mb-4 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950"><b>Test server:</b> no email is sent. Your code is <b className="tnum">{testCode}</b> (filled in for you).</div>}
+      <TestCode key={sent} email={e} onCode={setCode} />
       <form onSubmit={ev => { ev.preventDefault(); submit() }}>
         <Field label="Email" type="email" value={e} onChange={x => setE(x.target.value)} />
         <Field label="6-digit code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={code} onChange={x => setCode(x.target.value.replace(/\D/g, ''))} error={a.fields.code} />
         {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Verify and continue')}</Btn>
       </form>
-      <Btn variant="ghost" busy={r.busy} className="mt-3 w-full" onClick={() => r.run(() => post('/auth/resend-verification', { email: e }), t('If the email is registered, a new code is on its way'))}>{t('Send the code again')}</Btn>
+      <Btn variant="ghost" busy={r.busy} className="mt-3 w-full" onClick={() => r.run(() => post('/auth/resend-verification', { email: e }), t('If the email is registered, a new code is on its way')).then(ok => ok && setSent(sent + 1))}>{t('Send the code again')}</Btn>
       <p className="mt-5 text-center text-[15px]"><Link to="/login" className="font-semibold text-brand">{t('Back to sign in')}</Link></p>
     </Shell>)
 }
@@ -105,7 +119,7 @@ export function Verify() {
 export function Forgot() {
   const { t } = useI18n(); const nav = useNavigate()
   const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [email, setEmail] = useState(''), [code, setCode] = useState(''), [rt, setRt] = useState(''), [pw, setPw] = useState(''), [pw2, setPw2] = useState('')
+  const [email, setEmail] = useState(''), [code, setCode] = useState(''), [rt, setRt] = useState(''), [pw, setPw] = useState(''), [pw2, setPw2] = useState(''), [sent, setSent] = useState(0)
   const a = useAction()
   const title = step === 1 ? 'Reset your password' : step === 2 ? 'Enter the code' : 'Choose a new password'
   return (
@@ -115,10 +129,11 @@ export function Forgot() {
         <Btn type="submit" busy={a.busy} className="w-full">{t('Send code')}</Btn></form>}
       {step === 2 && <form onSubmit={e => { e.preventDefault(); a.run(() => post('/auth/forgot/verify', { email, code })).then(r => { if (r) { setRt(r.resetToken); setStep(3) } }) }}>
         <p className="mb-3 text-sm text-slate-600">{t('If this email has an account, a code is on its way.')}</p>
+        <TestCode key={sent} email={email} onCode={setCode} />
         <Field label="6-digit code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} error={a.fields.code} />
         {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Continue')}</Btn>
-        <Btn type="button" variant="ghost" className="mt-3 w-full" onClick={() => a.run(() => post('/auth/forgot', { email }), t('If the email is registered, a new code is on its way'))}>{t('Send the code again')}</Btn></form>}
+        <Btn type="button" variant="ghost" className="mt-3 w-full" onClick={() => a.run(() => post('/auth/forgot', { email }), t('If the email is registered, a new code is on its way')).then(ok => ok && setSent(sent + 1))}>{t('Send the code again')}</Btn></form>}
       {step === 3 && <form onSubmit={e => { e.preventDefault(); a.run(() => post('/auth/reset', { resetToken: rt, password: pw, confirmPassword: pw2 }), t('Password changed. Sign in with the new one.')).then(r => r && nav('/login', { replace: true })) }}>
         <Field label="New password" type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} error={a.fields.password} hint="At least 8 characters with letters and numbers" />
         <Field label="Confirm new password" type="password" autoComplete="new-password" value={pw2} onChange={e => setPw2(e.target.value)} error={a.fields.confirmPassword} />

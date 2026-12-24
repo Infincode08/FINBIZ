@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { dmy, hm } from '../lib/money'
 import { forgetPrinter, isNative, pairPrinter, printBytes, savedPrinter } from '../lib/native'
 import { escpos } from '../lib/receipt'
+import { TestCode } from './Auth'
 import { Btn, Card, Empty, errMsg, Failed, Field, Icon, Page, Pill, Row, Section, Spinner, SupportLinks, Switch, TextBtn, toast, useAction } from '../ui'
 
 export function Account() {
@@ -19,7 +20,7 @@ export function Account() {
         {a.err && !Object.keys(a.fields).length && <p className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn busy={a.busy} className="w-full" onClick={async () => { const r = await a.run(() => post('/me/password', pw), t('Password changed. Other devices were signed out.')); if (r) setPw({ currentPassword: '', password: '', confirmPassword: '' }) }}>{t('Change password')}</Btn></Card></Section>
       <Section title="Change email"><Card>{!sent ? <><Field label="New email" type="email" value={em.newEmail} onChange={e => setEm({ ...em, newEmail: e.target.value })} error={b.fields.newEmail} /><Field label="Your password" type="password" value={em.password} onChange={e => setEm({ ...em, password: e.target.value })} error={b.fields.password} />
-        <Btn busy={b.busy} className="w-full" onClick={async () => { const r = await b.run(() => post('/me/email', em)); if (r) setSent(true) }}>{t('Send code to the new email')}</Btn></> : <><Field label="6-digit code" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
+        <Btn busy={b.busy} className="w-full" onClick={async () => { const r = await b.run(() => post('/me/email', em)); if (r) setSent(true) }}>{t('Send code to the new email')}</Btn></> : <><TestCode email={em.newEmail} onCode={setCode} /><Field label="6-digit code" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
         <Btn busy={c.busy} className="w-full" onClick={async () => { const r = await c.run(() => post('/me/email/verify', { code }), t('Email changed')); if (r) { setSent(false); setCode(''); refresh() } }}>{t('Confirm email change')}</Btn></>}</Card></Section>
       <Section title="Signed-in devices">{s.loading && !s.data ? <Spinner /> : <Card className="py-0">{s.data?.sessions.map((x: any) => <Row key={x.id} left={x.user_agent?.slice(0, 40) || t('Device')} sub={`${dmy(x.created_at)} ${hm(x.created_at)}`} right={x.current ? <Pill tone="green">{t('This phone')}</Pill> : <TextBtn onClick={() => del(`/me/sessions/${x.id}`).then(s.reload)}>{t('Sign out')}</TextBtn>} />)}</Card>}
         <Btn variant="ghost" className="mt-3 w-full !text-red-700" onClick={async () => { await post('/auth/logout-all'); await signOut(); nav('/login') }}>{t('Sign out of all devices')}</Btn></Section>

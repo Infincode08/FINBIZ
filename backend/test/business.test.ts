@@ -141,13 +141,15 @@ describe('billing', () => {
     const it = (await item({ name: 'Cancel item', initialStock: 4 }).expect(201)).body.item
     const b = (await bill({ lines: [{ itemId: it.id, qty: 4 }], amountPaidPaise: 10000, customerName: 'Sita', customerMobile: '9876500002' }).expect(201)).body.bill
     expect(await stock(it.id)).toBe(0)
+    await api().post(`/api/bills/${b.id}/payments`).set(H).send({ amountPaise: 5000, mode: 'upi' }).expect(201)
     await api().post(`/api/bills/${b.id}/cancel`).set(H).send({ reason: 'wrong' }).expect(200)
     await api().post(`/api/bills/${b.id}/cancel`).set(H).send({ reason: 'again' }).expect(409)
     expect(await stock(it.id)).toBe(4)
     const c = (await api().get('/api/customers?q=9876500002').set(H)).body.customers[0]
     expect(c.balance).toBe(0)
     const d = (await api().get(`/api/bills/${b.id}`).set(H)).body
-    expect(d.payments.map((p: { amount: number }) => p.amount)).toEqual([10000, -10000])
+    const net: Record<string, number> = {}; for (const p of d.payments) net[p.mode] = (net[p.mode] ?? 0) + p.amount
+    expect(net).toEqual({ cash: 0, upi: 0 }) // refunded the way it was paid
   })
   test('drafts survive: saved on the server, listed, updated in place, deleted only on request', async () => {
     const id = randomUUID()
