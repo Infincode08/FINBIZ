@@ -1,11 +1,11 @@
 import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
-import { Component, StrictMode, useEffect, type ReactNode } from 'react'
+import { Component, StrictMode, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './index.css'
 import { post } from './lib/api'
 import { AuthProvider, useAuth } from './lib/auth'
-import { I18nProvider } from './lib/i18n'
+import { I18nProvider, useT } from './lib/i18n'
 import { isNative, registerPush } from './lib/native'
 import { Account, Automation, Backups, Help, Notifications, Printer } from './screens/Account'
 import { Forgot, Login, Register, Verify } from './screens/Auth'
@@ -25,16 +25,22 @@ import Subscription from './screens/Subscription'
 import Team from './screens/Team'
 import { Spinner, Toaster } from './ui'
 
+/** First screen while the saved login is checked. The free server sleeps when idle, so say why it can take a minute. */
+function Starting() {
+  const t = useT(); const [slow, setSlow] = useState(false)
+  useEffect(() => { const h = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(h) }, [])
+  return <div className="pt-24"><Spinner />{slow && <p className="mx-auto max-w-xs px-6 text-center text-[15px] text-slate-600">{t('Connecting to the server. The first open after a break can take up to a minute.')}</p>}</div>
+}
 function Private({ children }: { children: ReactNode }) {
   const { me, ready } = useAuth(); const { pathname } = useLocation()
-  if (!ready) return <Spinner />
+  if (!ready) return <Starting />
   if (!me) return <Navigate to="/login" replace />
   if (me.access.level === 'blocked' && pathname !== '/subscription') return <Navigate to="/subscription" replace />
   return children
 }
 function Public({ children }: { children: ReactNode }) {
   const { me, ready } = useAuth()
-  if (!ready) return <Spinner />
+  if (!ready) return <Starting />
   return me ? <Navigate to="/" replace /> : children
 }
 

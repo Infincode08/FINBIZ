@@ -24,7 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!token.get()) { setMe(null); setReady(true); return null }
     try {
-      const m = await api<Me>('/me')
+      const m = await api<Me>('/me', { signal: AbortSignal.timeout(90_000) }) // a waking server takes about a minute; never spin forever
       setShopTz(m.shop?.timezone); setMe(m)
       // The phone's own choice wins; the server copy follows it (and is used for emails and other devices).
       const local = localStorage.getItem('inf.lang')
@@ -36,7 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally { setReady(true) }
   }, [setLang])
 
-  useEffect(() => { token.load().then(refresh) }, [refresh])
+  // The phone's secure storage has been seen to hang; after 10 s go on without the saved login rather than spin forever.
+  useEffect(() => { Promise.race([token.load(), new Promise(r => setTimeout(r, 10_000))]).then(refresh) }, [refresh])
   useEffect(() => {
     const out = () => { token.clear(); setMe(null) }
     window.addEventListener('inf:unauthorized', out)
