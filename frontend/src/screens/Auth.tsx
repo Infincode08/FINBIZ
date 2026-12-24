@@ -1,35 +1,31 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiBase, get, post, setApiBase } from '../lib/api'
-import { resetDemo, setDemo } from '../lib/demo'
+import { setDemo } from '../lib/demo'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
-import { Btn, Field, Icon, Sheet, toast, useAction } from '../ui'
+import { Btn, Field, Mark, Sheet, toast, useAction } from '../ui'
 
-function Shell({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
+function Shell({ title, sub, children, foot }: { title: string; sub?: string; children: ReactNode; foot?: ReactNode }) {
   const { t, lang, setLang } = useI18n()
   return (
-    <div className="relative flex min-h-full flex-col overflow-hidden bg-gradient-to-b from-brand-dark via-[#2d1a5e] to-brand-deep">
-      <div className="pointer-events-none absolute -left-16 top-10 h-56 w-56 rounded-full bg-brand/40 blur-3xl" /><div className="pointer-events-none absolute -right-10 top-40 h-48 w-48 rounded-full bg-gold/20 blur-3xl" />
-      <div className="pt-safe relative flex items-center justify-between px-5 pt-4 text-white">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7a6bff] to-brand font-display text-xl font-bold shadow-glow">I</div>
-          <div><div className="font-display text-lg font-semibold tracking-wide">INFINCODE</div><div className="text-[11px] tracking-wider text-gold">TECHNOLOGY · INNOVATION · GROWTH</div></div>
-        </div>
-        <button onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium backdrop-blur">{lang === 'en' ? 'हिन्दी' : 'English'}</button>
-      </div>
-      <div className="relative px-6 pb-7 pt-9 text-white"><h1 className="font-display text-3xl font-semibold leading-tight">{t(title)}</h1>{sub && <p className="mt-2 text-white/70">{t(sub)}</p>}</div>
-      <div className="pb-safe relative flex-1 rounded-t-[36px] bg-white px-6 pb-8 pt-7 shadow-float">{children}<ServerLink /></div>
+    <div className="mx-auto flex min-h-full max-w-md flex-col bg-white">
+      <header className="bg-brand-dark pt-safe text-white"><div className="flex h-16 items-center justify-between px-5">
+        <div className="flex items-center gap-3"><Mark className="h-9 w-9" /><div className="leading-tight"><p className="text-lg font-semibold">INFINCODE</p><p className="text-[13px] text-white/75">Technology. Innovation. Growth.</p></div></div>
+        <button onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} className="-mr-2 h-11 rounded-lg px-2 text-[15px] font-medium active:bg-white/10">{lang === 'en' ? 'हिन्दी' : 'English'}</button>
+      </div></header>
+      <main className="flex flex-1 flex-col px-5 pb-6 pt-8"><h1 className="text-[28px] font-semibold leading-tight">{t(title)}</h1>{sub && <p className="mt-1 text-slate-600">{t(sub)}</p>}
+        <div className="mt-6">{children}</div>
+        <div className="mt-auto pt-10">{foot}<ServerLink /></div></main>
     </div>)
 }
 
 function ServerLink() {
-  const [open, setOpen] = useState(false), [url, setUrl] = useState(apiBase())
-  const host = (() => { try { return new URL(apiBase()).host } catch { return 'not set' } })()
+  const { t } = useI18n(); const [open, setOpen] = useState(false), [url, setUrl] = useState(apiBase())
   return <>
-    <button type="button" onClick={() => setOpen(true)} className="mx-auto mt-8 flex items-center gap-1 text-xs text-slate-400"><Icon n="dns" className="text-[16px]" />Server: {host}</button>
+    <button type="button" onClick={() => setOpen(true)} className="mx-auto mt-2 block h-11 text-sm text-slate-500">{t('Server settings')}</button>
     <Sheet open={open} title="Server address" onClose={() => setOpen(false)}>
-      <p className="mb-3 text-sm text-slate-600">The address of your INFINCODE server, for example https://finbiz-api.onrender.com</p>
+      <p className="mb-3 text-sm text-slate-600">The address of your INFINCODE server, for example https://api.example.com</p>
       <Field label="Server address" inputMode="url" autoCapitalize="none" value={url} onChange={e => setUrl(e.target.value)} />
       <Btn className="w-full" onClick={async () => { setApiBase(url); try { await get('/health'); toast('Connected to the server'); setOpen(false) } catch { toast('Cannot reach that address', true) } }}>Save and test</Btn>
     </Sheet></>
@@ -45,17 +41,16 @@ export function Login() {
   }
   useEffect(() => { if (a.err?.code === 'EMAIL_NOT_VERIFIED') nav('/verify', { state: { email } }) }, [a.err]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Shell title="Welcome back" sub="Sign in to your shop">
+    <Shell title="Sign in to your shop" foot={<button type="button" onClick={async () => { setDemo(true); await signIn('demo'); nav('/', { replace: true }) }} className="block h-12 w-full border-t border-slate-200 text-[15px] font-semibold text-brand">{t('Try the demo without an account')}</button>}>
       <form onSubmit={e => { e.preventDefault(); submit() }}>
         <Field label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} error={a.fields.email} />
         <div className="relative"><Field label="Password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} error={a.fields.password} />
-          <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-9 text-sm font-medium text-brand">{show ? t('Hide') : t('Show')}</button></div>
-        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
+          <button type="button" onClick={() => setShow(!show)} className="absolute right-1 top-[25px] h-12 px-3 text-[15px] font-semibold text-brand">{show ? t('Hide') : t('Show')}</button></div>
+        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Sign in')}</Btn>
       </form>
-      <button type="button" onClick={async () => { setDemo(true); await signIn('demo'); nav('/', { replace: true }) }} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-gold/60 bg-gold-soft font-semibold text-amber-900"><Icon n="play_circle" />{t('Try the demo (no server needed)')}</button>
-      <button type="button" onClick={async () => { resetDemo(); setDemo(true); await signIn('demo'); nav('/', { replace: true }) }} className="mt-2 w-full text-center text-xs text-slate-400 underline">{t('Start the demo from scratch (erases demo data)')}</button>
-      <div className="mt-5 flex justify-between text-sm font-medium text-brand"><Link to="/forgot">{t('Forgot password / first login')}</Link><Link to="/register">{t('Create shop account')}</Link></div>
+      <Link to="/forgot" className="mt-3 flex h-11 items-center justify-center text-[15px] font-semibold text-brand">{t('Forgot password / first login')}</Link>
+      <div className="mt-5 border-t border-slate-200 pt-5"><p className="mb-3 text-center text-[15px] text-slate-600">{t('New to INFINCODE?')}</p><Link to="/register" className="flex h-12 items-center justify-center rounded-lg border border-slate-300 font-semibold active:bg-slate-100">{t('Create shop account')}</Link></div>
     </Shell>)
 }
 
@@ -75,10 +70,10 @@ export function Register() {
         <Field label="City" value={f.city} onChange={set('city')} error={a.fields.city} />
         <Field label="Password" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} error={a.fields.password} hint="At least 8 characters with letters and numbers" />
         <Field label="Confirm password" type="password" autoComplete="new-password" value={f.confirmPassword} onChange={set('confirmPassword')} error={a.fields.confirmPassword} />
-        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
+        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Create account')}</Btn>
       </form>
-      <p className="mt-5 text-center text-sm"><Link to="/login" className="font-medium text-brand">{t('I already have an account')}</Link></p>
+      <p className="mt-5 text-center text-[15px]"><Link to="/login" className="font-semibold text-brand">{t('I already have an account')}</Link></p>
     </Shell>)
 }
 
@@ -94,15 +89,15 @@ export function Verify() {
   const submit = async () => { const out = await a.run(() => post('/auth/verify-email', { email: e, code, remember: true })); if (out) { await signIn(out.token); nav('/', { replace: true }) } }
   return (
     <Shell title="Check your email" sub="Enter the 6-digit code we sent you">
-      {testCode && <div className="mb-4 rounded-2xl bg-gold-soft p-3 text-sm text-amber-900"><b>Test server:</b> no email is sent. Your code is <b className="tracking-widest">{testCode}</b> (filled in for you).</div>}
+      {testCode && <div className="mb-4 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950"><b>Test server:</b> no email is sent. Your code is <b className="tnum">{testCode}</b> (filled in for you).</div>}
       <form onSubmit={ev => { ev.preventDefault(); submit() }}>
         <Field label="Email" type="email" value={e} onChange={x => setE(x.target.value)} />
         <Field label="6-digit code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={code} onChange={x => setCode(x.target.value.replace(/\D/g, ''))} error={a.fields.code} />
-        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
+        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Verify and continue')}</Btn>
       </form>
       <Btn variant="ghost" busy={r.busy} className="mt-3 w-full" onClick={() => r.run(() => post('/auth/resend-verification', { email: e }), t('If the email is registered, a new code is on its way'))}>{t('Send the code again')}</Btn>
-      <p className="mt-5 text-center text-sm"><Link to="/login" className="font-medium text-brand">{t('Back to sign in')}</Link></p>
+      <p className="mt-5 text-center text-[15px]"><Link to="/login" className="font-semibold text-brand">{t('Back to sign in')}</Link></p>
     </Shell>)
 }
 
@@ -121,14 +116,14 @@ export function Forgot() {
       {step === 2 && <form onSubmit={e => { e.preventDefault(); a.run(() => post('/auth/forgot/verify', { email, code })).then(r => { if (r) { setRt(r.resetToken); setStep(3) } }) }}>
         <p className="mb-3 text-sm text-slate-600">{t('If this email has an account, a code is on its way.')}</p>
         <Field label="6-digit code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} error={a.fields.code} />
-        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
+        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Continue')}</Btn>
         <Btn type="button" variant="ghost" className="mt-3 w-full" onClick={() => a.run(() => post('/auth/forgot', { email }), t('If the email is registered, a new code is on its way'))}>{t('Send the code again')}</Btn></form>}
       {step === 3 && <form onSubmit={e => { e.preventDefault(); a.run(() => post('/auth/reset', { resetToken: rt, password: pw, confirmPassword: pw2 }), t('Password changed. Sign in with the new one.')).then(r => r && nav('/login', { replace: true })) }}>
         <Field label="New password" type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} error={a.fields.password} hint="At least 8 characters with letters and numbers" />
         <Field label="Confirm new password" type="password" autoComplete="new-password" value={pw2} onChange={e => setPw2(e.target.value)} error={a.fields.confirmPassword} />
-        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
+        {a.err && !Object.keys(a.fields).length && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
         <Btn type="submit" busy={a.busy} className="w-full">{t('Save new password')}</Btn></form>}
-      <p className="mt-5 text-center text-sm"><Link to="/login" className="font-medium text-brand">{t('Back to sign in')}</Link></p>
+      <p className="mt-5 text-center text-[15px]"><Link to="/login" className="font-semibold text-brand">{t('Back to sign in')}</Link></p>
     </Shell>)
 }

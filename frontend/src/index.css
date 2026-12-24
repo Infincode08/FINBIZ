@@ -1,20 +1,24 @@
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/500.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/inter/700.css';
-@import '@fontsource/poppins/500.css';
-@import '@fontsource/poppins/600.css';
-@import '@fontsource/poppins/700.css';
+@import '@fontsource-variable/anek-latin';
+@import '@fontsource-variable/anek-devanagari';
 @import 'material-symbols/outlined.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 html, body, #root { height: 100%; }
-body { font-family: Inter, system-ui, sans-serif; background: linear-gradient(180deg, #f3f0ff 0%, #faf9ff 220px, #faf9ff 100%) fixed; color: #1b1530; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+body { @apply bg-slate-100 font-sans text-slate-900; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
 html { -webkit-text-size-adjust: 100%; }
 input, select, textarea { font-size: 16px; } /* 16px stops iOS zooming into fields */
+:where(button, a, [role='switch']):focus-visible { @apply outline outline-2 outline-offset-2 outline-brand; }
 .pt-safe { padding-top: env(safe-area-inset-top); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
 .tnum { font-variant-numeric: tabular-nums; }
+.icon-fill { font-variation-settings: 'FILL' 1; }
+/* A bill looks like the paper it prints on: torn along the bottom. */
+.paper { padding-bottom: 34px; mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%; -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-in { animation: sheet-in .18s ease-out; }
+  @keyframes sheet-in { from { transform: translateY(24px); opacity: 0 } }
+}

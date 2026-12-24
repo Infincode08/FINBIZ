@@ -1,3 +1,4 @@
+import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
 import { Component, StrictMode, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -42,6 +43,8 @@ function Native() {
   const nav = useNavigate(); const { me, refresh } = useAuth()
   useEffect(() => {
     if (!isNative) return
+    // The title bar is dark and the tab bar is white, so Android's clock and its bottom buttons need opposite icon colours.
+    SystemBars.setStyle({ style: SystemBarsStyle.Dark, bar: SystemBarType.StatusBar }).catch(() => {}); SystemBars.setStyle({ style: SystemBarsStyle.Light, bar: SystemBarType.NavigationBar }).catch(() => {})
     let off: (() => void) | undefined
     ;(async () => {
       const { App } = await import('@capacitor/app'); const { Browser } = await import('@capacitor/browser')
@@ -59,9 +62,9 @@ class Boundary extends Component<{ children: ReactNode }, { err?: Error }> {
   static getDerivedStateFromError(err: Error) { return { err } }
   render() {
     if (!this.state.err) return this.props.children
-    return <div className="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center"><p className="font-display text-xl font-semibold">Something went wrong</p>
+    return <div className="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center"><p className="text-xl font-semibold">Something went wrong</p>
       <p className="max-w-xs text-sm text-slate-600">{this.state.err.message}</p>
-      <button className="rounded-2xl bg-brand px-5 py-3 font-semibold text-white" onClick={() => { location.hash = '#/login'; location.reload() }}>Restart the app</button></div>
+      <button className="rounded-lg bg-brand px-5 py-3 font-semibold text-white" onClick={() => { location.hash = '#/login'; location.reload() }}>Restart the app</button></div>
   }
 }
 const priv = (el: ReactNode) => <Private>{el}</Private>

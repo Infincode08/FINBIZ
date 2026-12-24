@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, del, get, post, put, useApi, ApiError } from '../lib/api'
+import { del, get, post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { isNative, listen, scanCode } from '../lib/native'
-import { fromPaise, rs, toPaise, today } from '../lib/money'
-import { Btn, Card, Chip, Empty, errMsg, Field, Icon, Page, Pill, Sheet, Spinner, toast, useAction } from '../ui'
+import { fromPaise, rs, toPaise, today, modeName } from '../lib/money'
+import { Btn, Card, Chip, Empty, errMsg, Field, HeadBtn, Icon, IconBtn, Page, Search, Sheet, Spinner, Sum, Switch, Tabs, toast, useAction } from '../ui'
 
 type Line = { itemId?: number; name: string; price: number; qty: number; stock?: number; discount: number }
 type Cart = { lines: Line[]; customerName: string; customerMobile: string; coupon: string; discount: string; payMode: string; paid: string; dueDate: string; notes: string; interState: boolean }
@@ -35,6 +35,7 @@ export default function Billing() {
   })
   const setQty = (i: number, qty: number) => setCart(x => ({ ...x, lines: qty <= 0 ? x.lines.filter((_, j) => j !== i) : x.lines.map((l, j) => (j === i ? { ...l, qty } : l)) }))
   const count = cart.lines.reduce((s, l) => s + l.qty, 0)
+  const inCart = (id: number) => cart.lines.findIndex(l => l.itemId === id)
   const gross = cart.lines.reduce((s, l) => s + l.price * l.qty, 0)
 
   // ---- server-side price preview (the server is the only source of truth for totals, tax and coupons) ----
@@ -87,65 +88,65 @@ export default function Billing() {
   }
   const needCustomer = due > 0 && !/^\d{10}$/.test(cart.customerMobile) // udhaar must be tied to a person
 
+  const others = dl.data?.drafts.filter((d: any) => d.id !== draftId.current) ?? []
+
   if (!can('create_bill')) return <Page title={t('New bill')}><Empty icon="lock" text="Your role cannot create bills. Ask the shop owner." /></Page>
   return (
-    <Page title={t('New bill')} nav={false} pad={false} right={<button onClick={() => setDrafts(true)} className="relative flex h-10 items-center gap-1 rounded-full px-3 text-sm font-medium active:bg-white/10"><Icon n="folder_open" />{dl.data?.drafts.filter((d: any) => d.id !== draftId.current).length ? <span className="rounded-full bg-white/20 px-1.5 text-xs">{dl.data.drafts.filter((d: any) => d.id !== draftId.current).length}</span> : null}</button>}>
-      <div className="sticky top-14 z-20 bg-[#f6f5fb] px-4 pb-2 pt-3">
-        <div className="flex items-center gap-1 rounded-xl bg-white px-3 ring-1 ring-slate-200">
-          <Icon n="search" className="text-slate-400" /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search item, SKU or barcode')} className="h-12 min-w-0 flex-1 border-0 bg-transparent p-0 focus:ring-0" aria-label={t('Search item, SKU or barcode')} />
-          <button onClick={voice} aria-label={t('Voice search')} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 active:bg-slate-100"><Icon n="mic" /></button>
-          <button onClick={scan} aria-label={t('Scan QR or barcode')} className="flex h-10 w-10 items-center justify-center rounded-full text-brand active:bg-brand-soft"><Icon n="qr_code_scanner" /></button>
-        </div>
-        {items.data?.categories?.length > 0 && <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto"><Chip on={!cat} onClick={() => setCat('')}>{t('All')}</Chip>{items.data.categories.map((c: string) => <Chip key={c} on={cat === c} onClick={() => setCat(c)}>{c}</Chip>)}</div>}
-      </div>
-      <div className="px-4 pb-32">
-        {items.loading && !items.data && <Spinner />}
-        {items.data && items.data.items.length === 0 && <Empty icon="inventory_2" text={q ? 'No product matches your search.' : 'No products yet. Add products in Stock first.'} />}
-        <div className="grid grid-cols-2 gap-3">
-          {items.data?.items.map((it: any) => { const inCart = cart.lines.find(l => l.itemId === it.id)
-            return <button key={it.id} onClick={() => add(it)} disabled={it.stock <= 0 && !me?.shop.allow_negative_stock} className={`flex flex-col justify-between rounded-2xl bg-white p-3 text-left shadow-sm ring-1 active:bg-brand-soft disabled:opacity-50 ${inCart ? 'ring-2 ring-brand' : 'ring-slate-100'}`}>
-              <span className="line-clamp-2 font-medium">{it.name}</span>
-              <span className="mt-2 flex items-end justify-between"><span><span className="tnum block text-lg font-bold">{rs(it.price_paise)}</span><span className={`text-xs ${it.stock <= it.low_stock_at ? 'text-red-600' : 'text-slate-500'}`}>{it.stock > 0 ? t('{n} left', { n: it.stock }) : t('Out of stock')}</span></span>
-                {inCart ? <Pill tone="violet">×{inCart.qty}</Pill> : <Icon n="add_circle" className="text-[28px] text-brand" />}</span></button> })}
-        </div>
-      </div>
-      {count > 0 && <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white p-3 pb-safe"><Btn className="w-full justify-between" onClick={() => setOpen(true)} disabled={readOnly}><span>{count} {t('items')} · {rs(total)}</span><span className="flex items-center gap-1">{t('Review bill')}<Icon n="chevron_right" /></span></Btn></div>}
+    <Page title={t('New bill')} back="/" nav={false} right={<HeadBtn icon="folder_open" label={others.length ? `${t('Drafts')} (${others.length})` : 'Drafts'} onClick={() => setDrafts(true)} />}
+      tools={<div className={items.data?.categories?.length ? 'pt-3' : 'py-3'}>
+        <Search value={q} onChange={setQ} placeholder="Search item, SKU or barcode"><IconBtn icon="mic" label="Voice search" onClick={voice} className="text-slate-600" /><IconBtn icon="qr_code_scanner" label="Scan QR or barcode" onClick={scan} className="text-brand" /></Search>
+        {items.data?.categories?.length > 0 && <Tabs value={cat} onChange={setCat} items={[['', 'All'], ...items.data.categories.map((c: string) => [c, c] as const)]} />}</div>}
+      foot={count > 0 && <Btn className="w-full justify-between" onClick={() => setOpen(true)} disabled={readOnly}><span className="tnum">{count} {t('items')}, {rs(total)}</span><span className="flex items-center gap-1">{t('Review bill')}<Icon n="chevron_right" /></span></Btn>}>
+      {items.loading && !items.data && <Spinner />}
+      {items.data && items.data.items.length === 0 && <Empty icon="inventory_2" text={q ? 'No product matches your search.' : 'No products yet. Add products in Stock first.'} action={!q && can('edit_stock') ? <Btn onClick={() => nav('/stock/new')}>{t('Add product')}</Btn> : undefined} />}
+      {items.data?.items.length > 0 && <Card className="-mt-4 border-t-0 py-0">
+        {items.data.items.map((it: any) => { const i = inCart(it.id), none = it.stock <= 0 && !me?.shop.allow_negative_stock
+          return <div key={it.id} className="flex items-center gap-3 border-b border-slate-200 last:border-0">
+            <button onClick={() => add(it)} disabled={none} className="min-w-0 flex-1 py-3 text-left disabled:opacity-50"><span className="block truncate font-medium">{it.name}</span>
+              <span className="tnum text-[15px]">{rs(it.price_paise)}</span><span className={`ml-3 text-sm ${it.stock <= it.low_stock_at ? 'font-medium text-red-700' : 'text-slate-500'}`}>{it.stock > 0 ? t('{n} left', { n: it.stock }) : t('Out of stock')}</span></button>
+            {i >= 0 ? <Stepper qty={cart.lines[i].qty} set={n => setQty(i, n)} /> : !none && <button onClick={() => add(it)} aria-label={`${t('Add')} ${it.name}`} className="h-10 w-[120px] shrink-0 rounded-lg border border-slate-300 text-[15px] font-semibold text-brand active:bg-brand-soft">{t('Add')}</button>}</div> })}
+      </Card>}
 
-      <Sheet open={open} title="Review bill" onClose={() => setOpen(false)}>
-        {cart.lines.map((l, i) => <div key={i} className="flex items-center gap-3 border-b border-slate-100 py-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{l.name}</p><p className="tnum text-sm text-slate-500">{rs(l.price)} × {l.qty} = {rs(l.price * l.qty)}</p>
-          {l.stock !== undefined && l.qty > l.stock && !me?.shop.allow_negative_stock && <p className="text-xs font-medium text-red-600">{t('Only {n} in stock', { n: l.stock })}</p>}</div>
-          <div className="flex items-center rounded-xl bg-brand-soft"><button onClick={() => setQty(i, l.qty - 1)} aria-label={t('Less')} className="flex h-10 w-10 items-center justify-center"><Icon n="remove" /></button><span className="tnum w-8 text-center font-semibold">{l.qty}</span><button onClick={() => setQty(i, l.qty + 1)} aria-label={t('More')} className="flex h-10 w-10 items-center justify-center"><Icon n="add" /></button></div></div>)}
-        <div className="mt-4 grid grid-cols-2 gap-x-3">
-          <Field label="Customer name" value={cart.customerName} onChange={e => patch({ customerName: e.target.value })} />
+      <Sheet open={open} title="Review bill" onClose={() => setOpen(false)} foot={<>
+        {pvErr && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(pvErr)}</p>}
+        {a.err?.code === 'INSUFFICIENT_STOCK' && <p role="alert" className="mb-3 text-[15px] font-medium text-red-700">{t(a.err.message)}</p>}
+        <div className="flex gap-3"><Btn variant="ghost" onClick={newDraft}>{t('Clear')}</Btn>
+          <Btn busy={a.busy} onClick={checkout} disabled={!preview || needCustomer || readOnly} className="flex-1"><span className="tnum">{t('Create bill')}, {rs(total)}</span></Btn></div></>}>
+        <div className="mb-5">{cart.lines.map((l, i) => <div key={i} className="flex items-center gap-3 border-b border-slate-200 py-2"><div className="min-w-0 flex-1"><p className="truncate font-medium">{l.name}</p><p className="tnum text-sm text-slate-500">{l.qty} × {rs(l.price)} = {rs(l.price * l.qty)}</p>
+          {l.stock !== undefined && l.qty > l.stock && !me?.shop.allow_negative_stock && <p className="text-[13px] font-medium text-red-700">{t('Only {n} in stock', { n: l.stock })}</p>}</div>
+          <Stepper qty={l.qty} set={n => setQty(i, n)} /></div>)}</div>
+
+        <h3 className="mb-2 font-semibold">{t('Customer')}</h3>
+        <div className="grid grid-cols-2 gap-x-3">
           <Field label="Customer mobile" type="tel" inputMode="numeric" maxLength={10} value={cart.customerMobile} onChange={e => patch({ customerMobile: e.target.value.replace(/\D/g, '') })} error={needCustomer ? 'Needed to record udhaar' : undefined} />
-          <Field label="Coupon code" value={cart.coupon} onChange={e => patch({ coupon: e.target.value.toUpperCase() })} />
-          <Field label="Extra discount (₹)" inputMode="decimal" value={cart.discount} onChange={e => patch({ discount: e.target.value })} />
+          <Field label="Customer name" value={cart.customerName} onChange={e => patch({ customerName: e.target.value })} />
         </div>
-        {pvErr && <p role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{t(pvErr)}</p>}
-        {preview && <Card className="mb-3 bg-slate-50 shadow-none"><Tot l="Subtotal" v={preview.totals.sub} /><Tot l="Discount" v={-preview.totals.disc} hide={!preview.totals.disc} /><Tot l="CGST" v={preview.totals.cgst} hide={!preview.totals.cgst} /><Tot l="SGST" v={preview.totals.sgst} hide={!preview.totals.sgst} /><Tot l="IGST" v={preview.totals.igst} hide={!preview.totals.igst} /><Tot l="Round off" v={preview.totals.roundOff} hide={!preview.totals.roundOff} />
-          <div className="mt-1 flex justify-between border-t border-slate-200 pt-2 text-xl font-bold"><span>{t('Total')}</span><span className="tnum">{rs(preview.totals.total)}</span></div></Card>}
-        <p className="mb-1 text-sm font-medium text-slate-700">{t('Payment method')}</p>
-        <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">{MODES.map(m => <Chip key={m} on={cart.payMode === m} onClick={() => patch({ payMode: m })}>{t(m[0].toUpperCase() + m.slice(1))}</Chip>)}</div>
-        <Field label="Amount received (₹)" inputMode="decimal" placeholder={fromPaise(total)} value={cart.paid} onChange={e => patch({ paid: e.target.value })} hint={due > 0 ? `${t('Udhaar')}: ${rs(due)}` : undefined} />
-        {due > 0 && <Field label="Due date" type="date" min={today()} value={cart.dueDate} onChange={e => patch({ dueDate: e.target.value })} />}
-        <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={cart.interState} onChange={e => patch({ interState: e.target.checked })} className="h-5 w-5 rounded text-brand" />{t('Customer is in another state (IGST)')}</label>
-        <div className="grid grid-cols-3 gap-3"><Btn variant="ghost" onClick={newDraft} className="col-span-1">{t('Clear')}</Btn>
-          <Btn busy={a.busy} onClick={checkout} disabled={!preview || needCustomer || readOnly} className="col-span-2">{t('Create bill')} · {rs(total)}</Btn></div>
-        {a.err?.code === 'INSUFFICIENT_STOCK' && <p className="mt-2 text-sm font-medium text-red-600">{t(a.err.message)}</p>}
+        <details className="mb-5 border-y border-slate-200" open={!!(cart.coupon || cart.discount || cart.interState) || undefined}><summary className="flex h-12 cursor-pointer list-none items-center justify-between text-[15px] font-medium">{t('Discount, coupon or other state')}<Icon n="expand_more" className="text-slate-500" /></summary>
+          <div className="grid grid-cols-2 gap-x-3 pt-1"><Field label="Extra discount (₹)" inputMode="decimal" value={cart.discount} onChange={e => patch({ discount: e.target.value })} /><Field label="Coupon code" value={cart.coupon} onChange={e => patch({ coupon: e.target.value.toUpperCase() })} /></div>
+          <Switch label="Customer is in another state (IGST)" checked={cart.interState} onChange={e => patch({ interState: e.target.checked })} /></details>
+
+        <h3 className="mb-2 font-semibold">{t('Payment')}</h3>
+        <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">{MODES.map(m => <Chip key={m} on={cart.payMode === m} onClick={() => patch({ payMode: m })}>{t(modeName(m))}</Chip>)}</div>
+        <Field label="Amount received (₹)" inputMode="decimal" placeholder={fromPaise(total)} value={cart.paid} onChange={e => patch({ paid: e.target.value })} hint={due > 0 ? undefined : 'Leave empty if paid in full'} />
+        {due > 0 && <><p className="-mt-2 mb-4 flex justify-between rounded-lg bg-amber-100 px-3 py-2 text-[15px] font-medium text-amber-950"><span>{t('Goes to udhaar')}</span><span className="tnum">{rs(due)}</span></p>
+          <Field label="Due date" type="date" min={today()} value={cart.dueDate} onChange={e => patch({ dueDate: e.target.value })} /></>}
+
+        {preview && <div className="border-t border-slate-200 pt-3"><Sum l="Subtotal" v={preview.totals.sub} />{([['Discount', -preview.totals.disc], ['CGST', preview.totals.cgst], ['SGST', preview.totals.sgst], ['IGST', preview.totals.igst], ['Round off', preview.totals.roundOff]] as const).filter(r => r[1]).map(([l, v]) => <Sum key={l} l={l} v={v} />)}
+          <Sum l="Total" v={preview.totals.total} bold rule tone="!text-xl" /></div>}
       </Sheet>
 
-      <Sheet open={drafts} title="Saved drafts" onClose={() => setDrafts(false)}>
-        {dl.data?.drafts.filter((d: any) => d.id !== draftId.current).length === 0 && <Empty icon="draft" text="No other drafts. Your current bill saves itself as you type." />}
-        {dl.data?.drafts.filter((d: any) => d.id !== draftId.current).map((d: any) => <div key={d.id} className="flex items-center gap-3 border-b border-slate-100 py-3"><button className="min-w-0 flex-1 text-left" onClick={() => openDraft(d)}><p className="truncate font-medium">{d.label || t('Draft')}</p><p className="text-xs text-slate-500">{new Date(d.updated_at).toLocaleString('en-IN')}</p></button>
-          <button aria-label={t('Delete draft')} onClick={() => del(`/drafts/${d.id}`).then(dl.reload)} className="flex h-10 w-10 items-center justify-center text-red-600"><Icon n="delete" /></button></div>)}
-        <Btn variant="soft" className="mt-3 w-full" onClick={() => { newDraft(); setDrafts(false) }}>{t('Start a new bill')}</Btn>
+      <Sheet open={drafts} title="Saved drafts" onClose={() => setDrafts(false)} foot={<Btn variant="soft" className="w-full" onClick={() => { newDraft(); setDrafts(false) }}>{t('Start a new bill')}</Btn>}>
+        {others.length === 0 && <Empty icon="draft" text="No other drafts. Your current bill saves itself as you type." />}
+        {others.map((d: any) => <div key={d.id} className="flex items-center gap-3 border-b border-slate-200 last:border-0"><button className="min-w-0 flex-1 py-3 text-left" onClick={() => openDraft(d)}><p className="truncate font-medium">{d.label || t('Draft')}</p><p className="text-sm text-slate-500">{new Date(d.updated_at).toLocaleString('en-IN')}</p></button>
+          <IconBtn icon="delete" label="Delete draft" className="text-slate-500" onClick={() => del(`/drafts/${d.id}`).then(dl.reload)} /></div>)}
       </Sheet>
 
       <Sheet open={codeSheet} title="Type the code" onClose={() => setCodeSheet(false)}>
-        <Field label="QR, barcode or SKU" value={code} onChange={e => setCode(e.target.value)} autoFocus />
-        <Btn className="w-full" onClick={() => { lookup(code); setCode(''); setCodeSheet(false) }}>{t('Find product')}</Btn></Sheet>
+        <form onSubmit={e => { e.preventDefault(); lookup(code); setCode(''); setCodeSheet(false) }}><Field label="QR, barcode or SKU" value={code} onChange={e => setCode(e.target.value)} autoFocus />
+          <Btn type="submit" disabled={!code.trim()} className="w-full">{t('Find product')}</Btn></form></Sheet>
     </Page>)
 }
-const Tot = ({ l, v, hide }: { l: string; v: number; hide?: boolean }) => { const t = useT2(); return hide ? null : <div className="flex justify-between py-0.5 text-sm text-slate-600"><span>{t(l)}</span><span className="tnum">{rs(v)}</span></div> }
-const useT2 = () => useI18n().t
-void api; void ApiError
+function Stepper({ qty, set }: { qty: number; set: (n: number) => void }) {
+  const { t } = useI18n(); const b = 'flex h-10 w-10 items-center justify-center text-brand active:bg-brand-tint'
+  return <div className="flex w-[120px] shrink-0 overflow-hidden rounded-lg bg-brand-soft"><button onClick={() => set(qty - 1)} aria-label={t('Less')} className={b}><Icon n="remove" /></button><span className="tnum flex flex-1 items-center justify-center font-semibold">{qty}</span><button onClick={() => set(qty + 1)} aria-label={t('Add one')} className={b}><Icon n="add" /></button></div>
+}

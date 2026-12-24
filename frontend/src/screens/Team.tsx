@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
-import { Btn, Card, Chip, Empty, Failed, Field, Icon, Page, Pill, Row, Section, Select, Sheet, Spinner, toast, useAction, errMsg } from '../ui'
+import { Btn, Card, Chip, Empty, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Switch, TextBtn, toast, useAction, errMsg } from '../ui'
 
 const PERMS = ['create_bill', 'edit_price', 'discount_above_10', 'cancel_bill', 'see_profit', 'edit_stock', 'manage_customers', 'record_payment', 'manage_expenses', 'manage_purchases', 'manage_offers', 'manage_employees', 'view_salary', 'view_reports', 'export_data', 'manage_settings']
 const LABEL: Record<string, string> = { create_bill: 'Create bills', edit_price: 'Change prices in a bill', discount_above_10: 'Discount above 10%', cancel_bill: 'Cancel bills', see_profit: 'See profit and cost', edit_stock: 'Edit stock and products', manage_customers: 'Manage customers', record_payment: 'Receive udhaar payments', manage_expenses: 'Manage expenses', manage_purchases: 'Manage purchases', manage_offers: 'Manage offers', manage_employees: 'Manage employees', view_salary: 'See salaries', view_reports: 'View reports', export_data: 'Export data', manage_settings: 'Change shop settings' }
@@ -16,11 +16,11 @@ export default function Team() {
   const allowed = (r: string, p: string) => pm.data?.permissions.find((x: any) => x.role === r && x.permission === p)?.allowed ?? false
   const flip = async (p: string, v: boolean) => { try { await put('/permissions', { permissions: [{ role, permission: p, allowed: v }] }); pm.reload() } catch (e) { toast(errMsg(e), true) } }
   return (
-    <Page title={t('Team & permissions')} back="/more" right={!readOnly ? <button aria-label={t('Invite')} onClick={() => setAdd(true)} className="flex h-10 w-10 items-center justify-center"><Icon n="person_add" /></button> : null}>
+    <Page title={t('Team & permissions')} back="/more" right={!readOnly ? <HeadBtn icon="person_add" label="Invite" onClick={() => setAdd(true)} /> : null}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
-      {d.data && <Card className="mb-5 py-1">{d.data.members.map((m: any) => <Row key={m.id} left={m.name} sub={`${m.email} · ${t(m.role)}`} right={m.role === 'owner' ? <Pill tone="violet">{t('Owner')}</Pill> : <button className={`text-sm font-medium ${m.active ? 'text-red-600' : 'text-green-700'}`} disabled={readOnly} onClick={() => put(`/team/${m.id}`, { active: !m.active }).then(d.reload).catch(e => toast(errMsg(e), true))}>{m.active ? t('Turn off') : t('Turn on')}</button>} />)}</Card>}
-      <Section title="What each role can do"><div className="mb-3 flex gap-2">{(['manager', 'cashier', 'staff'] as const).map(r => <Chip key={r} on={role === r} onClick={() => setRole(r)}>{t(r)}</Chip>)}</div>
-        <Card>{PERMS.map(p => <label key={p} className="flex items-center justify-between py-2"><span className="text-sm">{t(LABEL[p])}</span><input type="checkbox" disabled={readOnly} checked={allowed(role, p)} onChange={e => flip(p, e.target.checked)} className="h-6 w-6 rounded text-brand" /></label>)}</Card></Section>
+      {d.data && <Section title="People who can sign in"><Card className="py-0">{d.data.members.map((m: any) => <Row key={m.id} left={m.name} sub={m.role === 'owner' ? m.email : `${t(m.role[0].toUpperCase() + m.role.slice(1))}, ${m.email}`} right={m.role === 'owner' ? <Pill>{t('Owner')}</Pill> : <TextBtn disabled={readOnly} onClick={() => put(`/team/${m.id}`, { active: !m.active }).then(d.reload).catch(e => toast(errMsg(e), true))}>{m.active ? t('Turn off') : t('Turn on')}</TextBtn>} />)}</Card></Section>}
+      <Section title="What each role can do"><div className="mb-3 flex gap-2">{(['manager', 'cashier', 'staff'] as const).map(r => <Chip key={r} on={role === r} onClick={() => setRole(r)}>{t(r[0].toUpperCase() + r.slice(1))}</Chip>)}</div>
+        <Card className="py-0">{PERMS.map(p => <Switch key={p} label={LABEL[p]} disabled={readOnly} checked={allowed(role, p)} onChange={e => flip(p, e.target.checked)} />)}</Card></Section>
       <Invite open={add} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload() }} a={a} />
     </Page>)
 }

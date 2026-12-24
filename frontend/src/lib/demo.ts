@@ -38,7 +38,7 @@ function offerDiscount(code: string | undefined, sub: number) {
   const o = db.offers.find(x => x.active && x.code?.toUpperCase() === code.toUpperCase())
   if (!o) throw new ApiError(400, 'Coupon not found', 'COUPON_INVALID')
   if (sub < (o.min_bill_paise ?? 0)) throw new ApiError(400, 'Bill is below the minimum for this coupon', 'COUPON_INVALID')
-  let d = o.type === 'pct' ? Math.round(sub * o.value / 100) : o.value * 100
+  let d = o.type === 'pct' ? Math.round(sub * o.value / 100) : o.value
   if (o.max_discount_paise) d = Math.min(d, o.max_discount_paise)
   return { disc: Math.min(d, sub), offerId: o.id as number }
 }
@@ -141,7 +141,7 @@ export async function demoApi(method: string, path: string, body: Any = {}): Pro
         case p === '/subscription': { const s = T('/subscription'); const exp = new Date(Date.now() + 30 * 864e5).toISOString(); s.shop.sub_expires_at = exp; s.access = { level: 'full', reason: 'ok', expiresAt: exp, daysLeft: 30 }; return s }
         case p === '/dashboard': return dashboard()
         case p === '/reports': return report(q.get('from') ?? ymd(new Date()), q.get('to') ?? ymd(new Date()))
-        case p === '/items': { let l = db.items.filter(i => i.active); const s = q.get('q')?.toLowerCase(), f = q.get('filter'); if (s) l = l.filter(i => [i.name, i.sku, i.barcode, i.product_code, i.qr_code].some(v => v?.toLowerCase().includes(s))); if (f === 'low') l = l.filter(i => i.stock > 0 && i.stock <= i.low_stock_at); if (f === 'out') l = l.filter(i => i.stock <= 0); if (f === 'in') l = l.filter(i => i.stock > 0); const cat = q.get('category'); if (cat) l = l.filter(i => i.category === cat); return { items: l.map(itemView), total: l.length, summary: itemSummary(), categories: [...new Set(db.items.filter(i => i.category).map(i => i.category))].map(c => ({ category: c })) } }
+        case p === '/items': { let l = db.items.filter(i => i.active); const s = q.get('q')?.toLowerCase(), f = q.get('filter'); if (s) l = l.filter(i => [i.name, i.sku, i.barcode, i.product_code, i.qr_code].some(v => v?.toLowerCase().includes(s))); if (f === 'low') l = l.filter(i => i.stock > 0 && i.stock <= i.low_stock_at); if (f === 'out') l = l.filter(i => i.stock <= 0); if (f === 'in') l = l.filter(i => i.stock > 0); const cat = q.get('category'); if (cat) l = l.filter(i => i.category === cat); return { items: l.map(itemView), total: l.length, summary: itemSummary(), categories: [...new Set(db.items.filter(i => i.category).map(i => i.category))] } }
         case seg[0] === 'items' && seg[1] === 'lookup': { const c = decodeURIComponent(seg[2]).trim().replace(/^INFQ1\|([^|]+).*$/i, '$1').toLowerCase(); const it = db.items.find(i => [i.qr_code, i.barcode, i.sku, i.product_code].some(v => v?.toLowerCase() === c)); if (!it) throw notFound('No product with this code'); return { item: itemView(it) } }
         case seg[0] === 'items' && !!id: { const it = find(db.items); if (!it) throw notFound(); return { item: itemView(it), movements: db.moves.filter(m => m.item_id === id).reverse() } }
         case seg[0] === 'qr' && !!Number(seg[2]): { const it = db.items.find(i => i.id === Number(seg[2])); if (!it) throw notFound(); const payload = `INFQ1|${it.qr_code}|${it.name}|${it.sku ?? ''}|${it.price_paise}`; const QR = (await import('qrcode')).default; return { itemId: it.id, name: it.name, sku: it.sku, pricePaise: it.price_paise, payload, svg: await QR.toString(payload, { type: 'svg', margin: 1 }) } }
