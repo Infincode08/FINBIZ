@@ -1,5 +1,5 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { ApiError } from './lib/api'
 import { useAuth } from './lib/auth'
 import { isDemo } from './lib/demo'
@@ -16,9 +16,10 @@ let push: (m: string, bad?: boolean) => void = () => {}
 export const toast = (m: string, bad = false) => push(m, bad)
 export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
 export function Toaster() {
+  const tr = useT()
   const [t, set] = useState<{ m: string; bad: boolean } | null>(null)
   useEffect(() => { push = (m, bad = false) => { set({ m, bad }); setTimeout(() => set(null), 3500) } }, [])
-  return t ? <div role="status" className={`fixed inset-x-4 bottom-24 z-[60] mx-auto max-w-md rounded-lg px-4 py-3 text-[15px] font-medium text-white ${t.bad ? 'bg-red-700' : 'bg-brand-dark'}`}>{t.m}</div> : null
+  return t ? <div role="status" className={`fixed inset-x-4 bottom-24 z-[60] mx-auto max-w-md rounded-lg px-4 py-3 text-[15px] font-medium text-white ${t.bad ? 'bg-red-700' : 'bg-brand-dark'}`}>{tr(t.m)}</div> : null
 }
 
 // ---- layout ----
@@ -186,3 +187,10 @@ export function Bars({ data }: { data: { label: string; name?: string; value: nu
 }
 
 export const SupportLinks = ({ s }: { s: { phone?: string; whatsapp?: string; email?: string } }) => <>{([['call', s.phone, `tel:${s.phone}`], ['chat', s.whatsapp && `WhatsApp ${s.whatsapp}`, waLink(s.whatsapp, '')], ['mail', s.email, `mailto:${s.email}`]] as const).filter(x => x[1]).map(([ic, l, href]) => <a key={ic} href={href} target={ic === 'chat' ? '_blank' : undefined} rel="noopener" className="flex h-14 items-center gap-3 border-b border-slate-200 font-medium last:border-0 active:bg-slate-50"><Icon n={ic} className="text-brand" />{l}</a>)}</>
+
+/** GST stays ₹0 until the shop says it is GST registered, whatever rate its products have. Says so where people look for it. */
+export function GstOff({ className = '' }: { className?: string }) {
+  const { me, can } = useAuth(); const t = useT()
+  if (!me || me.shop.gst_mode === 'regular') return null
+  return <p className={`text-[15px] text-amber-900 ${className}`}>{t(me.shop.gst_mode === 'composition' ? 'Composition shops do not charge GST on bills, so this stays ₹0.' : 'GST is off for this shop, so bills charge ₹0 GST.')}{can('manage_settings') && me.shop.gst_mode !== 'composition' && <> <Link to="/settings" className="font-semibold text-brand underline">{t('Turn on GST')}</Link></>}</p>
+}

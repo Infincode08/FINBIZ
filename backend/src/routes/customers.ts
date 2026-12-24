@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { must } from '../perm'
+import { hideProfit, must } from '../perm'
 import { payCustomer } from '../ledger'
 import { h, httpError, id, like, mobile, page, paise, parse, ymd } from '../util'
 
@@ -11,7 +11,7 @@ const stats = (k: import('knex').Knex, sid: number) => k('customers as c').where
   k.raw("(select count(*)::int from bills b where b.customer_id = c.id and b.status = 'active') as visits"),
   k.raw("(select coalesce(sum(total),0)::bigint from bills b where b.customer_id = c.id and b.status = 'active') as spent"),
   k.raw('(select max(created_at) from bills b where b.customer_id = c.id) as last_visit'),
-  k.raw('(select coalesce(sum(amount),0)::bigint from khata_entries e where e.customer_id = c.id) as balance'),
+  k.raw('(select coalesce(sum(amount),0)::bigint from khata_entries e where e.shop_id = c.shop_id and e.customer_id = c.id) as balance'),
   k.raw("(select min(coalesce(due_date, (b.created_at at time zone 'Asia/Kolkata')::date + 30)) from bills b where b.customer_id = c.id and b.status = 'active' and b.total > b.amount_paid) as oldest_due"))
 
 // Segments: due (udhaar), overdue, vip (₹25k+), regular (5+ visits), new (30 days), inactive (no bill in 60 days)
@@ -58,7 +58,7 @@ customers.get('/customers/:id', h(async (req, res) => {
     req.db('bills').where({ shop_id: req.auth.shopId, customer_id: c.id }).orderBy('created_at', 'desc').limit(50),
   ])
   let run = 0
-  res.json({ customer: c, ledger: ledger.map(e => ({ ...e, balance: (run += e.amount) })).reverse(), bills })
+  res.json({ customer: c, ledger: ledger.map(e => ({ ...e, balance: (run += e.amount) })).reverse(), bills: await Promise.all(bills.map(b => hideProfit(req, b))) })
 }))
 
 customers.put('/customers/:id', h(async (req, res) => {

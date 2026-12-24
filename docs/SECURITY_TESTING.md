@@ -1,6 +1,6 @@
 # Security testing: what is actually covered
 
-Automated: `cd backend && npm test` — 7 files, 71 tests, all passing on 2026-12-12 against a real Postgres 16 with the restricted `infincode_app` role.
+Automated: `cd backend && npm test` — 10 files, 80 tests, all passing on 2026-12-24 against a real Postgres 16 with the restricted `infincode_app` role.
 
 | Area | Tested | Where |
 |---|---|---|
@@ -14,11 +14,14 @@ Automated: `cd backend && npm test` — 7 files, 71 tests, all passing on 2026-1
 | Payment approval only via owner API; duplicate UTR blocked; approve/reject effects | yes | `saas.test.ts` |
 | Admin MFA (TOTP) and admin lockout; admin endpoints unreachable with a shop token | yes | `saas.test.ts` |
 | Backup checksum failure, cross-shop restore refusal | yes | `saas.test.ts` |
+| Cost, profit, salary, expense and purchase figures hidden from roles without the permission, in lists, totals and CSV | yes | `security.test.ts` |
 | Billing maths (GST inclusive/exclusive, discount cap) and idempotent bill creation | yes | `bill.test.ts`, `business.test.ts` |
 
-Not done (be aware): no third-party penetration test, no dependency/CVE scan run in this session (`npm audit` is advised in CI),
+Not done (be aware): no third-party penetration test, `npm audit` runs in CI for all three packages (0 known holes on 2026-12-24),
 no fuzzing, no test of TLS/headers on the real deployment (Vercel CSP/HSTS headers are configured in `admin/vercel.json` but not verified live),
 no rate-limit test behind a real proxy (set `TRUST_PROXY` correctly or limits key on the proxy IP).
 
-Known shortcut: the mobile app stores its session token in `localStorage` (marked `shortcut:` in `frontend/src/lib/api.ts`). Move it to
-Keystore/Keychain secure storage before a public launch.
+The phone app keeps its session token in the Android Keystore / iOS Keychain (`frontend/src/lib/token.ts`); not yet tried on a real phone.
+In a browser there is no such store, so the web copy still uses `localStorage`.
+
+Before real customers: turn `TEST_MODE` off. While it is on, `/api/test/code` hands anyone the email code of any address.

@@ -11,7 +11,7 @@ const opt = (max: number) => z.string().trim().max(max).optional().transform(v =
 const itemBody = z.object({
   name: z.string().trim().min(1, 'Enter the product name').max(120), sku: opt(64), productCode: opt(64), barcode: opt(64), category: opt(60),
   description: opt(1000), brand: opt(60), hsn: z.string().trim().regex(/^(\d{4}|\d{6}|\d{8})?$/, 'HSN has 4, 6 or 8 digits').optional().transform(v => v || undefined),
-  size: opt(30), color: opt(30), gstRate: z.union([z.literal(0), z.literal(3), z.literal(5), z.literal(12), z.literal(18), z.literal(28)]).default(0),
+  size: opt(30), color: opt(30), gstRate: z.union([z.literal(0), z.literal(3), z.literal(5), z.literal(12), z.literal(18), z.literal(28), z.literal(40)]).default(0),
   costPaise: paise.default(0), mrpPaise: paise.default(0), pricePaise: paise.refine(v => v > 0, 'Selling price must be more than ₹0'),
   lowStockAt: z.number().int().min(0).max(1e6).default(5), supplierId: z.number().int().positive().nullish(),
 })
@@ -21,6 +21,8 @@ const toRow = (b: z.infer<typeof itemBody>) => ({
   brand: b.brand ?? null, hsn: b.hsn ?? null, size: b.size ?? null, color: b.color ?? null, gst_rate: b.gstRate, cost_paise: b.costPaise, mrp_paise: b.mrpPaise,
   price_paise: b.pricePaise, low_stock_at: b.lowStockAt, supplier_id: b.supplierId ?? null,
 })
+/** The columns of a row whose field passes `keep` (cost_paise → costPaise): an update must not wipe what the caller never sent. */
+const only = (row: ReturnType<typeof toRow>, keep: (field: string) => boolean) => Object.fromEntries(Object.entries(row).filter(([c]) => keep(c.replace(/_(\w)/g, (_, x) => x.toUpperCase()))))
 /** Profit and margin always come from the stored cost and selling price, never from client input. */
 const withMargin = <T extends { price_paise: number; cost_paise: number }>(it: T, showCost: boolean) => {
   const profit = it.price_paise - it.cost_paise
@@ -85,7 +87,7 @@ items.post('/items', h(async (req, res) => {
   await checkUnique(req, b)
   const [it] = await req.db('items').insert({ ...toRow(b), stock: 0, qr_code: newQrCode(), shop_id: req.auth.shopId }).returning('*')
   if (b.initialStock) it.stock = await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: b.initialStock, reason: 'initial', userId: req.auth.userId })
-  res.status(201).json({ item: withMargin(it, true) })
+  res.status(201).json({ item: withMargin(it, await can(req, 'see_profit')) })
 }))
 
 // Edit details. Stock is not edited here: use a stock adjustment so every change has a reason and a history row.
@@ -93,9 +95,11 @@ items.put('/items/:id', h(async (req, res) => {
   await must(req, 'edit_stock')
   const b = parse(itemBody, req.body), iid = id(req)
   await checkUnique(req, b, iid)
-  const [it] = await req.db('items').where({ shop_id: req.auth.shopId, id: iid, active: true }).update({ ...toRow(b), updated_at: req.db.fn.now() }).returning('*')
+  const showCost = await can(req, 'see_profit') // someone who cannot see the cost cannot be asked to send it back
+  const row = only(toRow(b), f => f === 'costPaise' ? showCost : ['productCode', 'description'].includes(f) ? f in req.body : true)
+  const [it] = await req.db('items').where({ shop_id: req.auth.shopId, id: iid, active: true }).update({ ...row, updated_at: req.db.fn.now() }).returning('*')
   if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
-  res.json({ item: withMargin(it, true) })
+  res.json({ item: withMargin(it, showCost) })
 }))
 
 items.post('/items/:id/adjust', h(async (req, res) => {
@@ -156,7 +160,8 @@ items.post('/items/import', h(async (req, res) => {
   for (const r of results) {
     if (r.status !== 'new' && r.status !== 'update') continue
     const row = { ...toRow(r.data!), supplier_id: r.data!.supplierId ?? await supplierId(r.data!.supplierName) }
-    if (r.status === 'update') { await k('items').where({ shop_id: sid, id: r.existing!.id }).update({ ...row, updated_at: k.fn.now() }); updated++; continue }
+    // Only the columns in the file change: a price list must not reset cost, GST or barcode.
+    if (r.status === 'update') { const raw = b.rows[r.row - 1]; await k('items').where({ shop_id: sid, id: r.existing!.id }).update({ ...only(row, f => (f === 'supplierId' ? raw.supplierId ?? raw.supplierName : raw[f]) !== undefined), updated_at: k.fn.now() }); updated++; continue }
     const [it] = await k('items').insert({ ...row, shop_id: sid, stock: 0, qr_code: newQrCode() }).returning('id')
     if (r.data!.initialStock) await moveStock(k, { shopId: sid, itemId: it.id, change: r.data!.initialStock, reason: 'import', userId: req.auth.userId })
     created++
@@ -167,9 +172,11 @@ items.post('/items/import', h(async (req, res) => {
 
 // Suppliers (used by items and purchase orders)
 items.get('/suppliers', h(async (req, res) => {
-  res.json({ suppliers: await req.db('suppliers as s').where('s.shop_id', req.auth.shopId).select('s.*',
-    req.db.raw("(select coalesce(sum(total - paid),0)::bigint from purchases p where p.supplier_id = s.id and p.status in ('received','partial')) as owed"),
-    req.db.raw('(select max(bill_date) from purchases p where p.supplier_id = s.id) as last_purchase')).orderBy('name') })
+  const showOwed = await can(req, 'manage_purchases')
+  const rows = await req.db('suppliers as s').where('s.shop_id', req.auth.shopId).select('s.*',
+    req.db.raw("(select coalesce(sum(total - paid),0)::bigint from purchases p where p.shop_id = s.shop_id and p.supplier_id = s.id and p.status in ('received','partial')) as owed"),
+    req.db.raw('(select max(bill_date) from purchases p where p.shop_id = s.shop_id and p.supplier_id = s.id) as last_purchase')).orderBy('name')
+  res.json({ suppliers: showOwed ? rows : rows.map(({ owed, last_purchase, ...s }) => s) })
 }))
 const supplierBody = z.object({ name: z.string().trim().min(1).max(100), mobile: z.string().transform(s => s.replace(/\D/g, '').slice(-10)).optional(), address: z.string().trim().max(300).optional() })
 items.post('/suppliers', h(async (req, res) => {

@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally { setReady(true) }
   }, [setLang])
 
-  useEffect(() => { refresh() }, [refresh])
+  useEffect(() => { token.load().then(refresh) }, [refresh])
   useEffect(() => {
     const out = () => { token.clear(); setMe(null) }
     window.addEventListener('inf:unauthorized', out)

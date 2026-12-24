@@ -61,14 +61,14 @@ shop.get('/dashboard', h(async (req, res) => {
     k('items').where({ shop_id: sid, active: true }).whereRaw('stock <= low_stock_at').first(k.raw('count(*)::int as n')),
     k('bills').where({ shop_id: sid }).orderBy('created_at', 'desc').limit(5).select('id', 'bill_no', 'customer_name', 'total', 'pay_mode', 'payment_status', 'status', 'created_at'),
   ])
-  const showProfit = await can(req, 'see_profit')
+  const showProfit = await can(req, 'see_profit'), showExpenses = await can(req, 'manage_expenses')
   const insights = []
   if (low.n) insights.push({ kind: 'low_stock', tone: 'warning', count: low.n, link: '/stock?filter=low' })
   if (lastWeek.sales) insights.push({ kind: 'trend', tone: week.sales < lastWeek.sales ? 'danger' : 'success', pct: Math.round((week.sales - lastWeek.sales) * 100 / lastWeek.sales), link: '/reports' })
   if (udhaar.due > 0) insights.push({ kind: 'udhaar', tone: 'warning', amount: udhaar.due, link: '/customers?segment=due' })
   const cashToday = received.find(r => r.mode === 'cash')?.total ?? 0
   res.json({
-    today: { ...t, profit: showProfit ? t.profit : undefined }, received, cashToday, udhaarDue: udhaar.due, expensesToday: expenses.total,
+    today: { ...t, profit: showProfit ? t.profit : undefined }, received, cashToday, udhaarDue: udhaar.due, expensesToday: showExpenses ? expenses.total : undefined,
     lowStock: low.n, insights, recent, access: req.auth.access,
   })
 }))

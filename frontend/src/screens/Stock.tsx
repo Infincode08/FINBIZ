@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { del, download, get, post, put, useApi } from '../lib/api'
+import { del, get, post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { fromPaise, rs, toPaise } from '../lib/money'
-import { isNative, listen, scanCode } from '../lib/native'
-import { Btn, Card, Confirm, Empty, errMsg, Face, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Search, Section, Select, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
+import { escposLabels, labelsPdf, type Label } from '../lib/labels'
+import { isNative, listen, printBytes, saveFile, savedPrinter, scanCode } from '../lib/native'
+import { Btn, Card, Confirm, Empty, errMsg, Face, Failed, Field, GstOff, HeadBtn, Icon, IconBtn, Page, Pill, Row, Search, Section, Select, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
 
 export function Stock() {
   const { t, lang } = useI18n(); const nav = useNavigate(); const { can, readOnly } = useAuth()
   const [sp, setSp] = useSearchParams(); const filter = sp.get('filter') ?? ''
   const [q, setQ] = useState('')
   const d = useApi(`/items?limit=200${q ? `&q=${encodeURIComponent(q)}` : ''}${filter ? `&filter=${filter}` : ''}`)
-  const scan = async () => { try { const c = await scanCode(); if (c) setQ(c) } catch (e: any) { toast(e.message, true) } }
+  const scan = async () => { try { const c = await scanCode(); if (c) setQ(c.replace(/^INFQ1\|([A-Z0-9]+).*$/i, '$1')) } catch (e: any) { toast(e.message, true) } }
   const voice = async () => { try { const s = await listen(lang); if (s) setQ(s) } catch (e: any) { toast(e.message, true) } }
   const edit = can('edit_stock') && !readOnly, s = d.data?.summary
   return (
@@ -24,11 +25,12 @@ export function Stock() {
         <div className="mb-3 flex items-baseline justify-between text-[15px] text-slate-600"><span>{s.count} {t('products')}</span>{s.stock_value !== undefined && <span>{t('Stock value at cost')} <b className="tnum font-semibold text-slate-900">{rs(s.stock_value)}</b></span>}</div>
         <Card className="py-0">{d.data.items.length === 0 ? <Empty icon="inventory_2" text="No products here yet." action={edit ? <Btn onClick={() => nav('/stock/new')}>{t('Add product')}</Btn> : undefined} /> :
           d.data.items.map((i: any) => <Row key={i.id} face={<Face square name={i.name} />} onClick={() => nav(`/stock/${i.id}`)} left={i.name} sub={[i.sku, i.category].filter(Boolean).join(', ') || undefined} right={<><div className="tnum font-semibold">{rs(i.price_paise)}</div>{i.stock <= 0 ? <Pill tone="red">{t('Out of stock')}</Pill> : i.stock <= i.low_stock_at ? <Pill tone="amber">{i.stock} {t('left')}</Pill> : <Pill>{i.stock} {t('in stock')}</Pill>}</>} />)}</Card>
-        {edit && <button onClick={() => nav('/stock/import')} className="mt-4 flex h-12 items-center gap-2 text-[15px] font-semibold text-brand"><Icon n="upload_file" />{t('Import products from CSV')}</button>}</>}
+        {edit && <div className="mt-4">{s.count > 0 && <button onClick={() => nav('/stock/labels')} className="flex h-12 items-center gap-2 text-[15px] font-semibold text-brand"><Icon n="qr_code_2" />{t('Print QR labels')}</button>}
+          <button onClick={() => nav('/stock/import')} className="flex h-12 items-center gap-2 text-[15px] font-semibold text-brand"><Icon n="upload_file" />{t('Import products from CSV')}</button></div>}</>}
     </Page>)
 }
 
-const GST = [0, 3, 5, 12, 18, 28]
+const GST = [0, 3, 5, 12, 18, 28, 40]
 export function ItemForm() {
   const { t } = useI18n(); const { id } = useParams(); const nav = useNavigate(); const { can, readOnly } = useAuth()
   const isNew = !id
@@ -67,6 +69,7 @@ export function ItemForm() {
             <div className={two}><Field label="Selling price (₹)" inputMode="decimal" value={f.price ?? ''} onChange={set('price')} error={a.fields.pricePaise} />{can('see_profit') && <Field label="Cost price (₹)" inputMode="decimal" value={f.cost ?? ''} onChange={set('cost')} />}</div>
             {can('see_profit') && margin !== null && price && <p className={`-mt-1 mb-4 text-[15px] font-medium ${price - cost >= 0 ? 'text-green-800' : 'text-red-700'}`}>{t('Profit')} {rs(price - cost)}, {margin}% {t('margin')}</p>}
             <div className={two}><Field label="MRP (₹)" inputMode="decimal" value={f.mrp ?? ''} onChange={set('mrp')} /><Select label="GST rate" value={f.gstRate} onChange={set('gstRate')}>{GST.map(g => <option key={g} value={g}>{g}%</option>)}</Select></div>
+            {f.gstRate !== '0' && <GstOff className="-mt-1 mb-4" />}
             <div className="-mb-4"><Field label="HSN code" inputMode="numeric" value={f.hsn ?? ''} onChange={set('hsn')} error={a.fields.hsn} /></div></Card></Section>
           <Section title="Stock and supplier"><Card>
             <div className={two}>{isNew && <Field label="Opening stock" inputMode="numeric" value={f.initialStock ?? ''} onChange={set('initialStock')} />}<Field label="Low stock alert at" inputMode="numeric" value={f.lowStockAt ?? ''} onChange={set('lowStockAt')} /></div>
@@ -77,11 +80,42 @@ export function ItemForm() {
       </form>
       {!isNew && i && editable && <button onClick={() => setRm(true)} className="h-11 text-[15px] font-semibold text-red-700">{t('Delete this product')}</button>}
       <AdjustSheet open={adj} id={id} onClose={() => setAdj(false)} done={() => { setAdj(false); cur.reload() }} />
-      <Sheet open={!!qr} title="Product QR label" onClose={() => setQr(null)}>{qr && <><div className="mx-auto w-56 rounded-lg border border-slate-300 p-3" dangerouslySetInnerHTML={{ __html: qr.svg }} /><p className="mt-2 text-center font-medium">{qr.name}</p><p className="text-center text-sm text-slate-500">{rs(qr.pricePaise)}{qr.sku ? `, ${qr.sku}` : ''}</p>
-        <Btn variant="soft" className="mt-3 w-full" onClick={() => { const w = window.open('', '_blank'); w?.document.write(`<body style="font-family:sans-serif;text-align:center">${qr.svg}<h3>${String(qr.name).replace(/</g, '&lt;')}</h3><p>${rs(qr.pricePaise)}</p><script>print()</script>`) }}>{t('Print label')}</Btn></>}</Sheet>
+      <Sheet open={!!qr} title="Product QR label" onClose={() => setQr(null)}>{qr && <><div className="mx-auto w-56 rounded-lg border border-slate-300 p-3" dangerouslySetInnerHTML={{ __html: qr.svg }} /><p className="mt-2 text-center font-medium">{qr.name}</p><p className="mb-3 text-center text-sm text-slate-500">{rs(qr.pricePaise)}{qr.sku ? `, ${qr.sku}` : ''}</p>
+        <LabelActions count={1} load={async () => [qr]} /></>}</Sheet>
       <Confirm open={rm} title="Delete this product?" text="It disappears from the shop, but old bills keep it. Stock left will be forgotten." ok="Delete" danger onClose={() => setRm(false)} onOk={async () => { try { await del(`/items/${id}?confirm=with-stock`); toast(t('Deleted')); setRm(false); nav('/stock', { replace: true }) } catch (e) { toast(errMsg(e), true) } }} />
     </Page>)
 }
+
+// ---- QR labels ----
+/** Copies, then PDF or thermal printer. `load` fetches the labels only when a button is pressed. */
+function LabelActions({ count, load }: { count: number; load: () => Promise<Label[]> }) {
+  const { t } = useI18n(); const nav = useNavigate(); const a = useAction(); const [n, setN] = useState('1')
+  const go = async (out: (l: Label[]) => Promise<unknown>, ok?: string) => {
+    const copies = Number(n); if (!Number.isInteger(copies) || copies < 1 || copies * count > 1000) return toast(t('Enter a number of copies. At most 1,000 labels at a time.'), true)
+    await a.run(async () => out((await load()).flatMap(l => Array<Label>(copies).fill(l))), ok)
+  }
+  return <><Field label="Copies of each label" inputMode="numeric" value={n} onChange={e => setN(e.target.value)} />
+    <Btn busy={a.busy} disabled={!count} className="w-full" onClick={() => go(async l => saveFile('qr-labels.pdf', await labelsPdf(l)))}><Icon n="picture_as_pdf" />{t('Save as PDF')}</Btn>
+    <p className="mt-2 text-[13px] text-slate-500">{t('A4 page with 24 stickers (70 × 37 mm). Print it at actual size.')}</p>
+    {isNative && <Btn variant="soft" busy={a.busy} disabled={!count} className="mt-3 w-full" onClick={() => savedPrinter() ? go(l => printBytes(escposLabels(l)), t('Sent to printer')) : nav('/printer')}><Icon n="print" />{t(savedPrinter() ? 'Print on Bluetooth printer' : 'Set up printer')}</Btn>}</>
+}
+
+export function Labels() {
+  const { t } = useI18n(); const [q, setQ] = useState(''), [sel, setSel] = useState<number[]>([])
+  const d = useApi(`/items?limit=200${q ? `&q=${encodeURIComponent(q)}` : ''}`)
+  const shown: number[] = d.data?.items.map((i: any) => i.id) ?? [], all = shown.length > 0 && shown.every(i => sel.includes(i))
+  return (
+    <Page title={t('QR labels')} back="/stock" nav={false} tools={<div className="pb-3 pt-3"><Search value={q} onChange={setQ} placeholder="Search name, SKU, barcode" /></div>}>
+      {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
+      {d.data && (shown.length === 0 ? <Empty icon="inventory_2" text="No products here yet." /> : <>
+        <Card className="mb-4"><p className="mb-3 font-semibold">{t('{n} products chosen', { n: sel.length })}</p><LabelActions count={sel.length} load={async () => (await post('/qr/labels', { itemIds: sel })).labels} /></Card>
+        <Card className="py-0">
+          <Tick label={t('Choose all shown')} on={all} set={v => setSel(s => v ? [...new Set([...s, ...shown])].slice(0, 500) : s.filter(i => !shown.includes(i)))} />
+          {d.data.items.map((i: any) => <Tick key={i.id} label={i.name} sub={rs(i.price_paise)} on={sel.includes(i.id)} set={v => setSel(s => v ? [...s, i.id].slice(0, 500) : s.filter(x => x !== i.id))} />)}</Card>
+        {d.data.total > shown.length && <p className="mt-3 text-sm text-slate-600">{t('Showing the first 200 products. Search to find the others; your choices are kept.')}</p>}</>)}
+    </Page>)
+}
+const Tick = ({ label, sub, on, set }: { label: string; sub?: string; on: boolean; set: (v: boolean) => void }) => <label className="flex min-h-12 items-center gap-3 border-b border-slate-200 py-2 last:border-0"><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} className="h-5 w-5 rounded border-slate-400 text-brand" /><span className="min-w-0 flex-1 truncate">{label}</span>{sub && <span className="tnum text-sm text-slate-500">{sub}</span>}</label>
 
 function AdjustSheet({ open, id, onClose, done }: { open: boolean; id?: string; onClose: () => void; done: () => void }) {
   const { t } = useI18n(); const [n, setN] = useState(''), [note, setNote] = useState(''); const a = useAction()
@@ -130,7 +164,7 @@ export function ImportCsv() {
       {done ? <Card><p className="text-lg font-semibold text-green-800">{t('Import finished')}</p><p className="mt-1 text-sm">{done.summary.created} {t('added')}, {done.summary.updated} {t('updated')}, {done.summary.duplicate} {t('skipped')}, {done.summary.error} {t('errors')}</p>{done.results.length > 0 && <ErrList r={done.results} />}<Btn className="mt-4 w-full" onClick={() => nav('/stock')}>{t('Done')}</Btn></Card> : <>
         <Card className="mb-3"><p className="mb-2 text-sm text-slate-600">{t('Choose a CSV file. You will see a preview before anything is saved.')}</p>
           <input type="file" accept=".csv,text/csv" onChange={e => onFile(e.target.files?.[0])} className="block w-full text-[15px] file:mr-3 file:h-11 file:rounded-lg file:border-0 file:bg-brand-soft file:px-4 file:font-semibold file:text-brand" />
-          <button className="mt-3 text-[15px] font-semibold text-brand" onClick={() => { const u = URL.createObjectURL(new Blob([sample], { type: 'text/csv' })); const x = document.createElement('a'); x.href = u; x.download = 'products-sample.csv'; x.click() }}>{t('Download a sample file')}</button></Card>
+          <button className="mt-3 text-[15px] font-semibold text-brand" onClick={() => a.run(() => saveFile('products-sample.csv', new Blob([sample], { type: 'text/csv' })))}>{t('Download a sample file')}</button></Card>
         {rows.length > 0 && <>
           <Card className="mb-3"><p className="mb-2 font-semibold">{t('Match your columns')} <span className="font-normal text-slate-500">({rows.length - 1} {t('rows')})</span></p>
             {FIELDS.map(([k, l]) => <label key={k} className="mb-2 flex items-center gap-2"><span className="w-32 shrink-0 text-sm">{t(l)}{(k === 'name' || k === 'pricePaise') && ' *'}</span>
@@ -146,4 +180,3 @@ export function ImportCsv() {
 const LABELS = Object.fromEntries(FIELDS)
 const plain = (e: string) => e.replace(/^(\w+): /, (_, k) => (LABELS[k] ? `${LABELS[k]}: ` : `${k}: `)).replace(/Invalid input: expected number, received string/, 'must be a number').replace(/Invalid input: expected string, received number/, 'must be text')
 const ErrList = ({ r }: { r: any[] }) => { const { t } = useI18n(); return <div className="mt-2 max-h-60 overflow-y-auto rounded-lg bg-slate-50 p-2 text-xs">{r.map((x, i) => <p key={i} className="py-0.5"><b>{t('Row')} {x.row}</b>{x.name ? ` (${x.name})` : ''}: {x.status === 'duplicate' ? t('already exists') : x.errors?.map(plain).join('; ')}</p>)}</div> }
-void download

@@ -17,7 +17,7 @@ cd backend && npm ci && cp .env.example .env   # edit; for local dev SECRET_KEY 
 npm run migrate && npm run admin:create -- you@example.com 'Sup3rSecret!' && npm start      # :4000
 cd ../frontend && npm ci && npm run dev    # :5173  (proxies /api to :4000)
 cd ../admin && npm ci && npm run dev -- --port 5174
-cd ../backend && npm test      # 71 tests (needs MIGRATION_DATABASE_URL, see test/helpers.ts)
+cd ../backend && npm test      # 80 tests (needs MIGRATION_DATABASE_URL, see test/helpers.ts)
 ```
 In dev, emails are written to the `email_outbox` table instead of being sent.
 

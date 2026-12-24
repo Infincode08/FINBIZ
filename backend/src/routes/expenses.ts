@@ -1,6 +1,6 @@
 import { Router, raw } from 'express'
 import { z } from 'zod'
-import { must } from '../perm'
+import { can, must } from '../perm'
 import { saveUpload } from '../storage'
 import { csv, rupees } from '../csv'
 import { ensureCategory } from '../categories'
@@ -27,7 +27,8 @@ expenses.delete('/expense-categories/:id', h(async (req, res) => {
   res.status(204).end()
 }))
 
-function filtered(req: Request) {
+// Salary payments are mirrored as expenses, so their names and amounts need view_salary here too.
+async function filtered(req: Request) {
   const tz = req.auth.timezone, today = localDate(tz)
   const from = String(req.query.from || today.slice(0, 8) + '01'), to = String(req.query.to || today)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw httpError(400, 'Dates must be YYYY-MM-DD')
@@ -35,17 +36,20 @@ function filtered(req: Request) {
   if (req.query.q) q.where(b => b.whereILike('e.title', like(req.query.q)).orWhereILike('e.notes', like(req.query.q)))
   if (req.query.categoryId) q.where('e.category_id', Number(req.query.categoryId))
   if (req.query.mode) q.where('e.mode', String(req.query.mode))
-  return { q, from, to }
+  const salaries = await can(req, 'view_salary')
+  if (!salaries) q.whereNull('e.salary_payment_id')
+  return { q, from, to, salaries }
 }
 
 // List + every summary the charts need, all from the database for the chosen range.
 expenses.get('/expenses', h(async (req, res) => {
-  const k = req.db, { q, from, to } = filtered(req)
+  await must(req, 'manage_expenses')
+  const k = req.db, { q, from, to, salaries } = await filtered(req)
   const [entries, byCategory, byDay, byMonth, total] = await Promise.all([
     q.clone().select('e.*', k.raw("coalesce(c.name, e.category, 'Uncategorised') as category_name")).orderBy('e.spent_on', 'desc').orderBy('e.id', 'desc').limit(500),
     q.clone().select(k.raw("coalesce(c.name, e.category, 'Uncategorised') as category"), k.raw('sum(e.amount)::bigint as total'), k.raw('count(*)::int as count')).groupByRaw('1').orderBy('total', 'desc'),
     q.clone().select(k.raw("to_char(e.spent_on, 'YYYY-MM-DD') as day"), k.raw('sum(e.amount)::bigint as total')).groupByRaw('1').orderBy('day'),
-    k('expenses').where({ shop_id: req.auth.shopId }).where('spent_on', '>=', k.raw("(date_trunc('month', ?::date) - interval '5 months')::date", [to])).where('spent_on', '<=', to)
+    k('expenses').where({ shop_id: req.auth.shopId }).where('spent_on', '>=', k.raw("(date_trunc('month', ?::date) - interval '5 months')::date", [to])).where('spent_on', '<=', to).modify(m => { if (!salaries) m.whereNull('salary_payment_id') })
       .select(k.raw("to_char(spent_on, 'YYYY-MM') as month"), k.raw('sum(amount)::bigint as total')).groupByRaw('1').orderBy('month'),
     q.clone().first(k.raw('coalesce(sum(e.amount),0)::bigint as total'), k.raw('count(*)::int as count')),
   ])
@@ -54,7 +58,7 @@ expenses.get('/expenses', h(async (req, res) => {
 
 expenses.get('/expenses/export.csv', h(async (req, res) => {
   await must(req, 'export_data')
-  const { q } = filtered(req)
+  const { q } = await filtered(req)
   const rows = await q.select('e.*', req.db.raw("coalesce(c.name, e.category, '') as category_name")).orderBy('e.spent_on')
   res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="expenses.csv"')
   res.send(csv([['Date', 'Category', 'Description', 'Amount (INR)', 'Payment method', 'Notes'], ...rows.map(r => [r.spent_on, r.category_name, r.title, rupees(r.amount), r.mode, r.notes])]))
@@ -99,7 +103,7 @@ expenses.post('/expenses/attachment', raw({ type: '*/*', limit: '6mb' }), h(asyn
 }))
 
 // Recurring expenses (rent etc.): created automatically each month by the scheduler.
-expenses.get('/expenses/recurring', h(async (req, res) => { res.json({ recurring: await req.db('recurring_expenses').where({ shop_id: req.auth.shopId }).orderBy('day_of_month') }) }))
+expenses.get('/expenses/recurring', h(async (req, res) => { await must(req, 'manage_expenses'); res.json({ recurring: await req.db('recurring_expenses').where({ shop_id: req.auth.shopId }).orderBy('day_of_month') }) }))
 expenses.post('/expenses/recurring', h(async (req, res) => {
   await must(req, 'manage_expenses')
   const b = parse(z.object({ categoryName: z.string().trim().min(1).max(60), title: z.string().trim().min(1).max(200), amountPaise: paise.refine(v => v > 0), dayOfMonth: z.number().int().min(1).max(28) }), req.body)
