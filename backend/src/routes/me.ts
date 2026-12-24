@@ -8,6 +8,7 @@ import { mails, sendMail } from '../mail'
 import { issueCode } from './auth'
 import { email, h, httpError, id, mobile, parse } from '../util'
 import { db } from '../db'
+import { TEAM_MIN_PAISE, teamOn } from './team'
 import { config } from '../config'
 import { sameHash, tokenHash } from '../security'
 
@@ -21,7 +22,8 @@ me.get('/me', h(async (req, res) => {
   ])
   const permissions = Object.fromEntries(await Promise.all(PERMISSIONS.map(async p => [p, await can(req, p)])))
   const modules = Object.fromEntries(MODULES.map(m => [m, moduleOn(shop.modules, m)]))
-  res.json({ user, role: req.auth.role, shop, permissions, modules, access: req.auth.access })
+  const team = { on: await teamOn(req.db, req.auth.shopId!, shop.modules), minPaise: TEAM_MIN_PAISE }
+  res.json({ user, role: req.auth.role, shop, permissions, modules, team, access: req.auth.access })
 }))
 
 me.put('/me', h(async (req, res) => {

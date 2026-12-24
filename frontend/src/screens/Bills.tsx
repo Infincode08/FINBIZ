@@ -4,7 +4,7 @@ import { download, post, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { daysAgo, dmy, hm, rs, toPaise, today, modeName } from '../lib/money'
-import { isNative, printBytes, saveFile, savedPrinter, share } from '../lib/native'
+import { isNative, printBytes, savedPrinter, share, whatsappFile } from '../lib/native'
 import { billPdf } from '../lib/labels'
 import { escpos, receiptText, waLink } from '../lib/receipt'
 import { Btn, Card, Chip, Confirm, Empty, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Sheet, Spinner, Sum, Tabs, toast, useAction, errMsg } from '../ui'
@@ -38,8 +38,8 @@ export function BillDetail() {
   const due = b.total - b.amount_paid
   const text = receiptText(d.data, 32).join('\n')
   const doPrint = async () => { const w = shop.invoice_size === '80mm' ? 48 : 32; await p.run(() => printBytes(escpos(receiptText(d.data, w))), t('Sent to printer')) }
-  // WhatsApp gets the bill as a PDF. Android lets an app hand a file only to WhatsApp's share screen, so the shopkeeper picks the chat there.
-  const doPdf = async () => { try { await saveFile(`${b.bill_no}.pdf`, await billPdf(d.data)) } catch (e: any) { if (e?.name !== 'AbortError') toast(errMsg(e), true) } }
+  // WhatsApp opens on the customer's chat with the bill PDF attached; the shopkeeper only taps send.
+  const doPdf = async () => { try { await whatsappFile(`${b.bill_no}.pdf`, await billPdf(d.data), b.customer_whatsapp || b.customer_mobile, `${shop.name}: ${b.bill_no}`) } catch (e: any) { if (e?.name !== 'AbortError') toast(errMsg(e), true) } }
   const doShare = async () => { try { await share(text, b.bill_no) } catch (e: any) { if (e?.name !== 'AbortError') toast(errMsg(e), true) } }
   const live = b.status === 'active', cell = 'py-2 align-top'
   return (

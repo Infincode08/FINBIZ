@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { useNavigate } from 'react-router-dom'
 import { useI18n } from '../lib/i18n'
+import { rs } from '../lib/money'
 import { useKept } from '../lib/kept'
 import { Btn, Card, Chip, Empty, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Switch, TextBtn, toast, useAction, errMsg } from '../ui'
 
@@ -10,10 +12,17 @@ const LABEL: Record<string, string> = { create_bill: 'Create bills', edit_price:
 
 export default function Team() {
   const { t } = useI18n(); const { me, readOnly } = useAuth()
-  const d = useApi(me?.role === 'owner' ? '/team' : null), pm = useApi(me?.role === 'owner' ? '/permissions' : null)
+  const nav = useNavigate(), locked = me?.team?.on === false
+  const d = useApi(me?.role === 'owner' && !locked ? '/team' : null), pm = useApi(me?.role === 'owner' && !locked ? '/permissions' : null), sub = useApi(locked ? '/subscription' : null)
   const [add, setAdd] = useState(false), [role, setRole] = useState<'manager' | 'cashier' | 'staff'>('cashier')
   const a = useAction()
   if (me?.role !== 'owner') return <Page title={t('Team')} back="/more"><Empty icon="lock" text="Only the shop owner manages the team." /></Page>
+  if (locked) {
+    const plans = (sub.data?.plans ?? []).filter((p: any) => p.price_paise >= me!.team!.minPaise)
+    return <Page title={t('Team & permissions')} back="/more"><Card><Empty icon="lock" text="Give your staff their own sign-in and choose what each role can do. This comes with a bigger plan." action={<>
+      {plans.length > 0 && <p className="text-[15px] font-medium text-slate-800">{t('Available in')}: {plans.map((p: any) => `${p.name} (${rs(p.price_paise)})`).join(', ')}</p>}
+      <Btn onClick={() => nav('/subscription')}>{t('See plans')}</Btn></>} /></Card></Page>
+  }
   const allowed = (r: string, p: string) => pm.data?.permissions.find((x: any) => x.role === r && x.permission === p)?.allowed ?? false
   const flip = async (p: string, v: boolean) => { try { await put('/permissions', { permissions: [{ role, permission: p, allowed: v }] }); pm.reload() } catch (e) { toast(errMsg(e), true) } }
   return (

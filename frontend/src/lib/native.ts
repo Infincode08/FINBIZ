@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { ApiError } from './api'
 
 export const isNative = Capacitor.isNativePlatform()
@@ -50,19 +50,29 @@ export async function share(text: string, title = 'Bill') {
   await navigator.clipboard?.writeText(text)
 }
 
+async function cacheFile(name: string, data: Blob) {
+  const { Filesystem, Directory } = await import('@capacitor/filesystem')
+  const base64 = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(data) })
+  // Bill numbers look like INV2026-27/0001: a '/' would make a folder that does not exist, and the save fails.
+  return (await Filesystem.writeFile({ path: name.replace(/[\\/:*?"<>|]/g, '-'), data: base64, directory: Directory.Cache })).uri
+}
+const shareFile = async (name: string, uri: string) => { const { Share } = await import('@capacitor/share'); await Share.share({ title: name, dialogTitle: name, files: [uri] }).catch(unlessCancelled) }
+
 /** Give a file to the person: a browser downloads it; a phone opens the share sheet (save to Files or Drive, WhatsApp, print). */
 export async function saveFile(name: string, data: Blob) {
-  if (isNative) {
-    const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')])
-    const base64 = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(data) })
-    // Bill numbers look like INV2026-27/0001: a '/' would make a folder that does not exist, and the save fails.
-    const { uri } = await Filesystem.writeFile({ path: name.replace(/[\\/:*?"<>|]/g, '-'), data: base64, directory: Directory.Cache })
-    await Share.share({ title: name, dialogTitle: name, files: [uri] }).catch(unlessCancelled)
-    return
-  }
+  if (isNative) return shareFile(name, await cacheFile(name, data))
   const url = URL.createObjectURL(data), a = document.createElement('a')
   a.href = url; a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+
+const WaShare = registerPlugin<{ send(o: { path: string; phone: string; text: string }): Promise<void> }>('WaShare')
+/** Android: opens WhatsApp on this customer's chat with the file attached, so only send is left. Falls back to the share
+ * sheet on app builds from before this existed, without WhatsApp, or on iPhone. */
+export async function whatsappFile(name: string, data: Blob, phone: string | undefined, text: string) {
+  if (Capacitor.getPlatform() !== 'android') return saveFile(name, data)
+  const path = await cacheFile(name, data)
+  try { await WaShare.send({ path, phone: phone ?? '', text }) } catch (e) { console.warn('WhatsApp direct send failed', e); await shareFile(name, path) }
 }
 
 /** Open a link in the system browser (payment page, WhatsApp). */

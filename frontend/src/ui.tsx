@@ -88,9 +88,11 @@ export function Btn({ variant = 'primary', busy, className = '', children, ...p 
 }
 const input = (error?: string) => `h-12 w-full rounded-lg border bg-white px-3 ${error ? 'border-red-600' : 'border-slate-300'} focus:border-brand focus:ring-1 focus:ring-brand disabled:bg-slate-100 disabled:text-slate-600`
 export function Field({ label, error, hint, ...p }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string }) {
-  const t = useT()
+  const t = useT(), [show, setShow] = useState(false), pw = p.type === 'password'
   return <label className="mb-4 block"><span className="mb-1 block text-sm font-medium text-slate-700">{t(label)}</span>
-    <input {...p} className={input(error)} />
+    {pw ? <span className="relative block"><input {...p} type={show ? 'text' : 'password'} className={`${input(error)} pr-12`} />
+      <button type="button" onClick={() => setShow(!show)} aria-label={t(show ? 'Hide password' : 'Show password')} aria-pressed={show} className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-slate-500"><Icon n={show ? 'visibility_off' : 'visibility'} className="text-[22px]" /></button></span>
+      : <input {...p} className={input(error)} />}
     {hint && !error && <span className="mt-1 block text-[13px] text-slate-500">{t(hint)}</span>}{error && <span className="mt-1 block text-[13px] font-medium text-red-700">{t(error)}</span>}</label>
 }
 export function Select({ label, error, children, ...p }: SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string }) {

@@ -363,3 +363,18 @@ describe('team invite', () => {
     await api().get('/api/team').set(auth(l.body.token)).expect(403)
   })
 })
+
+describe('team needs a plan above ₹1,000', () => {
+  test('a ₹499 plan locks team management; a ₹1,399 plan opens it', async () => {
+    const s = await newShop(); const H = auth(s.token)
+    const pay = (paise: number, at: string) => sys(k => k('payment_requests').insert({ shop_id: s.shopId, amount_paise: paise, duration_days: 30, utr: randomUUID().slice(0, 12), status: 'approved', approved_amount_paise: paise, reviewed_at: k.raw(at) }))
+    await sys(k => k('shops').where({ id: s.shopId }).update({ modules: '{}' })) // undo the test helper's override
+    await pay(49900, "now() - interval '1 day'")
+    expect((await api().get('/api/me').set(H)).body.team).toEqual({ on: false, minPaise: 100000 })
+    expect((await api().post('/api/team').set(H).send({ name: 'Ravi', email: 'ravi-plan@shop.test', role: 'cashier' }).expect(403)).body.code).toBe('PLAN_REQUIRED')
+    await api().get('/api/team').set(H).expect(403)
+    await pay(139900, 'now()')
+    expect((await api().get('/api/me').set(H)).body.team.on).toBe(true)
+    await api().post('/api/team').set(H).send({ name: 'Ravi', email: 'ravi-plan@shop.test', role: 'cashier' }).expect(201)
+  })
+})
