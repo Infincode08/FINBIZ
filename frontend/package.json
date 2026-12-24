@@ -22,6 +22,7 @@
     "@capacitor/filesystem": "^9.0.0",
     "@capacitor/push-notifications": "^9.0.2",
     "@capacitor/share": "^9.0.2",
+    "@capgo/capacitor-updater": "^9.1.9",
     "@fontsource-variable/anek-devanagari": "^5.3.1",
     "@fontsource-variable/anek-latin": "^5.3.1",
     "@types/qrcode": "^1.5.6",

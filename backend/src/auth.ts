@@ -34,7 +34,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       shopName: s.shop_name, timezone: s.timezone ?? 'Asia/Kolkata', modules: s.modules ?? {},
       access: s.shop_id ? shopAccess(s) : { level: 'blocked', reason: 'no_subscription', expiresAt: null, daysLeft: null },
     }
-    if (Date.now() - +new Date(s.last_seen_at) > 10 * 60000) db('sessions').where({ id: s.session_id }).update({ last_seen_at: db.fn.now() }).catch(() => {})
+    // A kept sign-in slides: it ends only after rememberDays without opening the app.
+    if (Date.now() - +new Date(s.last_seen_at) > 10 * 60000) db('sessions').where({ id: s.session_id }).update({ last_seen_at: db.fn.now(), expires_at: db.raw('case when remember then now() + make_interval(days => ?) else expires_at end', [config.rememberDays]) }).catch(() => {})
     next()
   } catch (e) { next(e) }
 }

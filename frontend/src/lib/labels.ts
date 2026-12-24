@@ -1,6 +1,6 @@
 import QRCode from 'qrcode'
 import { rs } from './money'
-import { ESC_CUT, ESC_INIT, ascii } from './receipt'
+import { ESC_CUT, ESC_INIT, ascii, receiptText, type BillDetail } from './receipt'
 
 export type Label = { name: string; sku?: string | null; pricePaise: number; payload: string }
 
@@ -71,4 +71,18 @@ export function wrap(s: string, room: number, width: (s: string) => number): str
   const out: string[] = []
   for (const w of s.split(/\s+/)) { const last = out.at(-1); if (last !== undefined && width(`${last} ${w}`) <= room) out[out.length - 1] = `${last} ${w}`; else out.push(w) }
   return out
+}
+
+/** The bill as an A4 PDF: the receipt text drawn as a picture, so ₹ and Hindi names show without an embedded font. */
+export async function billPdf(d: BillDetail): Promise<Blob> {
+  const W = 1240, H = 1754, rows = receiptText(d, 42), per = 52, pages = [] // A4 at 150 dpi
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
+  const c = cv.getContext('2d')!; c.textBaseline = 'top'
+  for (let p = 0; p * per < rows.length; p++) {
+    c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.fillStyle = '#000'
+    rows.slice(p * per, p * per + per).forEach((r, i) => { c.font = `${i === 0 && p === 0 ? 'bold ' : ''}26px "Courier New", monospace`; c.fillText(r, 140, 90 + i * 30) })
+    const blob = await new Promise<Blob | null>(ok => cv.toBlob(ok, 'image/jpeg', 0.9))
+    pages.push({ jpeg: new Uint8Array(await blob!.arrayBuffer()), w: W, h: H })
+  }
+  return imagePdf(pages)
 }
