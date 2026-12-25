@@ -1,4 +1,4 @@
-import { isNative } from './native'
+import { isNative, stopAlerts } from './native'
 
 // The login token. On a phone it is kept encrypted (Android Keystore / iOS Keychain); a browser has only localStorage.
 // Screens read it synchronously, so it is held in memory and load() must finish before the first request.
@@ -21,5 +21,5 @@ export const token = {
   },
   get: () => mem,
   set(t: string) { mem = t; if (isNative) { localStorage.setItem(COPY, t); queue(async () => (await store()).setItem(KEY, t)) } else localStorage.setItem(KEY, t) },
-  clear() { mem = null; localStorage.removeItem(KEY); localStorage.removeItem(COPY); if (isNative) queue(async () => (await store()).removeItem(KEY)) },
+  clear() { stopAlerts(); mem = null; localStorage.removeItem(KEY); localStorage.removeItem(COPY); if (isNative) queue(async () => (await store()).removeItem(KEY)) },
 }

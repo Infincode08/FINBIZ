@@ -3,10 +3,11 @@ import { Component, StrictMode, useEffect, useState, type ReactNode } from 'reac
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './index.css'
-import { post } from './lib/api'
+import { apiBase, post } from './lib/api'
+import { token } from './lib/token'
 import { AuthProvider, useAuth } from './lib/auth'
 import { I18nProvider, useT } from './lib/i18n'
-import { isNative, registerPush } from './lib/native'
+import { isNative, registerPush, startAlerts } from './lib/native'
 import { Account, Automation, Backups, Help, Notifications, Printer } from './screens/Account'
 import { Forgot, Login, Register, Verify } from './screens/Auth'
 import { BillDetail, Bills } from './screens/Bills'
@@ -61,6 +62,7 @@ function Native() {
     })()
     return () => off?.()
   }, [nav, refresh])
+  useEffect(() => { if (me) startAlerts(token.get() ?? '', apiBase()).catch(e => console.warn('Alerts', e)) }, [me?.user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (me) registerPush((token, platform) => post('/devices', { token, platform })).catch(() => {}) }, [me?.user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
