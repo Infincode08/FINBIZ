@@ -25,7 +25,7 @@ export async function checkUpdate(): Promise<Update | null> {
   if ((cur.id === 'builtin' ? BUILD : cur.version) === latest.version) return null
   const want = latest.version
   const have = (await U.list()).bundles.find(b => b.version === want && (b.status === 'success' || b.status === 'pending'))
-  const b = have ?? await within(U.download({ url: BASE + 'web.zip', version: want }), 120000, 'The download took too long. Check the internet and try again.')
+  const b = have ?? await within(U.download({ url: apiBase() + '/api/app-update/web.zip', version: want }), 120000, 'The download took too long. Check the internet and try again.')
   return { kind: 'web', id: b.id }
 }
 export async function applyUpdate(id: string) {

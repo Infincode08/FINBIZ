@@ -44,12 +44,26 @@ app.get('/api/health', async (_req, res) => { await db.raw('select 1'); res.json
 // The phone app asks here for the newest screens (published by CI next to the test APK). GitHub's download link sends
 // no CORS headers, so the app cannot read it itself. Cached for 2 minutes.
 let latest: { at: number; body: unknown } | null = null
-app.get('/api/app-update', async (_req, res) => {
+async function latestRelease() {
   if (!latest || Date.now() - latest.at > 120000) {
     const r = await fetch('https://github.com/Infincode08/FINBIZ/releases/download/test-apk/latest.json', { signal: AbortSignal.timeout(10000) }).catch(() => null)
     if (r?.ok) latest = { at: Date.now(), body: await r.json().catch(() => null) }
   }
-  res.set('Cache-Control', 'no-store').json(latest?.body ?? {})
+  return (latest?.body ?? null) as { version?: string } | null
+}
+app.get('/api/app-update', async (_req, res) => { res.set('Cache-Control', 'no-store').json(await latestRelease() ?? {}) })
+// The new screens, handed on from the release. The phone's updater failed downloading from GitHub directly (a redirect to a
+// signed link), so the app downloads from here. Kept in memory per version (about 5 MB).
+let web: { v: string; zip: Buffer } | null = null
+app.get('/api/app-update/web.zip', async (_req, res) => {
+  const v = (await latestRelease())?.version
+  if (!v) return res.status(502).json({ error: 'The update is not available right now. Try again in a few minutes.' })
+  if (!web || web.v !== v) {
+    const r = await fetch('https://github.com/Infincode08/FINBIZ/releases/download/test-apk/web.zip', { signal: AbortSignal.timeout(60000) }).catch(() => null)
+    if (!r?.ok) return res.status(502).json({ error: 'The update is not available right now. Try again in a few minutes.' })
+    web = { v, zip: Buffer.from(await r.arrayBuffer()) }
+  }
+  res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'no-store' }).send(web.zip)
 })
 app.get('/api/app-config', (_req, res) => res.json({ testMode: config.testMode, ownerCodes: config.ownerCodes }))
 // Test deployments only (TEST_MODE=1): the app shows the emailed code on screen because no email provider is connected.
