@@ -115,6 +115,15 @@ export async function printBytes(data: Uint8Array) {
   } finally { await BleClient.disconnect(p.id).catch(() => {}) }
 }
 
+const Alerts = registerPlugin<{ ask(): Promise<{ granted: boolean }>; start(o: { token: string; apiBase: string }): Promise<void>; stop(): Promise<void> }>('Alerts')
+/** Android system pop-ups for shop alerts: asks permission once, then the phone checks the server in the background (about every 15 minutes, as Android allows).
+ * shortcut: not instant; real push needs a Firebase project (FCM_SERVICE_ACCOUNT_B64 and google-services.json). */
+export async function startAlerts(token: string, apiBase: string) {
+  if (Capacitor.getPlatform() !== 'android') return
+  if ((await Alerts.ask()).granted) await Alerts.start({ token, apiBase })
+}
+export const stopAlerts = () => { if (Capacitor.getPlatform() === 'android') Alerts.stop().catch(() => {}) }
+
 /** Register for push after login. Skipped unless VITE_PUSH_ENABLED=1 because the native app crashes if Firebase is not configured. */
 export async function registerPush(send: (token: string, platform: string) => Promise<unknown>) {
   if (!isNative || import.meta.env.VITE_PUSH_ENABLED !== '1') return
