@@ -1,5 +1,5 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from './lib/api'
 import { useAuth } from './lib/auth'
 import { isDemo } from './lib/demo'
@@ -31,8 +31,9 @@ export function Page({ title, back, right, children, nav = true, tools, foot, he
   const t = useT()
   // Return to wherever the person came from; `back` is only the fallback when the screen was opened directly.
   const goBack = () => (window.history.state?.idx > 0 ? go(-1) : go(back!))
+  const swipe = useSwipeTabs(nav && !foot && !!me)
   return (
-    <div className="mx-auto flex min-h-full max-w-2xl flex-col">
+    <div className="mx-auto flex min-h-full max-w-2xl flex-col" {...swipe}>
       <header className="sticky top-0 z-30">
         <div className="bg-brand pt-safe text-white"><div className="flex h-14 items-center gap-1 px-4">
           {back && <button onClick={goBack} aria-label={t('Back')} className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg active:bg-white/10"><Icon n="arrow_back" /></button>}
@@ -61,6 +62,31 @@ function ReadOnlyBar() {
 
 const TABS = [['/', 'home', 'Home'], ['/stock', 'inventory_2', 'Stock'], ['/billing', 'add', 'New bill'], ['/customers', 'group', 'Customers'], ['/more', 'menu', 'More']] as const
 /** New bill sits in the middle, under the thumb: it is what the shop does all day. */
+/** Swipe sideways anywhere to move between the bottom-bar pages (New bill is an action, so it is skipped). Leaves alone
+ * anything that scrolls or is dragged sideways itself: tables, sliders, text boxes, open sheets. */
+const SWIPE = ['/', '/stock', '/customers', '/more']
+function useSwipeTabs(on: boolean) {
+  const go = useNavigate(), { pathname } = useLocation()
+  const [start, setStart] = useState<{ x: number; y: number } | null>(null)
+  const i = SWIPE.indexOf(pathname)
+  if (!on || i < 0) return {}
+  const sideways = (el: Element | null) => { for (; el && el !== document.body; el = el.parentElement) {
+    if (el.matches('input,textarea,select,[role=slider],[role=dialog],.fixed.inset-0,[data-noswipe]')) return true
+    if (el instanceof HTMLElement && el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true
+  } return false }
+  return {
+    onTouchStart: (e: React.TouchEvent) => setStart(e.touches.length === 1 && !sideways(e.target as Element) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null),
+    onTouchEnd: (e: React.TouchEvent) => {
+      const s = start; setStart(null)
+      if (!s) return
+      const dx = e.changedTouches[0].clientX - s.x, dy = e.changedTouches[0].clientY - s.y
+      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+      const to = SWIPE[i + (dx < 0 ? 1 : -1)]
+      if (to) go(to)
+    },
+  }
+}
+
 function BottomNav() {
   const t = useT(); const { can } = useAuth()
   const tabs = TABS.filter(x => x[0] !== '/billing' || can('create_bill'))
