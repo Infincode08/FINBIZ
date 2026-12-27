@@ -3,6 +3,7 @@ import { localDate } from '../util'
 import type { Entity, Kind, Label, Lang } from './mask'
 import { similar } from './mask'
 import type { Step } from './models'
+import { isHindi } from './words'
 
 // The assistant's read tools. Each reads through the app's own GET routes as the logged-in user, so permissions, modules and
 // figures are exactly those of the screens, and builds the answer from a template: no number ever comes from an AI.
@@ -34,6 +35,7 @@ function resolve(c: Ctx, who: string | null | undefined, kinds: Kind[]): Entity[
   const found = l.found.filter(e => kinds.includes(e.kind))
   if (found.length) return found
   const near = similar(l.raw, c.entities.filter(e => kinds.includes(e.kind)))
+  if (near.length === 1 && isHindi(l.raw) && l.raw.length > 8) return near // a long name only the script changed: ब्लू कॉटन कुर्ता
   if (near.length) throw choose(who, near)
   throw new NotFound(l.raw)
 }
@@ -147,7 +149,7 @@ const run: Record<Step['tool'], (s: Step, c: Ctx) => Promise<Answer>> = {
     const f = pick(s.filter, ['due', 'overdue', 'vip', 'regular', 'new', 'inactive', 'all'], 'all')
     if (f === 'due' || f === 'overdue') { // sorted by the oldest due date, with a total over everyone
       const x = await c.get('/khata/overdue'), l = x.customers.filter((r: any) => f === 'due' || r.overdue), sum = l.reduce((t: number, r: any) => t + r.balance, 0)
-      return { say: l.length ? tri(c.lang, `${l.length} customers owe ${rs(sum)}${f === 'overdue' ? ' past the due date' : ''}.`, `${l.length} ग्राहकों पर ${rs(sum)} ${f === 'overdue' ? 'का उधार देर से है' : 'उधार है'}।`, `${l.length} customers par ${rs(sum)} ${f === 'overdue' ? 'ka udhaar late hai' : 'udhaar hai'}.`) : tri(c.lang, 'No udhaar to collect.', 'वसूलने के लिए कोई उधार नहीं है।', 'Vasoolne ke liye koi udhaar nahi hai.'),
+      return { say: l.length ? tri(c.lang, `${l.length} ${l.length === 1 ? 'customer owes' : 'customers owe'} ${rs(sum)}${f === 'overdue' ? ' past the due date' : ''}.`, `${l.length} ${l.length === 1 ? 'ग्राहक' : 'ग्राहकों'} पर ${rs(sum)} ${f === 'overdue' ? 'का उधार देर से है' : 'उधार है'}।`, `${l.length} ${l.length === 1 ? 'customer' : 'customers'} par ${rs(sum)} ${f === 'overdue' ? 'ka udhaar late hai' : 'udhaar hai'}.`) : tri(c.lang, 'No udhaar to collect.', 'वसूलने के लिए कोई उधार नहीं है।', 'Vasoolne ke liye koi udhaar nahi hai.'),
         card: { title: f === 'due' ? 'Udhaar to collect' : 'Overdue', link: `/customers?segment=${f}`, stats: [{ label: 'Total udhaar', paise: sum, tone: sum ? 'red' : 'green' }], total: l.length,
           rows: l.slice(0, 10).map((r: any) => ({ title: r.name, sub: day(r.oldest_due, c), paise: r.balance, tone: r.overdue ? 'red' : 'amber', link: `/customers/${r.id}` })) } }
     }
@@ -242,6 +244,15 @@ const run: Record<Step['tool'], (s: Step, c: Ctx) => Promise<Answer>> = {
   },
 }
 const stockRow = (i: any) => ({ title: i.name, sub: i.sku ?? undefined, text: i.stock, tone: i.stock <= 0 ? 'red' as const : i.stock <= i.low_stock_at ? 'amber' as const : undefined, link: `/stock/${i.id}` })
+
+/** Aloud, "3 customers owe" is only half an answer: the first names are said too. The rest is on the screen. */
+export function firstNames(s: Step, a: Answer, lang: Lang) {
+  if (!a.card || !(s.tool === 'suppliers' || (s.tool === 'customers' && ['due', 'overdue'].includes(s.filter ?? '')) || (s.tool === 'stock' && !s.who && ['low', 'out'].includes(s.filter ?? '')))) return a.say
+  const rows = a.card.rows.filter(r => r.paise !== 0), rest = (s.tool === 'suppliers' ? rows.length : a.card.total ?? 0) - 3
+  if (!rows.length) return a.say
+  const list = rows.slice(0, 3).map(r => (r.paise ? `${r.title} ${rs(r.paise)}` : r.title)).join(', ')
+  return `${a.say} ${tri(lang, `${list}${rest > 0 ? ` and ${rest} more` : ''}.`, `${list}${rest > 0 ? ` और ${rest} और` : ''}।`, `${list}${rest > 0 ? ` aur ${rest} aur` : ''}.`)}`
+}
 
 /** Runs one step. Choose passes through (the person must pick); what is missing or not allowed becomes a sentence. */
 export async function runStep(s: Step, c: Ctx): Promise<Answer> {
