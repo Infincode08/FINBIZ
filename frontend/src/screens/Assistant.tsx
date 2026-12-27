@@ -14,7 +14,7 @@ type Info = { title: string; name?: string; link?: string; stats: (Value & { lab
 type Choice = { label: string; options: { id: string; name: string; kind: string; hint?: string }[] }
 type Mode = 'text' | 'voice'
 type Reply = { lang: 'en' | 'hi' | 'hinglish'; heard: string; chat?: 'hello' | 'thanks' | 'help' | 'repeat' | 'stop' | 'aside'; text: string; cards: Info[]; choice?: Choice; plan?: unknown; focus?: { kind: string; id: number } | null; left: number;
-  /** Work written down but not done. `ready`: only a yes is missing. */ draft?: { offer?: boolean } | null; ready?: boolean; /** WhatsApp with the message typed in. */ open?: string }
+  /** Work written down but not done. `ready`: only a yes is missing. */ draft?: { offer?: boolean } | null; ready?: boolean; /** WhatsApp with the message typed in, or the phone's dialler. */ open?: string }
 export type Turn = { q: string; focus?: Reply['focus']; picks?: Record<string, string>; reply?: Reply; error?: string }
 export type AskOptions = { at?: number; pick?: { plan: unknown; picks: Record<string, string> }; also?: string[]; /** A button under a draft was tapped. */ decide?: 'yes' | 'no' }
 export type Ask = (question: string, how: Mode, o?: AskOptions) => Promise<Turn | null>
@@ -62,7 +62,7 @@ export default function Assistant() {
     {x.reply.choice && <Card className="mb-3 py-0">{x.reply.choice.options.map(o => <button key={o.id} type="button" disabled={busy} onClick={() => again({ at: i, pick: { plan: x.reply!.plan, picks: { ...x.picks, [x.reply!.choice!.label]: o.id } } })}
       className="flex min-h-14 w-full items-center gap-3 border-b border-slate-200 text-left last:border-0 active:bg-slate-50"><span className="min-w-0 flex-1 truncate font-medium">{o.name}</span><span className="text-sm text-slate-500">{t(o.kind[0].toUpperCase() + o.kind.slice(1))}{o.hint && ` ${o.hint}`}</span></button>)}</Card>}
     {x.reply.cards.map((c, j) => <Answer key={j} c={c} />)}
-    {x.reply.open && <Btn variant="green" className="mb-3 w-full" onClick={() => openChat(x.reply!.open!)}>{t('Open WhatsApp')}</Btn>}
+    {x.reply.open && <Btn variant="green" className="mb-3 w-full" onClick={() => openChat(x.reply!.open!)}>{t(x.reply.open.startsWith('tel:') ? 'Call' : 'Open WhatsApp')}</Btn>}
     {i === turns.length - 1 && x.reply.draft && (x.reply.ready || x.reply.draft.offer) && <div className="mb-3 flex gap-3">
       <Btn variant="ghost" className="flex-1" disabled={busy} onClick={() => again({ decide: 'no' }, t('No'))}>{t('No')}</Btn><Btn className="flex-1" disabled={busy} onClick={() => again({ decide: 'yes' }, t('Yes'))}>{t('Yes')}</Btn></div>}
   </>
@@ -76,7 +76,7 @@ export default function Assistant() {
       {off}
       {turns.length === 0 && <div className="mb-6">
         <h2 className="text-lg font-semibold">{t('Ask in Hindi, English or both')}</h2>
-        <p className="mb-4 mt-1 text-[15px] text-slate-600">{t('Try a customer’s name, a product, or one of these. It can also write a WhatsApp message, a payment, an expense or stock. Nothing is saved without your yes.')}</p>
+        <p className="mb-4 mt-1 text-[15px] text-slate-600">{t('Try a customer’s name, a product, or one of these. It can also make a bill, write a WhatsApp message, or note a payment, udhaar, expense, salary or attendance. Nothing is saved without your yes.')}</p>
         <div className="flex flex-col items-start gap-2">{TRY.map(x => <button key={x} type="button" onClick={() => ask(t(x), 'text')} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-left text-[15px] font-medium text-brand active:bg-slate-100">{t(x)}</button>)}</div>
       </div>}
       <div role="log" aria-live="polite">{turns.map((x, i) => <div key={i} ref={i === turns.length - 1 ? last : undefined} className="mb-6 scroll-mt-28">
@@ -97,7 +97,7 @@ function Answer({ c }: { c: Info }) {
   const more = (c.total ?? 0) - c.rows.length
   return <Card className="mb-3 py-3">
     {c.link ? <Link to={c.link} className="flex min-h-11 items-center gap-2">{head}</Link> : <div className="flex min-h-11 items-center">{head}</div>}
-    {c.stats.length > 0 && <dl className="mt-2 grid grid-cols-2 gap-3 border-t border-slate-200 pt-3">{c.stats.map((s, i) => <div key={i} className="min-w-0"><dt className="truncate text-[13px] text-slate-500">{t(s.label)}</dt><dd className={`tnum break-words font-semibold ${s.tone ? TONE[s.tone] : ''}`}>{val(s)}</dd></div>)}</dl>}
+    {c.stats.length > 0 && <dl className="mt-2 grid grid-cols-2 gap-3 border-t border-slate-200 pt-3">{c.stats.map((s, i) => <div key={i} className="min-w-0"><dt className="truncate text-[13px] text-slate-500">{t(s.label)}</dt><dd className={`tnum break-words font-semibold ${s.tone ? TONE[s.tone] : ''}`}>{typeof s.text === 'string' ? t(s.text) : val(s)}</dd></div>)}</dl>}
     {c.note && <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-green-50 p-3 text-[15px]">{c.note}</p>}
     {c.rows.length > 0 && <ul className="mt-3 border-t border-slate-200">{c.rows.map((r, i) => {
       const line = <><span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-medium">{t(r.title)}</span>{r.sub && <span className="block truncate text-sm text-slate-500">{t(r.sub)}</span>}</span><span className={`tnum shrink-0 font-semibold ${r.tone ? TONE[r.tone] : ''}`}>{typeof r.text === 'string' ? t(r.text) : val(r)}</span></>

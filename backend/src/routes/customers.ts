@@ -27,7 +27,7 @@ customers.get('/customers', h(async (req, res) => {
   if (seg === 'new') q.whereRaw("created_at > now() - interval '30 days'")
   if (seg === 'inactive') q.whereRaw("last_visit < now() - interval '60 days'")
   const [rows, totals, found] = await Promise.all([
-    q.clone().orderByRaw('last_visit desc nulls last').orderBy('id').limit(limit).offset(offset),
+    q.clone().orderByRaw(req.query.sort === 'spent' ? 'spent desc' : req.query.sort === 'balance' ? 'balance desc' : 'last_visit desc nulls last').orderBy('id').limit(limit).offset(offset),
     k.from(stats(k, sid).as('s')).first(k.raw('count(*)::int as customers'), k.raw('coalesce(sum(greatest(balance,0)),0)::bigint as udhaar')),
     q.clone().count<{ n: number }[]>('* as n').first(),
   ])

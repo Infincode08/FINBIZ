@@ -70,11 +70,11 @@ check: चेक|jaanch
 find: search सर्च फाइंड|dhundo khojo dhundho dhoondo dhundna
 me: i us we मी|mujhe mujhko hum hame humein main maine humne mereko meko mujhse hume humko hamko hamen merese main
 my: mine our माय|mera meri mere hamara hamari hamare apna apni apne
-of: for with by at on in ऑफ about|ka ki ke ko mein par pe liye wala wale wali kaa per pe baare bare liye ne paas
+of: for with by at on in ऑफ about|ka ki ke ko mein par pe liye wala wale wali kaa per pe baare bare liye ne paas walon waalon
 from: |se
 to: |tak
 the: a an द
-is: are was were be been am has have had did does इज आर got get|hai hain tha thi the ho hua hui hue raha rahi rahe gaya gayi gaye kiya kiye huye huyi hun thaa raho karo karna karne karke kar karta karte karti kare karu karun karni kari karein liya lia li
+is: are was were be been am has have had did does इज आर got get|hai hain tha thi the ho hua hui hue raha rahi rahe gaya gayi gaye kiya kiye huye huyi hun thaa raho karo karna karne karke kar karta karte karti kare karu karun karni kari karein liya lia li laga lagao lagana lagwao karwa
 and: also plus एंड|aur or bhi tatha
 or: ऑर|ya
 list: लिस्ट|soochi suchi
@@ -89,7 +89,7 @@ how: हाउ|kaise kaisa kaisi kese
 howmuch: much many count number मच मेनी|kitna kitni kitne ginti kitnaa ketna ketne kitno
 please: kindly प्लीज प्लीज़|kripya na zara jara
 all: every each entire ऑल everyone everything|sab sabhi saare sara sari sabka sabhee sabko sabke sabki
-full: complete whole detailed फुल|poora pura puri pure poori poore puraa
+full: complete whole detailed फुल clear|poora pura puri pure poori poore puraa chukta
 details: detail info information profile record records डिटेल डिटेल्स इनफार्मेशन|jaankari jankari vivaran detel jaankaari jankaari
 account: ledger history statement अकाउंट|hisaab hisab khata khaata lekha len-den hisaab-kitab kitab khate
 total: टोटल overall altogether|kul total milakar milake
@@ -118,21 +118,22 @@ september: sep sept|sitambar
 october: oct|aktubar
 november: nov|navambar
 december: dec|disambar
-sales: sale sell sold selling sel turnover सेल सेल्स सेलिंग|bikri bikree becha bechi beche bikne bikna bikta bikte bika biki bike bikree bechaa bechne bikte bikaa bikaya बिका बिके bik
+sales: sale sell sold selling sel turnover सेल सेल्स सेलिंग|bikri bikree becha bechi beche bikne bikna bikta bikte bika biki bike bikree bechaa bechne bikte bikaa bikaya बिका बिके bik bechun bech bechdi
 business: बिजनेस बिज़नेस|dhandha dhanda karobar vyapar dhande haal kaamkaaj
 profit: margin profits earning earnings प्रॉफिट earn earned|munafa munaafa kamai kamaai faayda fayda labh kamaya kamaye kamayi kamaaya bachat munafe
-loss: लॉस|nuksan nuksaan ghata nuksaan
+loss: लॉस|nuksan nuksaan ghata ghate
 compare: comparison versus vs than difference change growth trend कंपेयर|tulna mukable mukabale farq fark
 more: higher increase increased up मोर|zyada jyada jada badha badhi adhik bahut bohot
 less: lower decrease decreased down|kam ghata ghati kami
-best: top highest most popular बेस्ट टॉप मोस्ट|sabse achha accha
+best: top highest most popular बेस्ट टॉप मोस्ट|sabse achha accha bada badi बड़ा बड़ी
 worst: lowest least slow|dheema
 low: short shortage lo लो|thoda thodi thode
 finished: out over empty zero finish आउट|khatam khtm samapt khatm khatma samaapt
-left: remaining available|bacha bachi bache maujood bachaa bachaya bachti bachta
+left: remaining available|bacha bachi bache maujood bachaa bachaya bachti bachta padi pada pade पड़ा पड़ी पड़े
 stock: inventory stok quantity qty स्टॉक स्टोक|maal samaan saman saamaan godown godam
 item: items product products goods article articles aitam prodakt आइटम प्रोडक्ट|cheez chij cheezein vastu
-price: rate rates cost mrp value ret prais प्राइस रेट वैल्यू|daam dam keemat kimat bhav daamo
+price: rate rates mrp value ret prais प्राइस रेट वैल्यू|daam dam keemat kimat bhav daamo
+cost: कॉस्ट|laagat lagat
 category: categories type कैटेगरी|shreni prakar
 bill: bills invoice invoices receipt बिल इनवॉइस billing|bil bilon rasid raseed bile
 sent: |bheja bheje bheji
@@ -153,7 +154,7 @@ offer: offers discount discounts coupon coupons scheme ofar ऑफर डिस�
 active: running live|chalu chal
 expired: ended closed
 salary: wages sailri सैलरी|tankhwah tankhah vetan pagar tankha tanakhwah tankhaah
-attendance: present absent leave अटेंडेंस|hajiri haziri haajri
+attendance: present absent leave अटेंडेंस|hajiri haziri haajri chhutti chutti chuttiyan
 report: reports summary overview riport रिपोर्ट समरी|saaransh
 tax: gst जीएसटी taxes
 whatsapp: message messages msg vatsep व्हाट्सएप वॉट्सऐप व्हाट्सऐप मैसेज मेसेज मैसज massage msgs|sandesh
@@ -185,16 +186,16 @@ any: some people person anyone somebody|koi kuch kuchh kisi aisa aise aisi waisa
 able: could would should will shall may do does able|sakta sakte sakti sakun paunga hota hoti hote hoga hogi honge rakha
 work: working job|
 soon: almost|jaldi hone hona
-made: |bana bane bani
-toorder: reorder restock|mangwana mangwane mangwani mangana mangane kharidna kharidne kharidni
+made: |bana bane bani banaya banaye banayi
+toorder: reorder restock|mangwana mangwane mangwani mangana mangane kharidna kharidne kharidni mangwaun mangwaoon mangaun mangaoon
 okay: ओके ok yes yeah yep alright fine right ओक sure correct yup|haan han haa thik theek sahi bilkul zaroor pakka
-so: then well actually basically like hmm um uh uhh umm see there here you your let know|toh matlab yani yaani aap tum aapko aapke tumhare tujhe yahan yaha wahan waha hi
+so: then well actually basically like hmm um uh uhh umm see there here you your let know|toh matlab yani yaani aap tum aapko aapke tumhare tujhe yahan yaha wahan waha hi tumhara tumhari aapka aapki tera teri
 times: |baar
 repeat: again once pardon रिपीट अगेन|phir fir firse phirse dobara dubara dohrao wapas vapas
 send: भेज sending|bhejo bhej bhejna bhejdo bhejde bhejiye bhejwao bhejdijiye
 remind: reminder reminders रिमाइंडर|tagada takaza tagaada yaad
 advice: advise suggest suggestion suggestions recommend recommendation idea ideas tip tips plan strategy better improve सजेस्ट एडवाइस आइडिया प्लान|salah salaah sujhav behtar sudhar sudhaar tareeka tarika upay
-grow: growth grow expand boost ग्रो|badhana badhaana badhaun badhaoon badhane badhao badhani badhna badhega बढ़ाना बढ़ाऊँ बढ़ाने बढ़ाओ बढ़ना बढ़ाएँ बढ़ेगा
+grow: growth grow expand boost ग्रो|badhana badhaana badhaun badhaoon badhane badhao badhani badhna badhega बढ़ाना बढ़ाऊँ बढ़ाने बढ़ाओ बढ़ना बढ़ाएँ बढ़ेगा badhayen badhaye बढ़ाएं बढ़ाए
 future: next upcoming ahead फ्यूचर|aage aagey bhavishya agle agla agli
 problem: issue wrong risk doubt question questions reason प्रॉब्लम डाउट|samasya dikkat pareshani galti sawal sawaal wajah
 if: whether इफ|agar yadi
@@ -210,6 +211,13 @@ slow: |dheere mandi
 talk: friend feel tired happy sad worried|baat baatein thak thaka pareshan dost
 joke: funny story|chutkula kahani mazak
 you: yourself robot ai agent assistant bot|khud
+average: avg एवरेज औसत|ausat
+expensive: costly costliest|mehnga mehanga mehngi mehnge
+cheap: cheapest|sasta saste sasti
+crowd: rush रश|bheed
+without: minus excluding|nikaalkar nikaal nikaalke nikalkar
+percent: percentage परसेंट प्रतिशत|pratishat
+piece: pieces pcs pc kg kilo kilogram meter metre dozen|पीस किलो मीटर दर्जन darjan
 stop: bye goodbye exit quit close enough nothing स्टॉप बाय|bas band ruko ruk rukjao chup rehne rahne alvida chhodo
 `
 type Word = { word: string; hindi: boolean }
@@ -221,12 +229,14 @@ for (const line of LIST.trim().split('\n')) {
   en.split(' ').filter(Boolean).forEach(s => put(s, false)); hi.split(' ').filter(Boolean).forEach(s => put(s, true))
 }
 // One sound, two words: these are told apart by how they are written.
-const RAW: Record<string, string> = { nai: 'not', 'नई': 'new', kaam: 'work', 'काम': 'work', can: 'able', 'कैन': 'able', 'डू': 'able', 'हाउ': 'how', 'आई': 'me', 'ओव्स': 'udhaar', 'ओव': 'udhaar', bola: 'tell', 'बोला': 'tell', 'करण': '', 'मत': 'not', 'डाल': 'add', 'की': 'of', sau: 'hundred', 'सौ': 'hundred', saree: '', sarees: '', 'साड़ी': '', 'साड़ियाँ': '' } // Khan, Bhola and Karan are names; दाल (lentils) and मत/mat differ from डाल only in script; saree is not "saari" (all); डू is "do", not "due"
+const RAW: Record<string, string> = { nai: 'not', 'नई': 'new', kaam: 'work', 'काम': 'work', can: 'able', 'कैन': 'able', 'डू': 'able', 'हाउ': 'how', 'आई': 'me', 'ओव्स': 'udhaar', 'ओव': 'udhaar', bola: 'tell', 'बोला': 'tell', 'करण': '', 'मत': 'not', 'डाल': 'add', 'की': 'of', bhara: 'pay', bhar: 'pay', bharna: 'pay', 'भरा': 'pay', 'भर': 'pay', 'भरना': 'pay', 'नग': 'piece', number: 'number', 'नंबर': 'number', numbers: 'howmuch', call: 'call', 'कॉल': 'call', aana: 'collect', 'आना': 'collect', sau: 'hundred', 'सौ': 'hundred', saree: '', sarees: '', 'साड़ी': '', 'साड़ियाँ': '' } // Khan, Bhola and Karan are names; दाल (lentils) and मत/mat differ from डाल only in script; saree is not "saari" (all); डू is "do", not "due"
 const SPELLED = Object.fromEntries(Object.entries(RAW).map(([w, r]) => [w.normalize('NFC'), r]))
-const exact = (token: string): Word | undefined => { const r = SPELLED[token.toLowerCase().normalize('NFC')]; return r === undefined ? spelled(token) : r ? { word: r, hindi: !['able', 'how', 'me'].includes(r) } : undefined }
+const exact = (token: string): Word | undefined => { const r = SPELLED[token.toLowerCase().normalize('NFC')]; return r === undefined ? spelled(token) : r ? { word: r, hindi: !['able', 'how', 'me', 'number', 'call'].includes(r) } : undefined }
 const spelled = (token: string) => byNorm.get(norm(token)) ?? (isHindi(token) && key(token).length > 2 ? byKey.get(key(token)) : undefined)
 /** The dictionary word for a token, or undefined. Hindi script also matches without the unwritten "a" (कितना, kitna). An "s" at the end may be a plural. */
 export const known = (token: string) => exact(token) ?? (/[sस]$/i.test(token) && norm(token).length > 4 ? exact(token.replace(/(्?स|e?s)$/i, '')) ?? exact(token.slice(0, -1)) : undefined)
+/** Running costs of a shop, said without the word "expense": "bijli ka bill 500 bhara". */
+export const COSTS = /\b(?:kira(?:ya|aya)|rent|bijli|light bill|electricity|paani|pani|water|chai|tea|nashta|khana|petrol|diesel|bhada|transport|auto|courier|recharge|internet|wifi|safai|repair|packing|mithai)\b|किराया|बिजली|पानी|चाय|नाश्ता|खाना|पेट्रोल|डीज़ल|डीजल|भाड़ा|रिचार्ज|इंटरनेट|सफ़ाई|सफाई|मरम्मत|पैकिंग|मिठाई/i
 // Words a phone often gets wrong by one letter. Long ones only: a short one is too close to people's names (Uday, Munaf).
 const NEAR = [...byNorm].filter(([n, w]) => n.length > 5 && ['udhaar', 'sales', 'stock', 'profit', 'expense', 'customer', 'supplier', 'employee', 'item', 'purchase', 'salary', 'yesterday'].includes(w.word))
 export const nearly = (token: string) => { const n = norm(token); return n.length > 5 ? NEAR.find(([x]) => distance(n, x) === 1)?.[1] : undefined }

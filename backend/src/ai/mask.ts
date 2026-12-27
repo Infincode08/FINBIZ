@@ -65,6 +65,9 @@ export function mask(question: string, entities: Entity[], earlier: Record<strin
   return { text: words.join(' '), words, labels, lang: isHindi(question) && (hindiWords || dictWords < 3) ? 'hi' : hindiWords ? 'hinglish' : dictWords ? 'en' : null }
 }
 
+/** Records with every word of `raw` in their name: "kurta" is a category, and also part of "Red Silk Kurta". */
+export const having = (raw: string, entities: Entity[]) => { const want = tokens(raw).map(key); return entities.filter(e => { const k = tokens(e.name).map(key); return want.every(w => k.includes(w)) }) }
+
 /** Records whose name is spelled almost like `raw`: offered as "did you mean", never used silently. */
 export function similar(raw: string, entities: Entity[]) {
   const want = tokens(raw).map(key).join('')

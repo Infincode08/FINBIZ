@@ -89,7 +89,7 @@ export const stopListening = () => mic?.close()
 export const dropListening = () => mic?.drop()
 
 /** What a voice should say for an answer: amounts as words, lines as sentences. */
-export const spoken = (text: string, lang: 'en' | 'hi') => text.replace(/(-?)₹([\d,]+(?:\.\d+)?)/g, (_, minus, n) => `${minus && (lang === 'hi' ? 'माइनस ' : 'minus ')}${n.replace(/,/g, '')} ${lang === 'hi' ? 'रुपये' : 'rupees'}`).replace(/([.।?])?\n+/g, (_, end) => `${end ?? '.'} `)
+export const spoken = (text: string, lang: 'en' | 'hi') => text.replace(/(-?)₹([\d,]+(?:\.\d+)?)/g, (_, minus, n) => `${minus && (lang === 'hi' ? 'माइनस ' : 'minus ')}${n.replace(/,/g, '')} ${lang === 'hi' ? 'रुपये' : 'rupees'}`).replace(/(\d),(?=\d)/g, '$1').replace(/([.।?])?\n+/g, (_, end) => `${end ?? '.'} `)
 const tts = () => import('@capacitor-community/text-to-speech') // the module, not the plugin: a promise that resolves to a plugin calls its "then"
 /** Reads an answer aloud and resolves when it is finished; after `hush` it never does. */
 export async function speak(text: string, lang: 'en' | 'hi') {
