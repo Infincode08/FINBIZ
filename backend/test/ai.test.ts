@@ -50,7 +50,7 @@ describe('everyday questions need no AI, in three languages', () => {
     ['top selling products this month', 'report top_items'], ['sabse zyada bikne wala item', 'report top_items'], ['इस महीने सबसे ज़्यादा बिकने वाले प्रोडक्ट', 'report top_items'], ["yesterday's bills", 'bills yesterday'], ['aaj ke bill', 'bills today'],
     ['offers', 'offers'], ['staff list', 'employees'], ['supplier ko kitna dena hai', 'suppliers'], ['last backup', 'backups'], ['aaj ke token', null], ['whatsapp messages', 'whatsapp'],
     // anything with an extra meaningful word is left to the AI
-    ['ramesh sharma ke pichle mahine ke bill', null], ['customers who did not pay', null], ['compare sales with last month', null], ['ABC aur rohan ka udhaar', null], ['delete customer ABC', null], ['add expense 500', null],
+    ['ramesh sharma ke pichle mahine ke bill', null], ['customers who did not pay', 'customers due'], ['compare sales with last month', null], ['ABC aur rohan ka udhaar', null], ['delete customer ABC', null], ['add expense 500', null],
   ])('%s', (q, want) => { expect(steps(q)).toBe(want) })
   test('an English product name in Hindi script is offered as a match', () => { expect(similar('ब्लू कॉटन कुर्ता', E).map(e => e.name)).toEqual(['Blue Cotton Kurta']) })
   test('"his" means the person of the last answer', () => { expect(steps('uska udhaar kitna hai', { kind: 'customer', id: 6 })).toBe('profile LAST'); expect(steps('uska udhaar kitna hai')).toBe('customers due') })
@@ -102,7 +102,7 @@ describe('POST /ai/ask', () => {
     expect(r.choice.options.map((o: any) => [o.name, o.hint])).toEqual([['Ramesh Sharma', '••1111'], ['Ramesh Gupta', '••2222']])
     const p = (await ask('ramesh ka udhaar', { plan: r.plan, picks: { [r.choice.label]: r.choice.options[1].id } }).expect(200)).body
     expect(p.cards[0].name).toBe('Ramesh Gupta'); expect(sent).toHaveLength(0)
-    expect((await ask('customer Zubaida Khaan details').expect(200)).body.choice.options[0].name).toBe('Zubeida Khan') // spelled differently: asks, never assumes
+    expect((await ask('customer Zubela Khaan details').expect(200)).body.choice.options[0].name).toBe('Zubeida Khan') // spelled differently: asks, never assumes
     expect((await ask('customer Pintoo details').expect(200)).body.text).toContain('could not find "Pintoo"')
   })
   test.each(['report', 'customers', 'bills', 'stock', 'expenses', 'purchases', 'suppliers', 'offers', 'employees', 'whatsapp', 'tokens', 'qr', 'backups', 'today'])('tool %s works on a small shop, in every language', async tool => {
@@ -118,7 +118,7 @@ describe('POST /ai/ask', () => {
     expect(await say({ tool: 'report', filter: 'profit', period: 'today' })).toBe('Net profit today: ₹800, after ₹0 expenses.')
     expect(await say({ tool: 'bills', filter: 'unpaid' })).toBe('1 unpaid bills, ₹2,000.')
     expect(await say({ tool: 'bill', who: '1' })).toMatch(/^Bill .*0001: ₹2,000, ₹2,000 due\.$/)
-    expect(await say({ tool: 'customers', filter: 'due' })).toBe('1 customers owe ₹2,000.')
+    expect(await say({ tool: 'customers', filter: 'due' })).toBe('1 customer owes ₹2,000.')
     expect(await say({ tool: 'profile', who: 'CUSTOMER_9' })).toBe('Please say the name too.') // a label the AI made up
     reply = () => step({ tool: 'stock', who: 'CATEGORY_1', filter: 'all' }); expect((await ask('kurta stock compare').expect(200)).body.text).toMatch(/8 piece/)
   })
@@ -139,6 +139,13 @@ describe('POST /ai/ask', () => {
     const st = (await api().get('/api/ai/status').set(H).expect(200)).body; expect([st.left, st.voiceLeft]).toEqual([20, 24])
     expect((await ask('zubeida khan ka hisaab', { mode: 'voice' }).expect(200)).body.text).toContain('की ख़रीदारी')
     config.ai.voiceDaily = 1; expect((await ask('compare 7', { mode: 'voice' }).expect(429)).body.code).toBe('AI_LIMIT'); await ask('compare 7').expect(200)
+  })
+  test('voice: the best of what the phone may have heard is answered, and small talk needs no AI', async () => {
+    const say = async (question: string, alternatives: string[] = []) => (await ask(question, { mode: 'voice', alternatives }).expect(200)).body
+    expect(await say('Kis Kis Se udhari leni hai udhari')).toMatchObject({ lang: 'hi', text: '1 ग्राहक पर ₹2,000 उधार है। Zubeida Khan ₹2,000।' })
+    const r = await say('जुबेर का कान', ['जुबेदा खान का हिसाब', 'जुबैदा का']); expect([r.heard, r.cards[0].name]).toEqual(['जुबेदा खान का हिसाब', 'Zubeida Khan'])
+    expect((await say('नमस्ते')).chat).toBe('hello'); expect((await say('bas theek hai')).chat).toBe('stop'); expect(sent).toHaveLength(0)
+    reply = () => ({ plan: { steps: [] } }); expect((await say('compare 8 दुकान')).text).toContain('समझ नहीं पाया')
   })
   test('listen again: the recording goes to Groq only, is counted, and is given back when it fails', async () => {
     const stub = globalThis.fetch, got: { url: string; form: FormData }[] = []

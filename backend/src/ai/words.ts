@@ -30,7 +30,7 @@ function latin(word: string) {
 /** One spelling per sound: aa=a, ee=i, oo=u, sh=s, w=v, z=j, no aspirates, no doubled letters. */
 export const norm = (word: string) => (isHindi(word) ? latin(word) : word.normalize('NFKD').replace(/\p{M}/gu, '')).toLowerCase()
   .replace(/chh?/g, 'C').replace(/sh/g, 's').replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/w/g, 'v').replace(/z/g, 'j').replace(/c/g, 'k').replace(/C/g, 'c')
-  .replace(/([bgdjkt])h/g, '$1').replace(/ee|ie/g, 'i').replace(/oo|ou|ue/g, 'u').replace(/a+/g, 'a').replace(/ai/g, 'e').replace(/au/g, 'o').replace(/m(?=[pb])/g, 'n')
+  .replace(/([bgdjkt])h/g, '$1').replace(/ee|ie/g, 'i').replace(/oo|ou|ue/g, 'u').replace(/a+/g, 'a').replace(/ai|ei/g, 'e').replace(/au/g, 'o').replace(/m(?=[pb])/g, 'n')
   .replace(/(.)\1+/g, (m, ch) => (/\d/.test(ch) ? m : ch)).replace(/y$/, 'i')
 const LETTERS: [string, string][] = Object.entries({ a: 'ए', b: 'बी', c: 'सी', d: 'डी', e: 'ई', f: 'एफ', g: 'जी', h: 'एच', i: 'आई', j: 'जे', k: 'के', l: 'एल', m: 'एम', n: 'एन', o: 'ओ', p: 'पी', q: 'क्यू', r: 'आर', s: 'एस', t: 'टी', u: 'यू', v: 'वी', w: 'डब्ल्यू', x: 'एक्स', y: 'वाई', z: 'जेड' })
   .sort((a, b) => b[1].length - a[1].length)
@@ -62,49 +62,49 @@ export function distance(a: string, b: string) {
 // The only words that may leave this server in a question. Each line: the word that is sent, English spellings | Hindi spellings.
 // A word that is not here is replaced by a label before an AI provider sees the question, so never add a person's or product's name.
 const LIST = `
-show: display see view open|dikhao dikha dikhana dikhaiye dikhaye dekhna dekho dekhni
-tell: say explain|batao bata bataiye bataye btao batana bolo
-give:|do dedo dijiye de
-want: need|chahiye chaiye chahie chahta chahti
-check:|jaanch
-find: search|dhundo khojo
-me: i us we|mujhe mujhko hum hame humein main maine humne
-my: mine our|mera meri mere hamara hamari hamare apna apni apne
-of: for with by at on in|ka ki ke ko mein par pe liye wala wale wali
-from:|se
-to:|tak
-the: a an
-is: are was were be been am has have had did does|hai hain tha thi the ho hua hui hue raha rahi rahe gaya gayi gaye kiya kiye
-and: also plus|aur or bhi tatha
-or:|ya
-list:|soochi suchi
-not: no without|nahi nahin nai bina
-what: whats|kya
-which:|kaun kaunsa kaunsi konsa konsi kis
-who: whom whose|kisne kisko kiska kiski kiske kinka kinse kisse
-when:|kab
-where:|kahan kaha
-why:|kyun kyu kyon
-how:|kaise kaisa kaisi
-howmuch: much many count number|kitna kitni kitne ginti
-please: kindly|kripya
-all: every each entire|sab sabhi saare sara sari sabka
-full: complete whole detailed|poora pura puri pure poori poore
-details: detail info information profile record records|jaankari jankari vivaran detel
-account: ledger history statement|hisaab hisab khata khaata lekha len-den
-total:|kul total
-only: just|sirf keval bas
-he: she him her his their them they it its that|uska uski uske usko usne unka unki unke unko iska iski iske isko inka inki inke wo woh yeh ye us un
-now: current currently|abhi filhal
-today: todays|aaj aj
-yesterday:|kal
-daybefore:|parso parson
-this: |is
-last: previous past|pichla pichle pichli pichhle guzre
-week: weekly|hafta hafte hafto saptah
-month: monthly|mahina mahine maheene mahinay maah
-year: yearly annual|saal sal varsh
-day: days daily|din dino dinon roz rozana
+show: display see view open open शो ओपन|dikhao dikha dikhana dikhaiye dikhaye dekhna dekho dekhni dikhaao dikhaiyega dekhu dekhta dekhte dekh dikhado dikhado
+tell: say explain speak टेल|batao bata bataiye bataye btao batana bolo bol boliye bolna bolte bataiyega batado batadena batana bataye batae sunao suna sunna suno samjhao puchna poochna bole boli boliyega बोलिए
+give: गिव|do dedo dijiye de do dijiyega
+want: need नीड वांट require required|chahiye chaiye chahie chahta chahti chahie chaahiye chahenge
+check: चेक|jaanch
+find: search सर्च फाइंड|dhundo khojo dhundho dhoondo dhundna
+me: i us we मी|mujhe mujhko hum hame humein main maine humne mereko meko mujhse hume humko hamko hamen merese main
+my: mine our माय|mera meri mere hamara hamari hamare apna apni apne
+of: for with by at on in ऑफ about|ka ki ke ko mein par pe liye wala wale wali kaa per pe baare bare liye ne paas
+from: |se
+to: |tak
+the: a an द
+is: are was were be been am has have had did does इज आर got get|hai hain tha thi the ho hua hui hue raha rahi rahe gaya gayi gaye kiya kiye huye huyi hun thaa raho karo karna karne karke kar karta karte karti kare karu karun karni kari kardo karein liya lia li
+and: also plus एंड|aur or bhi tatha
+or: ऑर|ya
+list: लिस्ट|soochi suchi
+not: no without dont didnt doesnt havent hasnt|nahi nahin nai bina
+what: whats व्हाट वॉट|kya
+which: व्हिच|kaun kaunsa kaunsi konsa konsi kis konsi kaunse konse jis jo jin kin
+who: whom whose हू|kisne kisko kiska kiski kiske kinka kinse kisse kisko kisliye kinko kiseka jisne jiska jiski jisko jinka jinke jinko jinse jisse jinhone kinhone kiskaa किससे किसका किसको किसने
+when: |kab
+where: |kahan kaha
+why: |kyun kyu kyon
+how: हाउ|kaise kaisa kaisi kese
+howmuch: much many count number मच मेनी|kitna kitni kitne ginti kitnaa ketna ketne kitno
+please: kindly प्लीज प्लीज़|kripya na zara jara
+all: every each entire ऑल everyone everything|sab sabhi saare sara sari sabka sabhee sabko sabke sabki
+full: complete whole detailed फुल|poora pura puri pure poori poore puraa
+details: detail info information profile record records डिटेल डिटेल्स इनफार्मेशन|jaankari jankari vivaran detel jaankaari jankaari
+account: ledger history statement अकाउंट|hisaab hisab khata khaata lekha len-den hisaab-kitab kitab khate
+total: टोटल overall altogether|kul total milakar milake
+only: just|sirf keval
+he: she him her his their them they it its that|uska uski uske usko usne unka unki unke unko iska iski iske isko inka inki inke wo woh yeh ye us un vah vahi wahi yah yahi vo unhone inhone isne inne usi isi unse inse
+now: current currently|abhi filhal ab
+today: todays टुडे टुडेज todays|aaj aj
+yesterday: यस्टरडे येस्टरडे|kal
+daybefore: |parso parson
+this: दिस|is
+last: previous past लास्ट|pichla pichle pichli pichhle guzre pichhle pichhla pichhli pichale pichali aakhri akhri aakhiri
+week: weekly वीक|hafta hafte hafto saptah haftey
+month: monthly मंथ|mahina mahine maheene mahinay maah mahiney mahino
+year: yearly annual ईयर|saal sal varsh saalon
+day: days daily डे|din dino dinon roz rozana
 date: |tarikh taarikh tareekh
 january: jan|janvari
 february: feb|farvari
@@ -118,68 +118,80 @@ september: sep sept|sitambar
 october: oct|aktubar
 november: nov|navambar
 december: dec|disambar
-sales: sale sell sold selling sel turnover|bikri bikree becha bechi beche bikne bikna bikta bikte bika biki bike
-business: |dhandha dhanda karobar vyapar
-profit: margin profits earning earnings|munafa munaafa kamai kamaai faayda fayda labh
-loss: |nuksan nuksaan ghata
-compare: comparison versus vs than difference change growth trend|tulna mukable mukabale farq fark
-more: higher increase increased up|zyada jyada jada badha badhi adhik
-less: lower decrease decreased down|kam ghata ghati
-best: top highest most popular|sabse achha accha
+sales: sale sell sold selling sel turnover सेल सेल्स सेलिंग|bikri bikree becha bechi beche bikne bikna bikta bikte bika biki bike bikree bechaa bechne bikte bikaa bikaya बिका बिके
+business: बिजनेस बिज़नेस|dhandha dhanda karobar vyapar dhande haal kaamkaaj
+profit: margin profits earning earnings प्रॉफिट earn earned|munafa munaafa kamai kamaai faayda fayda labh kamaya kamaye kamayi kamaaya bachat munafe
+loss: लॉस|nuksan nuksaan ghata nuksaan
+compare: comparison versus vs than difference change growth trend कंपेयर|tulna mukable mukabale farq fark
+more: higher increase increased up मोर|zyada jyada jada badha badhi adhik bahut bohot
+less: lower decrease decreased down|kam ghata ghati kami
+best: top highest most popular बेस्ट टॉप मोस्ट|sabse achha accha
 worst: lowest least slow|dheema
-low: short shortage lo|thoda
-finished: out over empty zero finish|khatam khtm samapt
-left: remaining available|bacha bachi bache maujood
-stock: inventory stok quantity qty|maal samaan saman
-item: items product products goods article articles aitam prodakt|cheez chij cheezein vastu
-price: rate rates cost mrp value ret prais|daam dam keemat kimat bhav
-category: categories type|shreni prakar
-bill: bills invoice invoices receipt|bil bilon rasid raseed
+low: short shortage lo लो|thoda thodi thode
+finished: out over empty zero finish आउट|khatam khtm samapt khatm khatma samaapt
+left: remaining available|bacha bachi bache maujood bachaa bachaya bachti bachta
+stock: inventory stok quantity qty स्टॉक स्टोक|maal samaan saman saamaan godown godam
+item: items product products goods article articles aitam prodakt आइटम प्रोडक्ट|cheez chij cheezein vastu
+price: rate rates cost mrp value ret prais प्राइस रेट वैल्यू|daam dam keemat kimat bhav daamo
+category: categories type कैटेगरी|shreni prakar
+bill: bills invoice invoices receipt बिल इनवॉइस billing|bil bilon rasid raseed bile
 sent: |bheja bheje bheji
-customer: customers client clients buyer buyers kastamar kastomar|grahak graahak grahakon
-supplier: suppliers vendor vendors dealer saplayar|vyapari
-employee: employees staff worker workers team|karmchari karamchari naukar
-udhaar: due dues credit outstanding owe owes unpaid pending balance|udhar baki baaki bakaya bakaaya udhari
-overdue: late|der deri
-collect: recover receive received collection|vasool vasuli wasool lena lene mila mile aaya aaye
-pay: paid payment payments pement|diya diye dena dene bhugtan chukaya jama
-money: amount cash rupees rupee rs rakam|paisa paise rupaye rupay rupaya nakad naqad
+customer: customers client clients buyer buyers kastamar kastomar कस्टमर|grahak graahak grahakon graahako khariddar
+supplier: suppliers vendor vendors dealer saplayar सप्लायर|vyapari
+employee: employees staff worker workers team स्टाफ वर्कर एंप्लॉई|karmchari karamchari naukar karamchariyon naukro
+udhaar: due dues credit outstanding owe owes unpaid pending balance ड्यू पेंडिंग बैलेंस क्रेडिट ओज|udhar baki baaki bakaya bakaaya udhari udhaari udhaaree udhare udhaare udhar-bakaya dhari dhaari kudar udaar udaari udari bakaye bakaaye baqaya uddhar uddhari atka atke phasa fasa
+overdue: late ओवरड्यू|der deri
+collect: recover receive received collection कलेक्शन receivable|vasool vasuli wasool lena lene mila mile aaya aaye leni vasoolna vasoolni vasulna vasuli aayi milne milna milega milenge aayega aayenge aega aaenge आए आये आया मिले
+pay: paid payment payments pement पेमेंट पेड पे|diya diye bhugtan chukaya jama dia chukaye chukana chukane
+money: amount cash rupees rupee rs rakam मनी amounts|paisa paise rupaye rupay rupaya nakad naqad paiso paison rupaya rupiya rupye galla galle gulla
 upi: online
 card: 
 bank: 
-expense: expenses spend spent spending|kharcha kharch kharche kharchon
-purchase: purchases order orders bought buying|kharid kharida kharidi kharidari mangwaya
-offer: offers discount discounts coupon coupons scheme ofar|chhoot chhut
+expense: expenses spend spent spending एक्सपेंस एक्सपेंसेस|kharcha kharch kharche kharchon kharcho kharchaa kharche kharcho
+purchase: purchases order orders bought buying परचेज ऑर्डर buy|kharid kharida kharidi kharidari mangwaya kharidaa kharide mangaya mangwaye mangaye
+offer: offers discount discounts coupon coupons scheme ofar ऑफर डिस्काउंट|chhoot chhut
 active: running live|chalu chal
 expired: ended closed
-salary: wages sailri|tankhwah tankhah vetan pagar
-attendance: present absent leave|hajiri haziri haajri
-report: reports summary overview riport|saaransh
+salary: wages sailri सैलरी|tankhwah tankhah vetan pagar tankha tanakhwah tankhaah
+attendance: present absent leave अटेंडेंस|hajiri haziri haajri
+report: reports summary overview riport रिपोर्ट समरी|saaransh
 tax: gst
-whatsapp: message messages msg vatsep|sandesh
-token: tokens queue waiting tokan|kataar line
+whatsapp: message messages msg vatsep व्हाट्सएप वॉट्सऐप व्हाट्सऐप|sandesh
+token: tokens queue waiting tokan टोकन|kataar line
 qr: barcode code label labels
-backup: backups baikap
+backup: backups baikap बैकअप
 cancelled: cancel canceled|radd
 vip: 
 regular: loyal frequent|niyamit
-new: recent latest|naya naye nayi nai taaza
+new: recent latest न्यू|naya naye nayi nai taaza
 inactive: dormant|purane purana
 unsold: 
 visit: visits came come|aata aate aati
 name: names|naam
-mobile: phone contact|
-shop: store|dukan dukaan
-help: |madad sahayata
-hello: hi hey|namaste namaskar
-thanks: thank|dhanyavad shukriya
-sir: madam|ji bhai bhaiya didi saab sahab
+mobile: phone contact मोबाइल फोन
+shop: store शॉप market bazaar bazar|dukan dukaan dukaano
+help: हेल्प|madad sahayata
+hello: hi hey हेलो हैलो हाय good morning evening afternoon|namaste namaskar namaskaar namastey pranam
+thanks: thank थैंक थैंक्यू thankyou|dhanyavad shukriya dhanyawaad dhanyavaad shukriyaa
+sir: madam boss|ji bhai bhaiya didi saab sahab bhaisahab bhaisaab yaar beta
 time: hour hours busy|samay baje
 one: |ek
 between: |beech
 add: create make|jodo banao likho daalo dalo
 change: edit update|badlo
 delete: remove|hatao mitao
+payable: |dena dene deni
+any: some people person anyone somebody|koi kuch kuchh kisi aisa aise aisi waisa waise vaise vaisa log logon logo लोग लोगों
+able: could would should will shall may do does able|sakta sakte sakti sakun paunga hota hoti hote hoga hogi honge rakha
+work: working job|
+soon: almost|jaldi hone hona
+made: |bana bane bani
+toorder: reorder restock|mangwana mangwane mangwani mangana mangane kharidna kharidne kharidni
+okay: ok yes yeah yep alright fine right ओके ओक|haan han haa thik theek sahi
+so: then well actually basically like hmm um uh uhh umm see there here you your let know|toh matlab yani yaani aap tum aapko aapke tumhare tujhe yahan yaha wahan waha hi
+times: |baar
+repeat: again once pardon रिपीट अगेन|phir fir firse phirse dobara dubara dohrao wapas vapas
+stop: bye goodbye exit quit close enough nothing स्टॉप बाय|bas band ruko ruk rukjao chup rehne rahne alvida chhodo
 `
 type Word = { word: string; hindi: boolean }
 const byNorm = new Map<string, Word>(), byKey = new Map<string, Word>()
@@ -189,5 +201,12 @@ for (const line of LIST.trim().split('\n')) {
   put(word, false)
   en.split(' ').filter(Boolean).forEach(s => put(s, false)); hi.split(' ').filter(Boolean).forEach(s => put(s, true))
 }
-/** The dictionary word for a token, or undefined. Hindi script also matches without the unwritten "a" (कितना, kitna). */
-export const known = (token: string) => byNorm.get(norm(token)) ?? (isHindi(token) && key(token).length > 2 ? byKey.get(key(token)) : undefined)
+// One sound, two words: these are told apart by how they are written.
+const RAW: Record<string, string> = { nai: 'not', 'नई': 'new', kaam: 'work', 'काम': 'work', can: 'able', bola: 'tell', 'बोला': 'tell', 'करण': '' } // Khan, Bhola and Karan are names
+const exact = (token: string): Word | undefined => { const r = RAW[token.toLowerCase().normalize('NFC')]; return r === undefined ? spelled(token) : r ? { word: r, hindi: r !== 'able' } : undefined }
+const spelled = (token: string) => byNorm.get(norm(token)) ?? (isHindi(token) && key(token).length > 2 ? byKey.get(key(token)) : undefined)
+/** The dictionary word for a token, or undefined. Hindi script also matches without the unwritten "a" (कितना, kitna). An "s" at the end may be a plural. */
+export const known = (token: string) => exact(token) ?? (/[sस]$/i.test(token) && norm(token).length > 4 ? exact(token.replace(/(्?स|e?s)$/i, '')) ?? exact(token.slice(0, -1)) : undefined)
+// Words a phone often gets wrong by one letter. Long ones only: a short one is too close to people's names (Uday, Munaf).
+const NEAR = [...byNorm].filter(([n, w]) => n.length > 5 && ['udhaar', 'sales', 'stock', 'profit', 'expense', 'customer', 'supplier', 'employee', 'item', 'purchase', 'salary', 'yesterday'].includes(w.word))
+export const nearly = (token: string) => { const n = norm(token); return n.length > 5 ? NEAR.find(([x]) => distance(n, x) === 1)?.[1] : undefined }

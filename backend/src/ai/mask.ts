@@ -1,4 +1,4 @@
-import { distance, isHindi, key, known, unspell } from './words'
+import { distance, isHindi, key, known, nearly, unspell } from './words'
 
 // Free AI plans may read and keep what they are sent, so a question is masked first: only dictionary words, dates and short
 // numbers go out. Names of the shop's records, mobiles and every unknown word become labels that only this server can undo.
@@ -6,7 +6,8 @@ import { distance, isHindi, key, known, unspell } from './words'
 export const KINDS = ['customer', 'item', 'supplier', 'employee', 'category'] as const
 export type Kind = (typeof KINDS)[number]
 export type Entity = { kind: Kind; id: number; name: string; mobile?: string | null }
-export type Label = { raw: string; found: Entity[] }
+/** `near`: no record has this name, but one is spelled almost like it. */
+export type Label = { raw: string; found: Entity[]; near?: boolean }
 export type Lang = 'en' | 'hi' | 'hinglish'
 export type Masked = { text: string; words: string[]; labels: Record<string, Label>; lang: Lang | null }
 
@@ -19,8 +20,8 @@ export function mask(question: string, entities: Entity[]): Masked {
   const written = new Set(entities.flatMap(e => tokens(e.name.toLowerCase())))
   const q = unspell(question, s => written.has(s)).replace(/['’]s\b/g, '').replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966))
     .replace(/\+?\d(?:[\s-]?\d){9,}/g, m => (isDate(m.trim()) ? m : ` ${digits(m)} `)) // "98765 43210" is one number
-  const t = tokens(q), k = t.map(key), dict = t.map(known)
-  const names = entities.map(e => ({ e, k: tokens(e.name).map(key) })).filter(n => n.k.length)
+  const t = tokens(q), k = t.map(key), names = entities.map(e => ({ e, k: tokens(e.name).map(key) })).filter(n => n.k.length)
+  const dict = t.map((w, i) => known(w) ?? (names.some(n => n.k.some(x => distance(x, k[i]) < 2)) ? undefined : nearly(w)))
   // Longest run of words that is part of a name wins; the whole name beats part of one.
   const at = (i: number) => {
     for (let len = Math.min(8, t.length - i); len > 0; len--) {
@@ -54,7 +55,9 @@ export function mask(question: string, entities: Entity[]): Masked {
     }
     i++
   }
-  return { text: words.join(' '), words, labels, lang: isHindi(question) ? 'hi' : hindiWords ? 'hinglish' : dictWords ? 'en' : null }
+  for (const [l, x] of Object.entries(labels)) if (l.startsWith('UNKNOWN')) x.near = similar(x.raw, entities).length > 0
+  // An English sentence written in Hindi letters (टुडे सेल्स शो मी) is still English.
+  return { text: words.join(' '), words, labels, lang: isHindi(question) && (hindiWords || dictWords < 3) ? 'hi' : hindiWords ? 'hinglish' : dictWords ? 'en' : null }
 }
 
 /** Records whose name is spelled almost like `raw`: offered as "did you mean", never used silently. */

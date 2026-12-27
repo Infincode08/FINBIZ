@@ -23,43 +23,75 @@ export async function scanCode(): Promise<string | null> {
   return barcodes[0]?.rawValue ?? null
 }
 
-/** One spoken phrase as text. Hindi or English (India). `popup`: Android's own speech window; without it the app shows that it listens. */
-export async function listen(lang: 'en' | 'hi', popup = true): Promise<string | null> {
-  const language = lang === 'hi' ? 'hi-IN' : 'en-IN'
+/** One spoken phrase as text, through the phone's own speech window. Hindi or English (India). */
+export async function listen(lang: 'en' | 'hi'): Promise<string | null> {
+  if (!isNative) return (await hearLive(lang, () => {}))[0] ?? null
+  const SpeechRecognition = (await ears()).SpeechRecognition
+  return (await SpeechRecognition.start({ language: tag(lang), maxResults: 1, popup: true, partialResults: false })).matches?.[0] ?? null
+}
+const tag = (lang: 'en' | 'hi') => (lang === 'hi' ? 'hi-IN' : 'en-IN')
+/** The speech plugin (its module, not the plugin: see `tts`), once the phone allows it. */
+async function ears() {
+  const m = await import('@capacitor-community/speech-recognition')
+  if (!(await m.SpeechRecognition.available()).available) throw stop('Voice input is not available on this phone.')
+  if ((await m.SpeechRecognition.requestPermissions()).speechRecognition !== 'granted') throw stop('Allow microphone access in Settings to use voice.')
+  return m
+}
+
+/** What ends a phrase. Android reports neither silence nor errors while words arrive live, so these clocks do.
+ * `words` is called with what was heard so far; `done` gets the last of it, or nothing after 8 quiet seconds. */
+export function phrase(done: (heard: string[]) => void, words: (text: string) => void, stopMic: () => void) {
+  let last: string[] = [], closing = false, over = false
+  const finish = () => { if (!over) { over = true; clearTimeout(clock); done(last) } }
+  const close = () => { if (over || closing) return; closing = true; stopMic(); wait(1500, finish) } // the final text comes a moment after the mic is off
+  let clock = setTimeout(close, 8000)
+  const wait = (ms: number, f: () => void) => { clearTimeout(clock); clock = setTimeout(f, ms) }
+  return {
+    close,
+    heard(matches: string[]) {
+      if (over || !matches[0]?.trim()) return
+      last = matches; words(matches[0])
+      if (closing && matches.length > 1) finish() // only the final result lists alternatives
+      else if (closing) wait(700, finish)
+      else wait(2200, close) // a pause this long means the question is over
+    },
+  }
+}
+
+let endPhrase: (() => void) | null = null
+/** Listens inside the app and shows words as they come. Resolves with what was heard, most likely first; empty when nobody spoke. */
+export async function hearLive(lang: 'en' | 'hi', words: (text: string) => void): Promise<string[]> {
   if (isNative) {
-    const { SpeechRecognition } = await import('@capacitor-community/speech-recognition')
-    const { available } = await SpeechRecognition.available()
-    if (!available) throw stop('Voice input is not available on this phone.')
-    const p = await SpeechRecognition.requestPermissions()
-    if (p.speechRecognition !== 'granted') throw stop('Allow microphone access in Settings to use voice.')
-    const r = await SpeechRecognition.start({ language, maxResults: 1, popup, partialResults: false }).catch(e => { if (!popup && /no match|no speech|understand/i.test(String(e?.message))) return { matches: [] }; throw e })
-    return r.matches?.[0] ?? null
+    const { SpeechRecognition: plugin } = await ears()
+    let p!: ReturnType<typeof phrase>
+    const result = new Promise<string[]>(ok => { p = phrase(ok, words, () => { plugin.stop().catch(() => {}) }) }); endPhrase = p.close
+    const subs = [await plugin.addListener('partialResults', r => p.heard(r.matches ?? [])), await plugin.addListener('listeningState', s => { if (s.status === 'stopped') p.close() })]
+    try { await plugin.start({ language: tag(lang), maxResults: 5, popup: false, partialResults: true }); return await result }
+    finally { p.close(); if (endPhrase === p.close) endPhrase = null; subs.forEach(s => s.remove()) } // a next round may already be listening
   }
   const W = window as any, SR = W.SpeechRecognition ?? W.webkitSpeechRecognition
   if (!SR) throw stop('Voice input is not supported here. Type instead.')
   return new Promise((resolve, reject) => {
-    const r = new SR(); r.lang = language; r.maxAlternatives = 1
-    webMic = r
-    r.onresult = (e: any) => resolve(e.results[0][0].transcript); r.onerror = (e: any) => e.error === 'no-speech' || e.error === 'aborted' ? resolve(null) : reject(stop(e.error === 'not-allowed' ? 'Allow microphone access to use voice.' : 'Could not hear anything. Try again.')); r.onend = () => resolve(null)
+    const r = new SR(); let last: string[] = []
+    r.lang = tag(lang); r.maxAlternatives = 5; r.interimResults = true
+    const end = () => r.stop(); endPhrase = end
+    r.onresult = (e: any) => { const parts = [...e.results]; last = parts.length === 1 ? [...parts[0]].map((x: any) => x.transcript) : [parts.map((x: any) => x[0].transcript).join('')]; words(last[0]) }
+    r.onerror = (e: any) => { if (e.error !== 'no-speech' && e.error !== 'aborted') reject(stop(e.error === 'not-allowed' ? 'Allow microphone access to use voice.' : 'Could not hear anything. Try again.')) }
+    r.onend = () => { if (endPhrase === end) endPhrase = null; resolve(last) }
     r.start()
   })
 }
-let webMic: { stop(): void } | null = null
-/** The person has finished speaking: `listen` then gives what it heard. */
-export async function stopListening() {
-  if (!isNative) return webMic?.stop()
-  const { SpeechRecognition } = await import('@capacitor-community/speech-recognition')
-  await SpeechRecognition.stop().catch(() => {})
-}
+/** The person has finished speaking: `hearLive` then gives what it heard. */
+export const stopListening = () => endPhrase?.()
 
 /** What a voice should say for an answer: amounts as words, lines as sentences. */
 export const spoken = (text: string, lang: 'en' | 'hi') => text.replace(/(-?)₹([\d,]+(?:\.\d+)?)/g, (_, minus, n) => `${minus && (lang === 'hi' ? 'माइनस ' : 'minus ')}${n.replace(/,/g, '')} ${lang === 'hi' ? 'रुपये' : 'rupees'}`).replace(/([.।?])?\n+/g, (_, end) => `${end ?? '.'} `)
 const tts = () => import('@capacitor-community/text-to-speech') // the module, not the plugin: a promise that resolves to a plugin calls its "then"
 /** Reads an answer aloud and resolves when it is finished; after `hush` it never does. */
 export async function speak(text: string, lang: 'en' | 'hi') {
-  const { TextToSpeech: T } = await tts(), tag = lang === 'hi' ? 'hi-IN' : 'en-IN'
-  if (isNative && !(await T.isLanguageSupported({ lang: tag })).supported) throw new ApiError(0, 'This phone has no voice for this language. Install it to hear answers.', 'NO_VOICE')
-  await T.speak({ text: spoken(text, lang), lang: tag })
+  const { TextToSpeech: T } = await tts()
+  if (isNative && !(await T.isLanguageSupported({ lang: tag(lang) })).supported) throw new ApiError(0, 'This phone has no voice for this language. Install it to hear answers.', 'NO_VOICE')
+  await T.speak({ text: spoken(text, lang), lang: tag(lang) })
 }
 export const hush = () => tts().then(m => m.TextToSpeech.stop()).catch(() => {})
 export const installVoice = () => tts().then(m => m.TextToSpeech.openInstall())

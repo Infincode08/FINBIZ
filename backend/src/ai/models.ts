@@ -24,7 +24,7 @@ const SCHEMA = {
 }
 
 export const system = (today: string, focus?: string) => `You route a shopkeeper's question to read-only tools of a shop app. Reply with JSON only: {"steps":[{"tool","who","filter","period","from","to"}]}. Use null for what does not apply. Use 1 step, or up to 4 if several things are asked.
-The question was reduced to dictionary words, in Hindi or English word order. Labels such as CUSTOMER_1, ITEM_1, NAME_1, UNKNOWN_1, PHONE_1 stand for hidden names. Copy a label into "who" exactly; never invent one. "udhaar" is money customers owe the shop.
+The question was reduced to dictionary words, in Hindi or English word order. Labels such as CUSTOMER_1, ITEM_1, NAME_1, UNKNOWN_1, PHONE_1 stand for hidden names. An UNKNOWN label may also be an ordinary word that was misheard: use it as "who" only if the question is clearly about one particular person or product, otherwise ignore it. Copy a label into "who" exactly; never invent one. "udhaar" is money customers owe the shop; "collect" is to get it from them, "payable" is what the shop must pay.
 Tools:
 today: today's sales, cash, udhaar, low stock.
 report: sales figures for a period. filter: summary, profit, top_items, categories, payments, gst, compare (with the period before).
