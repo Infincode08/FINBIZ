@@ -1,4 +1,4 @@
-import { distance, isHindi, key, known } from './words'
+import { distance, isHindi, key, known, unspell } from './words'
 
 // Free AI plans may read and keep what they are sent, so a question is masked first: only dictionary words, dates and short
 // numbers go out. Names of the shop's records, mobiles and every unknown word become labels that only this server can undo.
@@ -16,7 +16,8 @@ const isDate = (s: string) => /^\d{1,4}[-/]\d{1,2}([-/]\d{1,4})?$/.test(s)
 const digits = (s: string) => s.replace(/\D/g, '')
 
 export function mask(question: string, entities: Entity[]): Masked {
-  const q = question.replace(/['’]s\b/g, '').replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966))
+  const written = new Set(entities.flatMap(e => tokens(e.name.toLowerCase())))
+  const q = unspell(question, s => written.has(s)).replace(/['’]s\b/g, '').replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966))
     .replace(/\+?\d(?:[\s-]?\d){9,}/g, m => (isDate(m.trim()) ? m : ` ${digits(m)} `)) // "98765 43210" is one number
   const t = tokens(q), k = t.map(key), dict = t.map(known)
   const names = entities.map(e => ({ e, k: tokens(e.name).map(key) })).filter(n => n.k.length)

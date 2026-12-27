@@ -74,11 +74,23 @@ const PROVIDERS = {
     })).candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('') as string,
   },
 }
+/** Speech to text for "listen again". The recording holds names, so it goes to Groq only, never to the free Gemini. Null when it could not be done. */
+export async function hear(audio: Buffer, type: string, lang: 'hi' | 'en') {
+  if (!(await take(`ai:model:${config.ai.hearModel}`, localDate('America/Los_Angeles'), config.ai.hearDaily))) return null
+  const form = new FormData(), mime = type.split(';')[0]
+  form.set('file', new Blob([new Uint8Array(audio)], { type: mime }), `question.${mime.split('/')[1]}`)
+  form.set('model', config.ai.hearModel); form.set('language', lang); form.set('temperature', '0')
+  try {
+    const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${config.ai.groqKey}` }, body: form, signal: AbortSignal.timeout(20000) })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return String((await r.json() as { text?: string }).text ?? '').trim()
+  } catch (e) { console.warn(`AI ${config.ai.hearModel} failed:`, (e as Error).message); return null }
+}
 export const aiReady = () => Object.values(PROVIDERS).some(p => p.key())
 
 /** Tries each model of the chosen provider, then the other provider's. Null when nobody could answer. */
-export async function plan(masked: string, today: string, focus?: string) {
-  const first = config.ai.textProvider, order = [first, first === 'groq' ? 'gemini' : 'groq'] as const
+export async function plan(masked: string, today: string, focus?: string, first: 'groq' | 'gemini' = config.ai.textProvider) {
+  const order = [first, first === 'groq' ? 'gemini' : 'groq'] as const
   const day = localDate('America/Los_Angeles') // Google's free day starts at midnight Pacific; using it for both keeps one rule
   const sys = system(today, focus), until = Date.now() + 25000
   for (const name of order) {

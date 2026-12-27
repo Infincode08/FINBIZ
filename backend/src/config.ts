@@ -57,13 +57,16 @@ export const config = {
   ai: {
     groqKey: e.GROQ_API_KEY, geminiKey: e.GEMINI_API_KEY,
     textProvider: (e.AI_TEXT_PROVIDER === 'gemini' ? 'gemini' : 'groq') as 'groq' | 'gemini',
+    voiceProvider: (e.AI_VOICE_PROVIDER === 'groq' ? 'groq' : 'gemini') as 'groq' | 'gemini',
     /** Tried in order. Free limits count per model, so a second model doubles them. */
     groqModels: list(e.AI_GROQ_MODELS ?? 'openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b'),
     geminiModels: list(e.AI_GEMINI_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'),
     /** Our own daily stop per model, for all shops together, kept under the provider's free limit. */
     groqDaily: Number(e.AI_GROQ_DAILY ?? 90), geminiDaily: Number(e.AI_GEMINI_DAILY ?? 450),
     /** AI questions per shop per day. */
-    textDaily: Number(e.AI_TEXT_DAILY ?? 20),
+    textDaily: Number(e.AI_TEXT_DAILY ?? 20), voiceDaily: Number(e.AI_VOICE_DAILY ?? 25),
+    /** "Listen again": Groq's speech to text, for all shops together and per shop. */
+    hearModel: e.AI_HEAR_MODEL ?? 'whisper-large-v3', hearDaily: Number(e.AI_HEAR_DAILY ?? 90), hearShopDaily: Number(e.AI_HEAR_SHOP_DAILY ?? 8),
   },
 
   /** Run the in-process scheduler (turn off on all but one instance if you prefer the /api/cron endpoint). */

@@ -32,6 +32,19 @@ export const norm = (word: string) => (isHindi(word) ? latin(word) : word.normal
   .replace(/chh?/g, 'C').replace(/sh/g, 's').replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/w/g, 'v').replace(/z/g, 'j').replace(/c/g, 'k').replace(/C/g, 'c')
   .replace(/([bgdjkt])h/g, '$1').replace(/ee|ie/g, 'i').replace(/oo|ou|ue/g, 'u').replace(/a+/g, 'a').replace(/ai/g, 'e').replace(/au/g, 'o').replace(/m(?=[pb])/g, 'n')
   .replace(/(.)\1+/g, (m, ch) => (/\d/.test(ch) ? m : ch)).replace(/y$/, 'i')
+const LETTERS: [string, string][] = Object.entries({ a: 'ए', b: 'बी', c: 'सी', d: 'डी', e: 'ई', f: 'एफ', g: 'जी', h: 'एच', i: 'आई', j: 'जे', k: 'के', l: 'एल', m: 'एम', n: 'एन', o: 'ओ', p: 'पी', q: 'क्यू', r: 'आर', s: 'एस', t: 'टी', u: 'यू', v: 'वी', w: 'डब्ल्यू', x: 'एक्स', y: 'वाई', z: 'जेड' })
+  .sort((a, b) => b[1].length - a[1].length)
+/** Phones write a spoken "ABC" as "एबीसी" or "ए बी सी". Turned back into letters, but only where `name` says a record is called that. */
+export function unspell(q: string, name: (s: string) => boolean) {
+  const w = q.normalize('NFC').split(/(\s+)/)
+  for (let i = 0; i < w.length; i += 2) for (let n = Math.min(w.length, i + 11); n > i; n -= 2) {
+    let s = w.slice(i, n).filter((_, j) => j % 2 === 0).join(''), out = ''
+    for (let hit; s && (hit = LETTERS.find(([, h]) => s.startsWith(h))); s = s.slice(hit[1].length)) out += hit[0]
+    if (!s && out.length > 1 && name(out)) { w.splice(i, n - i, out.toUpperCase()); break }
+  }
+  return w.join('')
+}
+
 /** `norm` without the inner "a", which Hindi does not write and people type differently (Rajkumar, राजकुमार). */
 export const key = (word: string) => { const n = norm(word); return n.slice(0, 1) + n.slice(1).replace(/a/g, '') }
 
