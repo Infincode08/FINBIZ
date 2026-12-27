@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -50,19 +51,22 @@ async function latestRelease() {
     const r = await fetch('https://github.com/Infincode08/FINBIZ/releases/download/test-apk/latest.json', { signal: AbortSignal.timeout(10000) }).catch(() => null)
     if (r?.ok) latest = { at: Date.now(), body: await r.json().catch(() => null) }
   }
-  return (latest?.body ?? null) as { version?: string } | null
+  return (latest?.body ?? null) as { version?: string; checksum?: string } | null
 }
 app.get('/api/app-update', async (_req, res) => { res.set('Cache-Control', 'no-store').json(await latestRelease() ?? {}) })
 // The new screens, handed on from the release. The phone's updater failed downloading from GitHub directly (a redirect to a
 // signed link), so the app downloads from here. Kept in memory per version (about 5 MB).
 let web: { v: string; zip: Buffer } | null = null
 app.get('/api/app-update/web.zip', async (_req, res) => {
-  const v = (await latestRelease())?.version
+  const { version: v, checksum } = await latestRelease() ?? {}
   if (!v) return res.status(502).json({ error: 'The update is not available right now. Try again in a few minutes.' })
   if (!web || web.v !== v) {
     const r = await fetch('https://github.com/Infincode08/FINBIZ/releases/download/test-apk/web.zip', { signal: AbortSignal.timeout(60000) }).catch(() => null)
     if (!r?.ok) return res.status(502).json({ error: 'The update is not available right now. Try again in a few minutes.' })
-    web = { v, zip: Buffer.from(await r.arrayBuffer()) }
+    const zip = Buffer.from(await r.arrayBuffer())
+    // A release published in the last 2 minutes: the zip is already new, the cached version is not. The phone would refuse it.
+    if (checksum && createHash('sha256').update(zip).digest('hex') !== checksum) { latest = null; return res.status(502).json({ error: 'The update is not available right now. Try again in a few minutes.' }) }
+    web = { v, zip }
   }
   res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'no-store' }).send(web.zip)
 })
