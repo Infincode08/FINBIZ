@@ -3,6 +3,7 @@
   "appName": "FinBiz",
   "webDir": "dist",
   "plugins": {
+    "PushNotifications": { "presentationOptions": ["alert", "sound"] },
     "SystemBars": {
       "insetsHandling": "native",
       "initialViewportFitValueHint": "cover"

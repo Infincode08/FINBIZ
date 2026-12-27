@@ -18,9 +18,9 @@ const finish = (k: Knex, id: number, status: 'done' | 'failed', result: object) 
 const localHour = (tz: string, d = new Date()) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(d)) % 24
 
 /** Push to every registered device of a shop's users who allow it; records the outcome on the notification. */
-export async function deliver(k: Knex, shopId: number, notificationId: number, n: { title: string; body: string; kind: string }) {
+export async function deliver(k: Knex, shopId: number, notificationId: number, n: { title: string; body: string; kind: string; user_id?: number | null }) {
   const prefKey = ({ sales_summary: 'sales_summary', low_stock: 'low_stock', udhaar: 'udhaar', subscription: 'subscription' } as Record<string, string>)[n.kind]
-  const devs = await k('device_tokens as d').join('shop_members as m', f => f.on('m.user_id', 'd.user_id').andOn('m.shop_id', 'd.shop_id')).where({ 'd.shop_id': shopId, 'm.active': true }).select('d.token', 'm.notification_prefs as p')
+  const devs = await k('device_tokens as d').join('shop_members as m', f => f.on('m.user_id', 'd.user_id').andOn('m.shop_id', 'd.shop_id')).where({ 'd.shop_id': shopId, 'm.active': true, ...(n.user_id && { 'd.user_id': n.user_id }) }).select('d.token', 'm.notification_prefs as p')
   const tokens = devs.filter(d => d.p?.push !== false && (!prefKey || d.p?.[prefKey] !== false)).map(d => d.token)
   let status = 'none'
   if (tokens.length) {
@@ -35,9 +35,14 @@ export async function deliver(k: Knex, shopId: number, notificationId: number, n
   await k('notifications').where({ id: notificationId }).update({ push_status: status })
   return status
 }
-async function notify(k: Knex, shopId: number, kind: string, title: string, body: string) {
-  const [row] = await k('notifications').insert({ shop_id: shopId, kind, title, body }).returning('id')
-  return deliver(k, shopId, row.id, { title, body, kind })
+/** Pushes what the app itself wrote down (notifyShop) since the last tick. Old ones are left: a day-old pop-up only confuses. */
+export const pushPending = () => sys(async k => {
+  for (const n of await k('notifications').where({ push_status: 'pending' }).where('created_at', '>', k.raw("now() - interval '1 day'")).orderBy('id').limit(200)) await deliver(k, n.shop_id, n.id, n).catch(e => console.error('push failed', e))
+})
+/** `silent`: in the list only, as already read, so no phone makes a sound for it. */
+async function notify(k: Knex, shopId: number, kind: string, title: string, body: string, silent = false) {
+  const [row] = await k('notifications').insert({ shop_id: shopId, kind, title, body, ...(silent && { read_at: k.fn.now() }) }).returning('id')
+  return silent ? 'none' : deliver(k, shopId, row.id, { title, body, kind })
 }
 
 const liveShops = (k: Knex) => k('shops').where({ status: 'active' }).where('sub_expires_at', '>', k.fn.now()).select('id', 'name', 'timezone', 'email', 'sub_expires_at')
@@ -57,7 +62,7 @@ export async function salesSummary(now = new Date()) {
         const t = await k('bills').where({ shop_id: s.id, status: 'active' }).where('created_at', '>=', start).where('created_at', '<', end).first(k.raw('count(*)::int as n'), k.raw('coalesce(sum(total),0)::bigint as sales'))
         const fmt = (d: Date) => new Intl.DateTimeFormat('en-IN', { timeZone: s.timezone, hour: 'numeric', minute: '2-digit', hour12: true }).format(d)
         const body = t.n ? `${fmt(start)}-${fmt(end)}: ${rs(t.sales)} from ${t.n} bill${t.n > 1 ? 's' : ''}.` : `${fmt(start)}-${fmt(end)}: no bills.`
-        const push = await notify(k, s.id, 'sales_summary', `${s.name}: sales update`, body)
+        const push = await notify(k, s.id, 'sales_summary', `${s.name}: sales update`, body, !t.n && (localHour(s.timezone, end) >= 22 || localHour(s.timezone, end) < 7)) // nobody is woken at 3 am for "no bills"
         await finish(k, id, 'done', { bills: t.n, sales: t.sales, push }); sent++
       } catch (e) { await finish(k, id, 'failed', { error: String((e as Error).message) }) }
     }
@@ -137,11 +142,14 @@ export async function dailyJobs(now = new Date()) {
 }
 
 export async function tick(now = new Date()) {
-  await salesSummary(now); await expiryReminders(now); await dailyJobs(now)
+  await pushPending(); await salesSummary(now); await expiryReminders(now); await dailyJobs(now)
 }
 let timer: NodeJS.Timeout | undefined
 export function startScheduler() {
   if (!config.jobsEnabled || timer) return
   timer = setInterval(() => tick().catch(e => console.error('job tick failed', e)), 60_000)
   timer.unref()
+  // Render's free plan stops a server nobody calls for 15 minutes, and alerts stop with it. One visit from outside every 10 minutes keeps it up; .github/workflows/keep-awake.yml wakes it if it did stop.
+  const self = process.env.RENDER_EXTERNAL_URL
+  if (self) setInterval(() => fetch(`${self}/api/health`).catch(() => {}), 600_000).unref()
 }

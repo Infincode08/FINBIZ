@@ -12,6 +12,14 @@ function secret(name: string, devValue: string) {
   return devValue
 }
 
+/** A pasted file with a mistake in it switches off that one feature, not the whole server. */
+function pasted<T>(name: string, whole: (x: T) => boolean): T | undefined {
+  const v = e[name]?.trim()
+  if (!v) return
+  try { const x = JSON.parse(v.startsWith('{') ? v : Buffer.from(v, 'base64').toString()) as T; if (whole(x)) return x } catch { /* said below */ }
+  console.error(`${name} is not the file Firebase gives; push stays off`)
+}
+
 export const config = {
   port: Number(e.PORT ?? 4000),
   databaseUrl: e.DATABASE_URL ?? 'postgres://infincode_app:infincode_app@localhost:5432/business_manager',
@@ -50,8 +58,9 @@ export const config = {
     token: e.WA_TOKEN, phoneNumberId: e.WA_PHONE_NUMBER_ID, appSecret: e.WA_APP_SECRET, verifyToken: e.WA_VERIFY_TOKEN,
     apiVersion: e.WA_API_VERSION ?? 'v21.0',
   },
-  /** Firebase service account JSON (base64) for FCM push to Android and iOS. */
-  fcmServiceAccount: e.FCM_SERVICE_ACCOUNT_B64 ? JSON.parse(Buffer.from(e.FCM_SERVICE_ACCOUNT_B64, 'base64').toString()) as { project_id: string; client_email: string; private_key: string } : undefined,
+  /** The two files Firebase gives, pasted as they are or in base64. The service account sends pushes; google-services.json is what the Android app signs in to Firebase with. */
+  fcmServiceAccount: pasted<{ project_id: string; client_email: string; private_key: string }>('FCM_SERVICE_ACCOUNT_B64', x => !!(x.project_id && x.client_email && x.private_key)),
+  fcmAndroid: pasted<{ project_info: { project_id: string; project_number: string }; client: { client_info: { mobilesdk_app_id: string; android_client_info: { package_name: string } }; api_key: { current_key: string }[] }[] }>('FCM_ANDROID_CONFIG', x => !!(x.project_info?.project_number && x.client?.[0]?.api_key?.[0]?.current_key)),
 
   /** AI assistant. Each provider works only when its key is set; with no key the assistant stays hidden in the app. */
   ai: {

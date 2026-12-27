@@ -3,6 +3,9 @@ import QRCode from 'qrcode'
 import { z } from 'zod'
 import { getObject } from '../storage'
 import { must } from '../perm'
+import { rateLimit } from '../guard'
+import { notifyShop } from '../notify'
+import { androidPush } from '../push'
 import { h, httpError, id, page, parse } from '../util'
 
 export const misc = Router()
@@ -51,6 +54,13 @@ misc.put('/notifications/prefs', h(async (req, res) => {
 misc.get('/notifications/prefs', h(async (req, res) => {
   const m = await req.db('shop_members').where({ shop_id: req.auth.shopId, user_id: req.auth.userId }).first('notification_prefs')
   res.json({ prefs: { sales_summary: true, low_stock: true, udhaar: true, subscription: true, push: true, ...m?.notification_prefs } })
+}))
+misc.get('/devices/push', h(async (_req, res) => { res.json({ android: androidPush() }) }))
+/** Comes within a minute, so there is time to close the app and see it arrive. */
+misc.post('/notifications/test', h(async (req, res) => {
+  await rateLimit(`notify:test:${req.auth.userId}`, 5, 3600)
+  await notifyShop(req.db, req.auth.shopId!, { kind: 'test', title: 'FinBiz', body: 'Notifications are working on this phone.', userId: req.auth.userId })
+  res.status(201).json({ ok: true })
 }))
 misc.post('/devices', h(async (req, res) => {
   const b = parse(z.object({ token: z.string().min(20).max(512), platform: z.enum(['android', 'ios', 'web']) }), req.body)

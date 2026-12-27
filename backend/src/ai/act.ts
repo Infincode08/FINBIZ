@@ -83,7 +83,7 @@ export function command(m: Masked, raw: string, focus?: Focus): Command | null {
   const of = (k: Kind) => names.find(l => l.startsWith(k.toUpperCase()) || (l.startsWith('NAME') && m.labels[l].found.some(e => e.kind === k))) ?? (w.has('he') && focus?.kind === k && !names.length ? 'LAST' : undefined)
   const person = names.find(l => /^(CUSTOMER|NAME)/.test(l)) ?? of('customer'), supplier = of('supplier'), employee = of('employee')
   if (!asks && !w.has('what') && (w.has('call') || PHONE.test(raw))) { const who = person ?? supplier ?? employee; if (who) return { do: 'call', who } }
-  if (w.has('remind') || TELL.test(raw) || (w.has('whatsapp') && any('send', 'add', 'tell', 'give'))) {
+  if (w.has('remind') || TELL.test(raw) || (w.has('whatsapp') && (any('send', 'add', 'tell', 'give') || /\bkarn[ai]\b|करन[ाी]/i.test(raw)))) {
     const who = person ?? supplier ?? employee ?? (w.has('whatsapp') ? names.find(l => l.startsWith('UNKNOWN') && m.labels[l].near) : undefined)
     return who && (!asks || any('send', 'remind')) ? { do: 'whatsapp', who } : null
   }
@@ -117,9 +117,9 @@ export function command(m: Masked, raw: string, focus?: Focus): Command | null {
 function goodsIn(m: Masked, raw: string, x: Ctx, skip?: string) {
   for (const [l, v] of Object.entries(m.labels)) if (l.startsWith('UNKNOWN')) { // "saree teen": the number is no part of the name
     const bare = v.raw.split(' ').filter(t => !(west(t) in NUMBER)).join(' ')
-    if (bare && bare !== v.raw) x.labels[l] = m.labels[l] = { raw: bare, found: having(bare, x.entities.filter(e => e.kind === 'item')) }
+    if (bare) x.labels[l] = m.labels[l] = { ...v, raw: bare, found: having(bare, x.entities.filter(e => e.kind === 'item')) }
   }
-  const at = Object.entries(m.labels).filter(([l, v]) => l !== skip && !/^(PHONE|CUSTOMER)/.test(l) && raw.includes(v.raw) && !v.raw.split(' ').every(t => west(t) in NUMBER)).map(([l, v]) => ({ l, raw: v.raw, i: raw.indexOf(v.raw) })).sort((a, b) => a.i - b.i)
+  const at = Object.entries(m.labels).filter(([l, v]) => l !== skip && !v.stray && !/^(PHONE|CUSTOMER)/.test(l) && raw.includes(v.raw) && !v.raw.split(' ').every(t => west(t) in NUMBER)).map(([l, v]) => ({ l, raw: v.raw, i: raw.indexOf(v.raw) })).sort((a, b) => a.i - b.i)
   const clean = (t: string) => (skip && m.labels[skip] ? t.replace(m.labels[skip].raw, ' ') : t).replace(/\d[\d\s-]{8,}\d/g, ' ')
   const gaps = [...at, { i: raw.length }].map((p, j) => clean(raw.slice(j ? at[j - 1].i + at[j - 1].raw.length : 0, p.i))), before = (t: string) => numberIn(t.replace(/(?<!\S)do(?=(?:\s+\S+)?\s*$)/i, d => (verb(t.trim().split(/\s+/).at(-2)) ? d : '2')) + ' qz'), first = at.length ? before(gaps[0]) : null // "do kurta" is two
   const nums = at.map((_, j) => (first !== null ? before(gaps[j]) : numberIn(gaps[j + 1]))), rest = first !== null && at.length ? numberIn(gaps.at(-1)!) : null
@@ -136,8 +136,9 @@ export function decision(m: Masked, raw: string): 'yes' | 'no' | null {
 }
 
 /** The words to send: what follows "कि", or "ki" / "that" after the verb ("Diwali ki badhai" is not one). */
-const said = (raw: string) => (raw.match(/(?:मैसेज|मेसेज|संदेश|व्हाट्सएप|वॉट्सऐप|व्हाट्सऐप|बोल|लिख|कह|भेज)[^।.]*?\sकि[\s,:]+(.{3,})/) ?? raw.match(/\b(?:bhej\S*|da+l\S*|kar\S*|do|de|dena|bol\S*|keh\S*|likh\S*|pe|par|whatsapp|message) ki[\s,:]+(.{3,})/i) ?? raw.match(/\b(?:message|msg|whatsapp|tell|remind|send)\b.*?\s(?:that|saying)[\s,:]+(.{3,})/i))?.[1].trim().slice(0, 300)
-const MONEY = /udhaa?r|उधार|pais[ae]|पैस|ba+ki|बाकी|बक़ाया|बकाया|\bpay|\bdues?\b|chuka|चुका|पेमेंट/i, WHEN = /\d|\b(?:tak|kal|aaj|by|before|tomorrow|today)\b|तक|कल|आज/i
+const said = (raw: string) => { const x = told(raw); return x && /(?:\bko|को)\s+(?:message|msg|whatsapp|मैसेज|मेसेज|व्हाट्स)/i.test(x) ? undefined : x } // "ek baat karo ki Keshav ko message daal do" is the order itself
+const told = (raw: string) => (raw.match(/(?:मैसेज|मेसेज|संदेश|व्हाट्सएप|वॉट्सऐप|व्हाट्सऐप|बोल|लिख|कह|भेज)[^।.]*?\sकि[\s,:]+(.{3,})/) ?? raw.match(/\b(?:bhej\S*|da+l\S*|kar\S*|do|de|dena|bol\S*|keh\S*|likh\S*|pe|par|whatsapp|message) ki[\s,:]+(.{3,})/i) ?? raw.match(/\b(?:message|msg|whatsapp|tell|remind|send)\b.*?\s(?:that|saying)[\s,:]+(.{3,})/i))?.[1].trim().slice(0, 300)
+const MONEY = /udhaa?r|उधार|pais[ae]|पैस|ba+ki(?! baa?d)|बाकी(?! बाद)|बक़ाया|बकाया|\bpay|\bdues?\b|chuka|चुका|पेमेंट/i, WHEN = /\d|\b(?:tak|kal|aaj|by|before|tomorrow|today)\b|तक|कल|आज/i
 const MODE = /(upi|यूपीआई|phone ?pe|फोनपे|google pay|gpay|paytm|पेटीएम|online|ऑनलाइन)|(\bcard\b|कार्ड)|(\bbank\b|बैंक)|(cash|nakad|कैश|नकद)/i
 const mode = (raw: string): Draft['mode'] => { const x = raw.match(MODE); return x && (x[1] ? 'upi' : x[2] ? 'card' : x[3] ? 'bank' : 'cash') }
 const SMALL = new Set(['expense', 'add', 'of', 'is', 'money', 'today', 'yesterday', 'me', 'my', 'so', 'pay', 'one', 'the', 'give', 'okay', 'please', 'sir', 'now', 'from', 'to', 'this', 'and', 'new', 'tell', 'shop', 'he'])
@@ -184,7 +185,7 @@ export function draft(c: Command | null, m: Masked, raw: string, x: Ctx, d?: Dra
 export function addsTo(d: Draft, m: Masked, raw: string) {
   const labels = Object.keys(m.labels), short = m.words.length < 9
   if (d.offer) return false
-  if (d.do === 'whatsapp') return !!said(raw) || (!d.text && !d.reminder)
+  if (d.do === 'whatsapp') return !!said(raw) || (!d.text && !d.reminder && !(m.words.includes('whatsapp') && command(m, raw)?.do === 'whatsapp')) // asked again: a new message, not its words
   if (d.do === 'bill') return short && !m.words.some(w => ['who', 'which', 'howmuch', 'when', 'show', 'tell', 'whatsapp'].includes(w)) && (labels.length > 0 || amount(raw, m) !== null || MODE.test(raw) || m.words.includes('udhaar')) && !RECEIVED.test(raw)
   if (d.do === 'attendance') return short && !labels.length && !!statusIn(raw)
   if (d.do === 'customer') return labels.some(l => l.startsWith('PHONE')) || (!d.name && labels.length > 0 && short)

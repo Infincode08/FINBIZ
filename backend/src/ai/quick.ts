@@ -15,10 +15,11 @@ const WHEN: [string[], NonNullable<Step['period']>][] = [
 ]
 const step = (tool: Step['tool'], o: Partial<Step> = {}): Step[] => [{ tool, ...o }]
 
-export type Chat = 'how' | 'name' | 'date' | 'hello' | 'thanks' | 'help' | 'repeat' | 'stop'
+export type Chat = 'go' | 'how' | 'name' | 'date' | 'hello' | 'thanks' | 'help' | 'repeat' | 'stop'
 /** Talk that is not a question about the shop: nothing but polite words, with one of these in it. */
 export function chat(m: Masked): Chat | null {
   const w = new Set(m.words), only = (...ok: string[]) => m.words.every(x => ok.includes(x) || ['please', 'sir', 'okay', 'so', 'is', 'of', 'the', 'give', 'me', 'now', 'and', 'any', 'all', 'able', 'only'].includes(x))
+  if (w.has('one') && w.has('work') && only('one', 'work', 'my', 'best', 'tell', 'he', 'hello')) return 'go' // "ek kaam karo"
   if (w.has('how') && m.words.length < 5 && only('how', 'he', 'so', 'you', 'hello')) return 'how'
   if (w.has('name') && w.has('what') && m.words.length < 7 && only('name', 'what', 'my', 'so', 'you', 'he') && !w.has('my')) return 'name'
   if ((w.has('date') || w.has('time') || w.has('day')) && (w.has('what') || w.has('which') || w.has('howmuch')) && only('date', 'time', 'day', 'today', 'what', 'which', 'howmuch', 'tell')) return 'date'
@@ -44,12 +45,21 @@ export function aside(m: Masked, focus?: Focus) {
   return unknown > 2 && (unknown >= plain.length || !(asks || ['show', 'tell', 'want'].some(w => plain.includes(w)))) && !(quick(m, focus) && plain.some(w => TOPIC.has(w) && !['customer', 'supplier', 'employee', 'item'].includes(w)))
 }
 
+/** The whole sentence counts: a word nobody knows is left out when the rest is a question by itself. "Not in your records" about such a word would only get in the way. */
 export function quick(m: Masked, focus?: Focus): Step[] | null {
+  const steps = exact(m, focus), stray = strays(m)
+  if (!stray.length || steps?.some(s => s.tool === 'expenses' && COSTS.test(m.labels[s.who ?? '']?.raw ?? ''))) return steps
+  return exact({ ...m, words: m.words.filter(w => !stray.includes(w)), labels: {} }, focus) ?? steps
+}
+/** Words that could have been a name but were left out, when no record was named. */
+export const strays = (m: Masked) => { const all = Object.keys(m.labels); return all.every(l => m.labels[l].stray) ? all : [] }
+function exact(m: Masked, focus?: Focus): Step[] | null {
   // "bata dena", "dikha do": the second word only makes it polite. "ya phir" at the end of a thought is not a choice.
   const ws = m.words.filter((w, i, a) => !(w === 'payable' && ['tell', 'show', 'give', 'find'].includes(a[i - 1])) && !(w === 'or' && ['repeat', 'less', 'not'].includes(a[i + 1]) ))
   const said = new Set(ws), asksWho = said.has('who') || said.has('which')
   // "Who owes me?" with a misheard word in it is still that question. A word that is close to a record's name is never dropped.
-  const names = Object.keys(m.labels).filter(l => !(asksWho && l.startsWith('UNKNOWN') && !m.labels[l].near))
+  // "Sunita paani lao" asks nothing, so nothing is dropped from it.
+  const real = Object.values(m.labels).some(l => l.found.length) && ws.some(w => !m.labels[w] && (TOPIC.has(w) || ASKS.includes(w) || ['left', 'show', 'tell'].includes(w))), names = Object.keys(m.labels).filter(l => !(l.startsWith('UNKNOWN') && !m.labels[l].near && (asksWho || (real && m.labels[l].stray))))
   const rest = new Set(ws.filter(w => !FILLER.has(w) && w !== 'he' && (names.includes(w) || !m.labels[w])))
   const only = (...allowed: string[]) => [...rest].every(w => allowed.includes(w))
   const exactly = (...x: string[]) => rest.size === x.length && x.every(w => rest.has(w))

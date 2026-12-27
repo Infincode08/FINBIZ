@@ -42,7 +42,7 @@ describe('everyday questions need no AI, in three languages', () => {
     ['sales this month', 'report this_month'], ['pichle mahine ki bikri', 'report last_month'], ['पिछले हफ्ते की बिक्री बताओ', 'report last_week'], ['kal ki sale batao', 'report yesterday'], ['is hafte ki bikri', 'report this_week'],
     ['profit today', 'report profit'], ['is mahine ka munafa', 'report profit'], ['मुनाफा कितना हुआ', 'report profit'],
     ['ABC customer details', 'profile CUSTOMER_1'], ['yeh mera customer ABC hai, iska pura hisaab dikhao', 'profile CUSTOMER_1'], ['रमेश शर्मा का उधार कितना है', 'profile CUSTOMER_1'], ['98765 43210 ka hisaab', 'profile PHONE_1'],
-    ['blue cotton kurta ka stock', 'stock ITEM_1'], ['ब्लू कॉटन कुर्ता कितने बचे हैं', 'stock UNKNOWN_1'], ['blue cotton kurta price', 'stock ITEM_1'],
+    ['blue cotton kurta ka stock', 'stock ITEM_1'], ['ब्लू कॉटन कुर्ता कितने बचे हैं', 'stock ITEM_1'], ['blue cotton kurta price', 'stock ITEM_1'],
     ['sunita ki salary', 'profile EMPLOYEE_1'], ['sharma traders ko kitna dena hai', 'profile SUPPLIER_1'],
     ['low stock', 'stock low'], ['kam stock wale item', 'stock low'], ['कम स्टॉक दिखाओ', 'stock low'], ['out of stock items', 'stock out'], ['kaunsa maal khatam hai', 'stock out'],
     ['who owes me money', 'customers due'], ['kiska udhaar baki hai', 'customers due'], ['किसका उधार बाकी है', 'customers due'], ['overdue udhaar', 'customers overdue'],
