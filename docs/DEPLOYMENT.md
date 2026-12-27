@@ -35,7 +35,8 @@ Check: open `https://api…/api/health`, then register a test shop in the app an
 Config: `VITE_API_URL` in `frontend/.env.production`. App id `com.infincode.manager`, name INFINCODE.
 - **Android** (CI builds the debug APK): either push to GitHub and run the workflow `.github/workflows/mobile-and-backend.yml` (builds a debug APK; the release AAB step is commented out until you add a keystore as secrets), or locally: `cd frontend && npm ci && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug` (Node ≥ 24 for the Capacitor CLI, JDK 21).
 - **iOS** (needs a Mac): `cd frontend && npm ci && npm run build && npx cap sync ios && npx cap open ios`, set your Team under Signing, enable the Push Notifications capability and upload an APNs key to Firebase. A signed IPA needs your Apple Developer account; none was produced here. Phones need Android 8 or iOS 16, or later. The barcode plugin has no Swift Package, so **scanning is not in the iPhone build yet**. App Store review also needs a `PrivacyInfo.xcprivacy` file.
-- Push: add `google-services.json` (Android) / `GoogleService-Info.plist` (iOS), set `FCM_SERVICE_ACCOUNT_B64` on the API and `VITE_PUSH_ENABLED=1` in the app build.
+- Push on Android (pop-ups the moment they happen, also with the app closed): make a free Firebase project, add an Android app with package `com.infincode.manager`, and set two variables on the API: `FCM_ANDROID_CONFIG` = the whole text of the downloaded `google-services.json`, `FCM_SERVICE_ACCOUNT_B64` = the whole text of the key from Project settings → Service accounts → Generate new private key (base64 also works). The app reads the first one from the API, so no new APK is needed. Until both are set the phone asks the server about every 15 minutes, and only while Android lets the app run in the background.
+- Push on iOS: `GoogleService-Info.plist`, `FCM_SERVICE_ACCOUNT_B64` on the API and `VITE_PUSH_ENABLED=1` in the app build.
 - Printer: Bluetooth **LE** thermal printers only (classic SPP printers are not supported by the plugin). Needs a physical test with your model.
 
 ## 5. Backups
@@ -49,7 +50,7 @@ Restore drill: restore the provider snapshot to a new instance, run `npm run mig
 | Database | Postgres host account (or a server) |
 | File storage | S3-compatible bucket + keys (or a persistent disk) |
 | Admin portal | Vercel Pro account + domain |
-| Push | Firebase project (`google-services.json`, service account), Apple APNs key |
+| Push | `FCM_ANDROID_CONFIG`, `FCM_SERVICE_ACCOUNT_B64` (free Firebase project); Apple APNs key for iOS |
 | WhatsApp (optional; manual share link works without it) | Meta WhatsApp Cloud API token, phone-number id, app secret |
 | iOS build | Apple Developer account + a Mac |
 | Android release | Upload keystore, Play Console |

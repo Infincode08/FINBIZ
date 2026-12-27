@@ -62,7 +62,7 @@ export function distance(a: string, b: string) {
 // The only words that may leave this server in a question. Each line: the word that is sent, English spellings | Hindi spellings.
 // A word that is not here is replaced by a label before an AI provider sees the question, so never add a person's or product's name.
 const LIST = `
-show: display see view open open शो ओपन|dikhao dikha dikhana dikhaiye dikhaye dekhna dekho dekhni dikhaao dikhaiyega dekhu dekhta dekhte dekh dikhado dikhado
+show: display see view open open शो ओपन|dikhao dikha dikhana dikhaiye dikhaye dekhna dekho dekhni dikhaao dikhaiyega dekhu dekhta dekhte dekh dikhado nikalo nikaalo nikaliye nikaldo
 tell: say explain speak टेल|batao bata bataiye bataye btao batana bolo bol boliye bolna bolte bataiyega batado batadena batana bataye batae sunao suna sunna suno samjhao puchna poochna bole boli boliyega बोलिए
 give: गिव|do dedo dijiye de do dijiyega kardo kardijiye दीजिए दीजिये कीजिए कीजिये
 want: need नीड वांट require required|chahiye chaiye chahie chahta chahti chahie chaahiye chahenge
@@ -189,7 +189,7 @@ soon: almost|jaldi hone hona
 made: |bana bane bani banaya banaye banayi
 toorder: reorder restock|mangwana mangwane mangwani mangana mangane kharidna kharidne kharidni mangwaun mangwaoon mangaun mangaoon
 okay: ओके ok yes yeah yep alright fine right ओक sure correct yup|haan han haa thik theek sahi bilkul zaroor pakka
-so: then well actually basically like hmm um uh uhh umm see there here you your let know|toh matlab yani yaani aap tum aapko aapke tumhare tujhe yahan yaha wahan waha hi tumhara tumhari aapka aapki tera teri
+so: then well actually basically like hmm um uh uhh umm see there here you your let know|oye abe abey achanak fatafat phatafat filhal filhaal minute jaanna shayad dhyan yun toh matlab yani yaani aap tum aapko aapke tumhare tujhe yahan yaha wahan waha hi tumhara tumhari aapka aapki tera teri
 times: |baar
 repeat: again once pardon रिपीट अगेन|phir fir firse phirse dobara dubara dohrao wapas vapas
 send: भेज sending|bhejo bhej bhejna bhejdo bhejde bhejiye bhejwao bhejdijiye
@@ -240,3 +240,21 @@ export const COSTS = /\b(?:kira(?:ya|aya)|rent|bijli|light bill|electricity|paan
 // Words a phone often gets wrong by one letter. Long ones only: a short one is too close to people's names (Uday, Munaf).
 const NEAR = [...byNorm].filter(([n, w]) => n.length > 5 && ['udhaar', 'sales', 'stock', 'profit', 'expense', 'customer', 'supplier', 'employee', 'item', 'purchase', 'salary', 'yesterday'].includes(w.word))
 export const nearly = (token: string) => { const n = norm(token); return n.length > 5 ? NEAR.find(([x]) => distance(n, x) === 1)?.[1] : undefined }
+
+// Talk that comes before the real sentence: "अच्छा एक काम करो कि …", "arre bhai sun na …". "a|b" is either word, "?" may be missing. Compared by sound, so one spelling covers both scripts.
+const LEAD = ['mera? tumse? aapse? ek chhota? chota? sa? kaam karo|kar|karna|kariye|karen|kijiye|kijiyega|tha|hai do|de|dena|dijiye|na? zara? ki?', 'aisa|aise karo|karna|kariye|kijiye na? ki?', 'mere? mujhe|mereko|ko|main|mai|hame|humein ye|yeh|yah? jaanna|jaanana|puchna|poochna|kehna|kahna|bolna hai|tha|chahta|chahti hu|hoon|hun? ki?', 'yaad aaya|aa ki?', 'ye|yeh? batao|bataiye|bata do|dijiye? ki', 'ek minute|minat|second ruko|ruk|rukiye?']
+  .map(p => p.split(' ').map(x => ({ any: x.replace('?', '').split('|').map(key), skip: x.endsWith('?') })))
+const NOISE = new Set('achha accha acha are arre arrey aree oye abe abey sun suno suniye sunna suniyega listen look dekh dekho dekhna dekhiye bhai bhaiya yaar chal chalo chaliye matlab basically actually well so hey zara jara na to toh aur waise vaise hmm um uh umm achanak filhal filhaal fatafat phatafat ji please'.split(' ').map(key))
+const AGREE = new Set('haan han ha theek thik hai ok okay sahi haanji'.split(' ').map(key))
+/** The sentence without its opening small talk. `names`: the shop's own names, never cut. Whole again when nothing else was said. */
+export function gist(q: string, names: string[] = []) {
+  const own = new Set(names.flatMap(n => n.split(/[^\p{L}\p{M}\p{N}]+/u)).map(key)), of = (w: string) => key(w.replace(/[^\p{L}\p{M}\p{N}]/gu, ''))
+  let w = q.trim().split(/\s+/)
+  for (let i = 0; i < w.length; i++) for (const p of LEAD) {
+    let j = i
+    if (p.every(x => (j < w.length && x.any.includes(of(w[j])) ? (j++, true) : x.skip)) && j - i > 1) { w.splice(i, j - i); i--; break }
+  }
+  const cut = (...sets: Set<string>[]) => { const at = w.findIndex(x => own.has(of(x)) || !sets.some(s => s.has(of(x)))); return at < 0 ? [] : w.slice(at) }
+  const rest = cut(NOISE, AGREE), left = rest.length ? rest : cut(NOISE)
+  return left.join(' ') || q
+}

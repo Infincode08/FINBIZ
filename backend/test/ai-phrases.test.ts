@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { mask, type Entity } from '../src/ai/mask'
 import { command, decision, draft, maths, numberIn } from '../src/ai/act'
 import { aside, chat, quick } from '../src/ai/quick'
+import { gist } from '../src/ai/words'
 
 // What shopkeepers say, as phones write it down: Hindi, English, both, and English words in Hindi letters.
 // "~" is small talk; null goes to the AI. Add a line here whenever the voice agent misunderstands someone.
@@ -156,10 +157,8 @@ test.each(Object.entries({
     'is hafte kitna business hua',
   ],
   'stock ITEM_1': [
-    'blue cotton kurta kitna bacha hai',
-  ],
-  'stock UNKNOWN_1': [
     'ब्लू कॉटन कुर्ता का रेट क्या है',
+    'blue cotton kurta kitna bacha hai',
   ],
   'profile SUPPLIER_1': [
     'sharma traders ka kitna baki hai',
@@ -234,4 +233,17 @@ test('only a clear answer counts as yes', () => {
   const says = (want: string | null, l: string[]) => expect(l.map(q => [q, decision(mask(q, E), q)])).toEqual(l.map(q => [q, want]))
   says('yes', ['haan', 'हाँ भेज दो', 'kar do', 'ठीक है', 'haan ji likh do', 'yes please', 'ok send it', 'हाँ कर दीजिए'])
   says('no', ['nahi', 'नहीं रहने दो', 'mat bhejo', 'मत भेजो', 'cancel', 'no', 'ruko']); says(null, ['haan yaar kal aana', 'nahi 600', 'aaj ki bikri', 'Rohan', 'haan bolo'])
+})
+test('talk before the real sentence, and words nobody knows, never stop it', () => {
+  const names = GOODS.map(e => e.name), said = (q: string) => gist(q, names)
+  const work = ['Rohan ko message daal do', 'रोहन के नाम 2 ब्लू कॉटन कुर्ता का बिल बना दो', 'Rohan ne 500 diye', 'Sunita ki haziri laga do', 'चाय का 200 खर्च लिखो'], asks = ['aaj ki bikri kitni hui', 'Rohan ka udhaar kitna hai', 'kis kis se paise lene hain', 'kaunsa maal khatam hone wala hai']
+  for (const lead of ['अच्छा एक काम करो कि', 'accha bhai sun na', 'arre yaar zara ek minute ruko', 'हाँ ठीक है तो', 'मेरा एक छोटा सा काम कर दो', 'देखो ऐसा करो', 'अच्छा फटाफट', 'मेरे को ये जानना है कि']) {
+    for (const q of work) expect([lead, order(said(`${lead} ${q}`))]).toEqual([lead, order(q)])
+    for (const q of asks) expect([lead, understood(said(`${lead} ${q}`))]).toEqual([lead, understood(q)])
+  }
+  for (const q of asks) expect(understood(`lallantop ${q}`)).toBe(understood(q)) // a word in no list at all
+  expect(order('lallantop Rohan ko 2 Blue Cotton Kurta ka bill banao')).toEqual(order('Rohan ko 2 Blue Cotton Kurta ka bill banao'))
+  expect(() => order('Rohan ko 2 Blue Cotton Kurta aur 3 pajama ka bill banao')).toThrow('not found') // but a product that is not on record is never dropped from a bill
+  expect([said('अच्छा'), said('haan theek hai'), said('achha nahi'), gist('Bhai Stores ka udhaar', ['Bhai Stores'])]).toEqual(['अच्छा', 'haan theek hai', 'nahi', 'Bhai Stores ka udhaar'])
+  expect(understood('अच्छा एक काम करो')).toBe('~go'); expect(understood('Rohan ko phone nahi')).toBe('null')
 })

@@ -9,8 +9,9 @@ import { rateLimit } from '../guard'
 import { addsTo, carryOut, command, decision, draft, draftBody, maths, propose, type Command, type Draft, type Proposal } from '../ai/act'
 import { KINDS, mask, type Entity, type Lang, type Masked } from '../ai/mask'
 import { aiReady, giveBack, hear, plan, planBody, take, used, type Plan } from '../ai/models'
-import { aside, chat, quick, type Chat } from '../ai/quick'
+import { aside, chat, quick, strays, type Chat } from '../ai/quick'
 import { Choose, explain, firstNames, runStep, tri, type Choice, type Ctx, type Focus } from '../ai/tools'
+import { gist } from '../ai/words'
 import { ah, httpError, localDate, parse } from '../util'
 import type { Request } from 'express'
 
@@ -65,15 +66,18 @@ const askBody = z.object({
 })
 
 /** Fewest words nobody knows, then a question that needs no AI, then the phone's own order. */
-function bestHeard(heard: string[], list: Entity[], focus?: Focus) {
-  let best: { q: string; m: Masked; score: number } | undefined
-  for (const q of new Set(heard)) {
+function bestHeard(heard: string[], list: Entity[], focus?: Focus, whole = false) {
+  const names = list.map(e => e.name)
+  let best: { q: string; whole: string; m: Masked; score: number } | undefined
+  for (const h of new Set(heard)) {
+    const q = whole ? h : gist(h, names)
     const m = mask(q, list), score = m.words.reduce((n, w) => n + (w.startsWith('UNKNOWN') ? (m.labels[w].near ? 1 : 2) : 0), 0) + (chat(m) || command(m, q, focus) || quick(m, focus) ? 0 : 1)
-    if (!best || score < best.score) best = { q, m, score }
+    if (!best || score < best.score) best = { q, whole: h, m, score }
   }
   return best!
 }
 const CHAT: Record<Chat, (l: Lang) => string> = {
+  go: l => tri(l, 'Yes, tell me.', 'जी, बोलिए।', 'Ji, boliye.'),
   hello: l => tri(l, 'Hello! What would you like to know about your shop?', 'नमस्ते! अपनी दुकान के बारे में क्या जानना है?', 'Namaste! Apni dukaan ke baare mein kya jaanna hai?'),
   how: l => tri(l, 'I am well, thank you! How is the shop today? Ask me anything about it.', 'मैं बढ़िया हूँ! आप बताइए, दुकान के बारे में क्या जानना है?', 'Main badhiya hoon! Aap bataiye, dukaan ke baare mein kya jaanna hai?'),
   name: l => tri(l, 'I am your FinBiz assistant.', 'मैं आपका FinBiz असिस्टेंट हूँ।', 'Main aapka FinBiz assistant hoon.'),
@@ -105,13 +109,13 @@ ai.post('/ai/ask', roles(), ah(async (req, res) => {
   await rateLimit(`ai:ask:${req.auth.userId}`, 60, 300)
   const b = parse(askBody, req.body), list = await entities(req), today = localDate(req.auth.timezone)
   const focus: Focus | undefined = b.focus && list.some(e => e.kind === b.focus!.kind && e.id === b.focus!.id) ? b.focus : undefined
-  const { q: heard, m } = bestHeard([b.question, ...b.alternatives], list, focus)
+  const { q: heard, whole, m } = bestHeard([b.question, ...b.alternatives], list, focus, b.draft?.do === 'whatsapp' && !b.draft.text && !b.draft.reminder) // the words of a message are kept as they were said
   const spoken = b.mode === 'voice', said = m.lang ?? (req.auth.language === 'hi' ? 'hi' : 'en')
   const answer = b.draft && !b.plan ? b.decide ?? decision(m, heard) : null, open = b.draft && !b.plan && (answer || addsTo(b.draft, m, heard)) ? b.draft : b.plan?.draft ?? null // still about the open draft
   const now = open?.lang ?? said, lang = spoken && now === 'hinglish' ? 'hi' : now // a Hindi voice cannot read Hindi in English letters
 
   const get = caller(req), ctx = { get, post: get, tz: req.auth.timezone, lang, labels: m.labels, entities: list, focus, picks: b.picks, asked: m.words } satisfies Ctx & { post: unknown }, about = (d?: Draft | null) => (d?.who ? { kind: d.kind ?? (d.do === 'stock' ? 'item' as const : 'customer' as const), id: d.who } : focus)
-  const reply = async (o: { text: string; cards?: unknown[]; chat?: Chat | 'aside'; focus?: Focus | null; choice?: Choice; plan?: Plan & { draft?: Draft }; draft?: Draft | null; ready?: boolean; open?: string }) => res.json({ lang, left: await left(req, b.mode), heard, cards: [], ...o })
+  const reply = async (o: { text: string; cards?: unknown[]; chat?: Chat | 'aside'; focus?: Focus | null; choice?: Choice; plan?: Plan & { draft?: Draft }; draft?: Draft | null; ready?: boolean; open?: string }) => res.json({ lang, left: await left(req, b.mode), heard: whole, cards: [], ...o })
   /** Shows a draft, or says why it cannot be written. */
   const show = async (make: () => Draft, p: Plan) => {
     let x: Proposal
@@ -153,7 +157,7 @@ ai.post('/ai/ask', roles(), ah(async (req, res) => {
   if (!p) {
     // The last few things said go along, masked with the same labels, so "and his bills?" can be understood.
     let earlier = {}
-    const before = b.before.map(q => { const x = mask(q, list, earlier); earlier = x.labels; return `Before: ${x.text}` })
+    const before = b.before.map(q => { const x = mask(gist(q), list, earlier); earlier = x.labels; return `Before: ${x.text}` })
     const last = mask(heard, list, earlier), text = [...before, last.text].join('\n'), key = `${today}|${lang}|${focus?.kind ?? ''}|${text}`
     ctx.labels = last.labels
     p = plans.get(key)
@@ -169,6 +173,9 @@ ai.post('/ai/ask', roles(), ah(async (req, res) => {
 
   const answers: Awaited<ReturnType<typeof runStep>>[] = []
   for (const s of p.steps) try { const a = await runStep(s, ctx); answers.push(spoken ? { ...a, say: firstNames(s, a, lang) } : a) } catch (e) { if (e instanceof Choose) return reply({ ...which(e.choice), plan: p }); throw e }
+  // A list where one product or person may have been meant: say what was left out.
+  const missed = known && !order && p.steps.every(s => !s.who && !['today', 'report', 'advice'].includes(s.tool)) ? strays(m).map(l => m.labels[l].raw).join(', ') : ''
+  if (missed) answers.push({ say: tri(lang, `I did not catch "${missed}", so this is the full list.`, `"${missed}" समझ नहीं आया, इसलिए पूरी लिस्ट बताई।`, `"${missed}" samajh nahi aaya, isliye poori list batayi.`) })
   const own = p.say?.trim().replace(/\b[A-Z]+_\d+\b/g, l => ctx.labels[l]?.raw ?? '')
   if (!answers.length && !own) return reply({ text: tri(lang, 'Sorry, I did not get that. I can tell you about sales, stock, udhaar, bills, expenses or a customer, and note a payment or send a WhatsApp message. Please say it again.',
     'माफ़ कीजिए, मैं समझ नहीं पाया। मैं बिक्री, स्टॉक, उधार, बिल, खर्च या किसी ग्राहक के बारे में बता सकता हूँ, पैसा लिख सकता हूँ और WhatsApp मैसेज भेज सकता हूँ। फिर से बोलिए।', 'Maaf kijiye, main samajh nahi paya. Main bikri, stock, udhaar, bill, kharch ya kisi customer ke baare mein bata sakta hoon, paisa likh sakta hoon aur WhatsApp message bhej sakta hoon. Phir se poochiye.') })

@@ -41,6 +41,11 @@ function resolve(c: Ctx, who: string | null | undefined, kinds: Kind[]): Entity[
   const near = similar(l.raw, c.entities.filter(e => kinds.includes(e.kind)))
   if (near.length === 1 && isHindi(l.raw) && l.raw.length > 8) return near // a long name only the script changed: ब्लू कॉटन कुर्ता
   if (near.length) throw choose(who, near)
+  if (l.stray) { // not a name at all: the one record that was named is meant, or the name is still missing
+    const real = Object.values(c.labels).map(x => x.found.filter(e => kinds.includes(e.kind))).filter(x => x.length)
+    if (real.length === 1) return real[0]
+    if (!kinds.includes('item')) throw new NotFound('')
+  }
   throw new NotFound(l.raw)
 }
 const choose = (label: string, list: Entity[]) => new Choose({ label, options: list.slice(0, 8).map(e => ({ id: ref(e), kind: e.kind, name: e.name, hint: e.mobile ? `••${e.mobile.slice(-4)}` : undefined })) })

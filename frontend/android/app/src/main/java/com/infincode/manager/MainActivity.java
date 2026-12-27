@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WaSharePlugin.class);
         registerPlugin(AlertsPlugin.class);
+        registerPlugin(EarPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { randomUUID } from 'node:crypto'
+import { config } from '../src/config'
 import { db } from '../src/db'
-import { tick, dailyJobs, salesSummary, expiryReminders } from '../src/jobs'
+import { tick, dailyJobs, pushPending, salesSummary, expiryReminders } from '../src/jobs'
 import { localDate } from '../src/util'
 import { createBackup, readBackup, restoreBackup } from '../src/backup'
 import { shopAccess } from '../src/access'
@@ -286,6 +287,21 @@ describe('background jobs', () => {
     await api().put('/api/notifications/prefs').set(H).send({ push: false }).expect(200)
     await salesSummary(new Date('2027-03-10T06:35:00Z'))
     expect((await api().get('/api/notifications').set(H)).body.notifications[0].push_status).toBe('none')
+  })
+  test('what the app itself writes down is pushed at the next tick, once, to the right person; nobody is woken for "no bills"', async () => {
+    const s = await newShop(); const H = auth(s.token), last = async () => (await api().get('/api/notifications').set(H)).body.notifications[0]
+    await api().post('/api/devices').set(H).send({ token: 'y'.repeat(40), platform: 'android' }).expect(201)
+    await api().post('/api/notifications/test').set(H).expect(201)
+    expect(await last()).toMatchObject({ kind: 'test', push_status: 'pending' })
+    await pushPending(); expect((await last()).push_status).toBe('not_configured')
+    expect((await api().get('/api/devices/push').set(H).expect(200)).body).toEqual({ android: null }) // the app then asks the server itself now and then
+    config.fcmServiceAccount = { project_id: 'p', client_email: 'e', private_key: 'k' }
+    config.fcmAndroid = { project_info: { project_id: 'p', project_number: '12' }, client: [{ client_info: { mobilesdk_app_id: '1:12:android:ab', android_client_info: { package_name: 'com.infincode.manager' } }, api_key: [{ current_key: 'AIza' }] }] }
+    expect((await api().get('/api/devices/push').set(H)).body).toEqual({ android: { appId: '1:12:android:ab', apiKey: 'AIza', projectId: 'p', senderId: '12' } })
+    config.fcmServiceAccount = config.fcmAndroid = undefined
+    await sys(k => k('shops').where({ id: s.shopId }).update({ sub_expires_at: '2030-01-01' }))
+    await salesSummary(new Date('2027-03-09T21:35:00Z')) // 03:05 IST
+    expect(await last()).toMatchObject({ kind: 'sales_summary', push_status: 'none' }); expect((await last()).read_at).toBeTruthy()
   })
   test('expiry reminders go out on each of the last 5 days, once per day, and not outside that range', async () => {
     const s = await newShop(); const H = auth(s.token)

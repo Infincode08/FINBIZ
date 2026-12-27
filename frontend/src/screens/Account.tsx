@@ -4,7 +4,7 @@ import { del, download, post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { dmy, hm } from '../lib/money'
-import { forgetPrinter, isNative, pairPrinter, printBytes, savedPrinter } from '../lib/native'
+import { alertSettings, canSetAlerts, forgetPrinter, inBackground, isNative, pairPrinter, printBytes, savedPrinter } from '../lib/native'
 import { escpos } from '../lib/receipt'
 import { TestCode } from './Auth'
 import { Btn, Card, Empty, errMsg, Failed, Field, Icon, Page, Pill, Row, Section, Spinner, SupportLinks, Switch, TextBtn, toast, useAction } from '../ui'
@@ -28,12 +28,17 @@ export function Account() {
 }
 
 export function Notifications() {
-  const { t } = useI18n(); const d = useApi('/notifications?limit=100'); const p = useApi('/notifications/prefs')
+  const { t } = useI18n(); const d = useApi('/notifications?limit=100'); const p = useApi('/notifications/prefs'), test = useAction(); const [allowed, setAllowed] = useState<boolean>()
+  useEffect(() => { const look = () => { if (!document.hidden) inBackground().then(setAllowed, () => {}) }; look(); window.addEventListener('focus', look); return () => window.removeEventListener('focus', look) }, []) // also after Android's own window
   useEffect(() => { if (d.data?.unread) post('/notifications/read').catch(() => {}) }, [d.data])
   const tog = (k: string, v: boolean) => put('/notifications/prefs', { [k]: v }).then(p.reload).catch(e => toast(errMsg(e), true))
   return (
     <Page title={t('Notifications')} back="/">
       {p.data && <Section title="What to notify you about"><Card className="py-0">{[['sales_summary', 'Sales summary every 3 hours'], ['low_stock', 'Low stock alerts'], ['udhaar', 'Udhaar reminders'], ['subscription', 'Subscription reminders'], ['push', 'Push notifications on this phone']].map(([k, l]) => <Switch key={k} label={l} checked={!!p.data.prefs[k]} onChange={e => tog(k, e.target.checked)} />)}</Card></Section>}
+      {canSetAlerts && <Section title="When the app is closed"><Card>
+        {allowed === false && <><p className="mb-3 text-[15px] text-slate-600">{t('Your phone stops the app when you close it, so alerts come only when you open it. Allow it to run in the background.')}</p><Btn className="mb-3 w-full" onClick={() => inBackground(true)}>{t('Allow in background')}</Btn></>}
+        <Btn variant="soft" className="w-full" busy={test.busy} onClick={() => test.run(() => post('/notifications/test'), t('Close the app now. The alert comes within a minute.'))}>{t('Send a test alert')}</Btn>
+        <p className="mt-3 text-[15px] text-slate-600">{t('It came, but did not pop up? Turn on pop-up or floating notifications for FinBiz.')}</p><TextBtn onClick={alertSettings}>{t('Open phone settings')}</TextBtn></Card></Section>}
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
       {d.data && <Section title="Recent"><Card className="py-0">{d.data.notifications.length === 0 ? <Empty icon="notifications" text="Nothing yet. Sales summaries and alerts appear here." /> : d.data.notifications.map((n: any) => <div key={n.id} className="border-b border-slate-200 py-3 last:border-0"><p className="font-medium">{n.title}</p><p className="text-[15px] text-slate-600">{n.body}</p><p className="mt-1 text-[13px] text-slate-500">{dmy(n.created_at)}, {hm(n.created_at)}</p></div>)}</Card></Section>}
     </Page>)
