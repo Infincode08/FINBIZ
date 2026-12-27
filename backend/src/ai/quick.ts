@@ -24,6 +24,20 @@ export function chat(m: Masked): Chat | null {
   return null
 }
 
+// Words that can be about the shop. Time, money and polite words alone are what people say to each other all day.
+const TOPIC = new Set(['details', 'account', 'sales', 'business', 'profit', 'loss', 'compare', 'stock', 'item', 'price', 'category', 'bill', 'customer', 'supplier', 'employee', 'udhaar', 'overdue', 'expense', 'purchase', 'toorder', 'offer', 'salary', 'report', 'tax', 'whatsapp', 'token', 'qr', 'backup', 'cancelled'])
+// These are about the shop only in a question: "kis kis se lena hai", not "paani dena" or "thoda kam karo".
+const MAYBE = ['low', 'less', 'finished', 'left', 'collect', 'pay', 'payable', 'attendance'], ASKS = ['who', 'which', 'what', 'how', 'howmuch']
+/** Heard, but said to somebody else in the shop: no question for the agent in it. The mic stays on while people talk, so this must cost no AI call and get no answer. */
+export function aside(m: Masked, focus?: Focus) {
+  if (chat(m)) return false
+  if (Object.keys(m.labels).some(l => !l.startsWith('UNKNOWN') || m.labels[l].near)) return false // a name from the shop's records
+  const plain = m.words.filter(w => !m.labels[w]), unknown = Object.values(m.labels).reduce((n, l) => n + l.raw.split(' ').length, 0)
+  const asks = ASKS.some(w => plain.includes(w))
+  if (!plain.some(w => TOPIC.has(w) || (asks && MAYBE.includes(w)))) return !quick(m) // "aaj kya hua" is a question; "haan yaar woh batana" is not, whoever the last answer was about
+  return unknown > 2 && (unknown >= plain.length || !(asks || ['show', 'tell', 'want'].some(w => plain.includes(w)))) && !(quick(m, focus) && plain.some(w => TOPIC.has(w) && !['customer', 'supplier', 'employee', 'item'].includes(w)))
+}
+
 export function quick(m: Masked, focus?: Focus): Step[] | null {
   // "bata dena", "dikha do": the second word only makes it polite. "ya phir" at the end of a thought is not a choice.
   const ws = m.words.filter((w, i, a) => !(w === 'payable' && ['tell', 'show', 'give', 'find'].includes(a[i - 1])) && !(w === 'or' && a[i + 1] === 'repeat'))

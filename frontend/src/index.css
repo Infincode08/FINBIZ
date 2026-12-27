@@ -22,6 +22,8 @@ input, select, textarea { font-size: 16px; } /* 16px stops iOS zooming into fiel
 .orb .ring { position: absolute; inset: 0; border-radius: 50%; background: rgb(255 255 255 / .12); transform: scale(1.18); }
 .orb .ring + .ring { transform: scale(1.38); } .orb .ring + .ring + .ring { opacity: 0; }
 .orb .arc { opacity: 0; background: conic-gradient(#fff0 25%, #fff); mask: radial-gradient(closest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 5px), #000 calc(100% - 4px)); }
+.orb .core { background: radial-gradient(circle at 35% 28%, #fff 35%, #A9C8F5 100%); box-shadow: 0 0 44px rgb(169 200 245 / .45), inset 0 -6px 16px rgb(11 85 196 / .18); }
+.orb-muted .core { background: #C2CDDC; box-shadow: none; } .orb-muted .ring { opacity: 0; }
 .orb-thinking .ring { opacity: 0; } .orb-thinking .arc { opacity: 1; }
 .orb-idle b, .orb-thinking b { transform: scaleY(.35); }
 @media (prefers-reduced-motion: no-preference) {

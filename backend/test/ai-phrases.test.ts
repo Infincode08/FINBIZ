@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { mask, type Entity } from '../src/ai/mask'
-import { chat, quick } from '../src/ai/quick'
+import { aside, chat, quick } from '../src/ai/quick'
 
 // What shopkeepers say, as phones write it down: Hindi, English, both, and English words in Hindi letters.
 // "~" is small talk; null goes to the AI. Add a line here whenever the voice agent misunderstands someone.
@@ -153,4 +153,18 @@ test.each(Object.entries({
 test('a name that sounds like a common word stays a name, and a person who is not on record is not answered with everybody', () => {
   for (const name of ['Khan', 'Yash', 'Bhola', 'Uday', 'Karan', 'करण', 'Munaf']) expect(mask(`${name} ka hisaab`, []).words[0]).toBe('UNKNOWN_1')
   expect(understood('Rehan ka udhaar')).toBe('null'); expect(understood('kisko batao Rehan')).toBe('null') // close to Rohan: the AI or the person decides
+})
+
+test('talk between people in the shop is not taken for a question', () => {
+  const asides = ['हाँ यार वो बताना', 'haan yaar woh batana', 'what do you want to know', 'ठीक है', 'हाँ हाँ', 'हेलो हाँ बोलो भाई', 'भाई एक चाय ले आओ', 'आज मौसम कितना अच्छा है', 'kal main ghar gaya tha', 'अरे सुनो यहाँ आओ', 'paani dena zara',
+    'वो कस्टमर को ठंडा पानी पिला दो जल्दी', 'aap baithiye main abhi aata hoon', 'no no leave it', 'खाना खाया क्या', 'पाँच मिनट रुको मैं आ रहा हूँ', 'come here please', 'लाल वाला दिखाओ इनको', 'bhaiya thoda kam karo na', 'दो सौ रुपये दे दो', 'क्या चाहिए आपको']
+  expect(asides.filter(q => !aside(mask(q, E), { kind: 'customer', id: 6 }))).toEqual([])
+  const questions = ['aaj kya hua', 'aaj ki bikri', 'rohan', 'Rehan ka udhaar', 'pintoo ka udhaar kitna hai', 'phir se bolo', 'bas', 'kis kis se paise lene hain', 'uska hisaab batao', 'compare sales with last month', 'who owes me money', 'show my stock', 'टुडे सेल्स शो मी', 'हाउ मच प्रॉफिट टुडे', 'शो मी ऑल कस्टमर्स', 'व्हिच आइटम्स आर लो इन स्टॉक', 'kisne paise diye', 'रोहन को कॉल करना है', 'sabse zyada udhaar kiska', 'गुड मॉर्निंग', 'pichle mahine ka hisaab compare karo']
+  expect(questions.filter(q => aside(mask(q, E)))).toEqual([])
+})
+
+test('English spoken to a phone that writes Hindi letters is understood, and answered in English', () => {
+  const said: [string, string][] = [['टुडे सेल्स शो मी', 'today'], ['हाउ मच प्रॉफिट टुडे', 'report profit'], ['हू ओव्स मी मनी', 'customers due'], ['व्हाट आर माय एक्सपेंसेस दिस मंथ', 'expenses this_month'], ['टॉप सेलिंग प्रोडक्ट्स', 'report top_items'], ['लास्ट मंथ सेल्स', 'report last_month'], ['व्हिच आइटम्स आर लो इन स्टॉक', 'stock low'], ['शो मी यस्टरडे बिल्स', 'bills yesterday'], ['व्हाट कैन यू डू', '~help']]
+  expect(said.map(([q]) => [q, understood(q)])).toEqual(said)
+  expect(['टुडे सेल्स शो मी', 'हाउ मच प्रॉफिट टुडे', 'आज की सेल'].map(q => mask(q, E).lang)).toEqual(['en', 'en', 'hi'])
 })

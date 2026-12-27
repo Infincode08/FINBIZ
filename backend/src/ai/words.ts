@@ -202,8 +202,8 @@ for (const line of LIST.trim().split('\n')) {
   en.split(' ').filter(Boolean).forEach(s => put(s, false)); hi.split(' ').filter(Boolean).forEach(s => put(s, true))
 }
 // One sound, two words: these are told apart by how they are written.
-const RAW: Record<string, string> = { nai: 'not', 'नई': 'new', kaam: 'work', 'काम': 'work', can: 'able', bola: 'tell', 'बोला': 'tell', 'करण': '' } // Khan, Bhola and Karan are names
-const exact = (token: string): Word | undefined => { const r = RAW[token.toLowerCase().normalize('NFC')]; return r === undefined ? spelled(token) : r ? { word: r, hindi: r !== 'able' } : undefined }
+const RAW: Record<string, string> = { nai: 'not', 'नई': 'new', kaam: 'work', 'काम': 'work', can: 'able', 'कैन': 'able', 'डू': 'able', 'हाउ': 'how', 'आई': 'me', 'ओव्स': 'udhaar', 'ओव': 'udhaar', bola: 'tell', 'बोला': 'tell', 'करण': '' } // Khan, Bhola and Karan are names; डू is "do", not "due"
+const exact = (token: string): Word | undefined => { const r = RAW[token.toLowerCase().normalize('NFC')]; return r === undefined ? spelled(token) : r ? { word: r, hindi: !['able', 'how', 'me'].includes(r) } : undefined }
 const spelled = (token: string) => byNorm.get(norm(token)) ?? (isHindi(token) && key(token).length > 2 ? byKey.get(key(token)) : undefined)
 /** The dictionary word for a token, or undefined. Hindi script also matches without the unwritten "a" (कितना, kitna). An "s" at the end may be a plural. */
 export const known = (token: string) => exact(token) ?? (/[sस]$/i.test(token) && norm(token).length > 4 ? exact(token.replace(/(्?स|e?s)$/i, '')) ?? exact(token.slice(0, -1)) : undefined)

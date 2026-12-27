@@ -7,7 +7,7 @@ import { inShop } from '../db'
 import { rateLimit } from '../guard'
 import { KINDS, mask, type Entity, type Lang, type Masked } from '../ai/mask'
 import { aiReady, giveBack, hear, plan, planBody, take, used, type Step } from '../ai/models'
-import { chat, quick, type Chat } from '../ai/quick'
+import { aside, chat, quick, type Chat } from '../ai/quick'
 import { Choose, firstNames, runStep, tri, type Choice, type Ctx, type Focus } from '../ai/tools'
 import { ah, httpError, localDate, parse } from '../util'
 import type { Request } from 'express'
@@ -101,6 +101,8 @@ ai.post('/ai/ask', roles(), ah(async (req, res) => {
 
   const talk = b.plan ? null : chat(m)
   if (talk) return res.json({ lang, left: await left(req, b.mode), heard, chat: talk, text: CHAT[talk](lang), cards: [] })
+
+  if (spoken && !b.plan && aside(m, focus)) return res.json({ lang, left: await left(req, b.mode), heard, chat: 'aside', text: '', cards: [] })
 
   let steps = b.plan ?? quick(m, focus)
   if (!steps) {

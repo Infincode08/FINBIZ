@@ -13,5 +13,6 @@ test('a spoken phrase ends by a pause, by silence or by Send, with the final gue
   vi.advanceTimersByTime(200); expect(a.mic).toHaveBeenCalledOnce(); a.p.heard(['aaj ki bikri', 'aaj ki bakri']); expect(a.done).toHaveBeenCalledWith(['aaj ki bikri', 'aaj ki bakri'])
   const b = start(); vi.advanceTimersByTime(8000 + 1500); expect(b.done).toHaveBeenCalledWith([]) // Android may report nothing at all
   const c = start(); c.p.heard(['stock']); c.p.close(); expect(c.mic).toHaveBeenCalledOnce(); vi.advanceTimersByTime(1500); expect(c.done).toHaveBeenCalledWith(['stock'])
+  const d = start(); d.p.heard(['haan yaar']); d.p.drop(); expect(d.mic).toHaveBeenCalledOnce(); expect(d.done).toHaveBeenCalledWith([]); d.p.heard(['haan yaar', 'x']); expect(d.done).toHaveBeenCalledOnce() // muted
   vi.useRealTimers()
 })

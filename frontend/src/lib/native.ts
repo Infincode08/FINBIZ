@@ -48,6 +48,8 @@ export function phrase(done: (heard: string[]) => void, words: (text: string) =>
   const wait = (ms: number, f: () => void) => { clearTimeout(clock); clock = setTimeout(f, ms) }
   return {
     close,
+    /** Muted or stopped: whatever was heard is thrown away, at once. */
+    drop() { if (over) return; last = []; stopMic(); finish() },
     heard(matches: string[]) {
       if (over || !matches[0]?.trim()) return
       last = matches; words(matches[0])
@@ -58,31 +60,33 @@ export function phrase(done: (heard: string[]) => void, words: (text: string) =>
   }
 }
 
-let endPhrase: (() => void) | null = null
+let mic: { close(): void; drop(): void } | null = null
 /** Listens inside the app and shows words as they come. Resolves with what was heard, most likely first; empty when nobody spoke. */
 export async function hearLive(lang: 'en' | 'hi', words: (text: string) => void): Promise<string[]> {
   if (isNative) {
     const { SpeechRecognition: plugin } = await ears()
     let p!: ReturnType<typeof phrase>
-    const result = new Promise<string[]>(ok => { p = phrase(ok, words, () => { plugin.stop().catch(() => {}) }) }); endPhrase = p.close
+    const result = new Promise<string[]>(ok => { p = phrase(ok, words, () => { plugin.stop().catch(() => {}) }) }); mic = p
     const subs = [await plugin.addListener('partialResults', r => p.heard(r.matches ?? [])), await plugin.addListener('listeningState', s => { if (s.status === 'stopped') p.close() })]
     try { await plugin.start({ language: tag(lang), maxResults: 5, popup: false, partialResults: true }); return await result }
-    finally { p.close(); if (endPhrase === p.close) endPhrase = null; subs.forEach(s => s.remove()) } // a next round may already be listening
+    finally { p.drop(); if (mic === p) mic = null; subs.forEach(s => s.remove()) } // a next round may already be listening
   }
   const W = window as any, SR = W.SpeechRecognition ?? W.webkitSpeechRecognition
   if (!SR) throw stop('Voice input is not supported here. Type instead.')
   return new Promise((resolve, reject) => {
     const r = new SR(); let last: string[] = []
     r.lang = tag(lang); r.maxAlternatives = 5; r.interimResults = true
-    const end = () => r.stop(); endPhrase = end
+    const own = { close: () => r.stop(), drop: () => { r.onresult = null; r.abort(); resolve([]) } }; mic = own
     r.onresult = (e: any) => { const parts = [...e.results]; last = parts.length === 1 ? [...parts[0]].map((x: any) => x.transcript) : [parts.map((x: any) => x[0].transcript).join('')]; words(last[0]) }
     r.onerror = (e: any) => { if (e.error !== 'no-speech' && e.error !== 'aborted') reject(stop(e.error === 'not-allowed' ? 'Allow microphone access to use voice.' : 'Could not hear anything. Try again.')) }
-    r.onend = () => { if (endPhrase === end) endPhrase = null; resolve(last) }
+    r.onend = () => { if (mic === own) mic = null; resolve(last) }
     r.start()
   })
 }
 /** The person has finished speaking: `hearLive` then gives what it heard. */
-export const stopListening = () => endPhrase?.()
+export const stopListening = () => mic?.close()
+/** Mic off, and forget what was being said. */
+export const dropListening = () => mic?.drop()
 
 /** What a voice should say for an answer: amounts as words, lines as sentences. */
 export const spoken = (text: string, lang: 'en' | 'hi') => text.replace(/(-?)₹([\d,]+(?:\.\d+)?)/g, (_, minus, n) => `${minus && (lang === 'hi' ? 'माइनस ' : 'minus ')}${n.replace(/,/g, '')} ${lang === 'hi' ? 'रुपये' : 'rupees'}`).replace(/([.।?])?\n+/g, (_, end) => `${end ?? '.'} `)

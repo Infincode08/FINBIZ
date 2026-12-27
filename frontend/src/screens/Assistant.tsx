@@ -12,7 +12,7 @@ type Value = { paise?: number; text?: string | number; tone?: Tone }
 type Info = { title: string; name?: string; link?: string; stats: (Value & { label: string })[]; rows: (Value & { title: string; sub?: string; link?: string })[]; total?: number }
 type Choice = { label: string; options: { id: string; name: string; kind: string; hint?: string }[] }
 type Mode = 'text' | 'voice'
-type Reply = { lang: 'en' | 'hi' | 'hinglish'; heard: string; chat?: 'hello' | 'thanks' | 'help' | 'repeat' | 'stop'; text: string; cards: Info[]; choice?: Choice; plan?: unknown; focus?: { kind: string; id: number } | null; left: number }
+type Reply = { lang: 'en' | 'hi' | 'hinglish'; heard: string; chat?: 'hello' | 'thanks' | 'help' | 'repeat' | 'stop' | 'aside'; text: string; cards: Info[]; choice?: Choice; plan?: unknown; focus?: { kind: string; id: number } | null; left: number }
 export type Turn = { q: string; focus?: Reply['focus']; picks?: Record<string, string>; reply?: Reply; error?: string }
 export type AskOptions = { at?: number; pick?: { plan: unknown; picks: Record<string, string> }; also?: string[] }
 export type Ask = (question: string, how: Mode, o?: AskOptions) => Promise<Turn | null>
@@ -40,9 +40,11 @@ export default function Assistant() {
     const l = list.current, focus = at === undefined ? l.findLast(x => x.reply?.focus)?.reply?.focus : l[at].focus, i = at ?? l.length
     let turn: Turn = { q: question, focus, picks: pick?.picks }
     const put = (x: Turn) => { const n = [...list.current]; n[i] = x; list.current = n; show(n); turn = x }
-    setBusy(true); setQ(''); put(turn)
+    setBusy(true); setQ('')
+    if (how === 'text' || at !== undefined) put(turn) // spoken words are on the screen already, and may turn out not to be a question
     try {
       const reply = await post<Reply>('/ai/ask', { question, alternatives: also, focus, mode: how, ...pick }), before = l.slice(0, i).findLast(x => x.reply && !x.reply.chat)?.reply
+      if (reply.chat === 'aside') return { ...turn, reply }
       put({ ...turn, q: reply.heard ?? question, reply: reply.chat === 'repeat' && before ? before : reply }); setLeft(x => ({ ...x, [how]: reply.left }))
     } catch (e) { put({ ...turn, error: errMsg(e) }) }
     finally { setBusy(false) }

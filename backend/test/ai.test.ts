@@ -144,7 +144,7 @@ describe('POST /ai/ask', () => {
     const say = async (question: string, alternatives: string[] = []) => (await ask(question, { mode: 'voice', alternatives }).expect(200)).body
     expect(await say('Kis Kis Se udhari leni hai udhari')).toMatchObject({ lang: 'hi', text: '1 ग्राहक पर ₹2,000 उधार है। Zubeida Khan ₹2,000।' })
     const r = await say('जुबेर का कान', ['जुबेदा खान का हिसाब', 'जुबैदा का']); expect([r.heard, r.cards[0].name]).toEqual(['जुबेदा खान का हिसाब', 'Zubeida Khan'])
-    expect((await say('नमस्ते')).chat).toBe('hello'); expect((await say('bas theek hai')).chat).toBe('stop'); expect(sent).toHaveLength(0)
+    expect((await say('नमस्ते')).chat).toBe('hello'); expect((await say('bas theek hai')).chat).toBe('stop'); expect(await say('हाँ यार वो बताना')).toMatchObject({ chat: 'aside', text: '', left: 25 }); expect(sent).toHaveLength(0)
     reply = () => ({ plan: { steps: [] } }); expect((await say('compare 8 दुकान')).text).toContain('समझ नहीं पाया')
   })
   test('listen again: the recording goes to Groq only, is counted, and is given back when it fails', async () => {
