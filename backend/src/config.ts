@@ -53,6 +53,19 @@ export const config = {
   /** Firebase service account JSON (base64) for FCM push to Android and iOS. */
   fcmServiceAccount: e.FCM_SERVICE_ACCOUNT_B64 ? JSON.parse(Buffer.from(e.FCM_SERVICE_ACCOUNT_B64, 'base64').toString()) as { project_id: string; client_email: string; private_key: string } : undefined,
 
+  /** AI assistant. Each provider works only when its key is set; with no key the assistant stays hidden in the app. */
+  ai: {
+    groqKey: e.GROQ_API_KEY, geminiKey: e.GEMINI_API_KEY,
+    textProvider: (e.AI_TEXT_PROVIDER === 'gemini' ? 'gemini' : 'groq') as 'groq' | 'gemini',
+    /** Tried in order. Free limits count per model, so a second model doubles them. */
+    groqModels: list(e.AI_GROQ_MODELS ?? 'openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b'),
+    geminiModels: list(e.AI_GEMINI_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'),
+    /** Our own daily stop per model, for all shops together, kept under the provider's free limit. */
+    groqDaily: Number(e.AI_GROQ_DAILY ?? 90), geminiDaily: Number(e.AI_GEMINI_DAILY ?? 450),
+    /** AI questions per shop per day. */
+    textDaily: Number(e.AI_TEXT_DAILY ?? 20),
+  },
+
   /** Run the in-process scheduler (turn off on all but one instance if you prefer the /api/cron endpoint). */
   /** TEST DEPLOYMENTS ONLY. Shows email codes through /api/test/code and activates shops on sign-up, so the app can be tried without SMTP or an owner approving payments. Never set in production. */
   testMode: e.TEST_MODE === '1',

@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from './lib/auth'
 import { I18nProvider, useT } from './lib/i18n'
 import { isNative, registerPush, startAlerts } from './lib/native'
 import { Account, Automation, Backups, Help, Notifications, Printer } from './screens/Account'
+import Assistant from './screens/Assistant'
 import { Forgot, Login, Register, Verify } from './screens/Auth'
 import { BillDetail, Bills } from './screens/Bills'
 import Billing from './screens/Billing'
@@ -103,7 +104,7 @@ createRoot(document.getElementById('root')!).render(
       <Routes>
         <Route path="/login" element={<Public><Login /></Public>} /><Route path="/register" element={<Public><Register /></Public>} />
         <Route path="/verify" element={<Public><Verify /></Public>} /><Route path="/forgot" element={<Public><Forgot /></Public>} />
-        <Route path="/" element={priv(<Home />)} /><Route path="/billing" element={priv(<Billing />)} />
+        <Route path="/" element={priv(<Home />)} /><Route path="/assistant" element={priv(<Assistant />)} /><Route path="/billing" element={priv(<Billing />)} />
         <Route path="/bills" element={priv(<Bills />)} /><Route path="/bills/:id" element={priv(<BillDetail />)} />
         <Route path="/stock" element={priv(<Stock />)} /><Route path="/stock/new" element={priv(<ItemForm key="new" />)} /><Route path="/stock/import" element={priv(<ImportCsv />)} /><Route path="/stock/labels" element={priv(<Labels />)} /><Route path="/stock/:id" element={priv(<ItemForm />)} />
         <Route path="/customers" element={priv(<Customers />)} /><Route path="/customers/:id" element={priv(<CustomerDetail />)} />
