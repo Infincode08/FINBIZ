@@ -23,8 +23,8 @@ export async function scanCode(): Promise<string | null> {
   return barcodes[0]?.rawValue ?? null
 }
 
-/** One spoken phrase as text. Hindi or English (India). */
-export async function listen(lang: 'en' | 'hi'): Promise<string | null> {
+/** One spoken phrase as text. Hindi or English (India). `popup`: Android's own speech window; without it the app shows that it listens. */
+export async function listen(lang: 'en' | 'hi', popup = true): Promise<string | null> {
   const language = lang === 'hi' ? 'hi-IN' : 'en-IN'
   if (isNative) {
     const { SpeechRecognition } = await import('@capacitor-community/speech-recognition')
@@ -32,16 +32,48 @@ export async function listen(lang: 'en' | 'hi'): Promise<string | null> {
     if (!available) throw stop('Voice input is not available on this phone.')
     const p = await SpeechRecognition.requestPermissions()
     if (p.speechRecognition !== 'granted') throw stop('Allow microphone access in Settings to use voice.')
-    const r = await SpeechRecognition.start({ language, maxResults: 1, popup: true, partialResults: false })
+    const r = await SpeechRecognition.start({ language, maxResults: 1, popup, partialResults: false }).catch(e => { if (!popup && /no match|no speech|understand/i.test(String(e?.message))) return { matches: [] }; throw e })
     return r.matches?.[0] ?? null
   }
   const W = window as any, SR = W.SpeechRecognition ?? W.webkitSpeechRecognition
   if (!SR) throw stop('Voice input is not supported here. Type instead.')
   return new Promise((resolve, reject) => {
     const r = new SR(); r.lang = language; r.maxAlternatives = 1
-    r.onresult = (e: any) => resolve(e.results[0][0].transcript); r.onerror = (e: any) => reject(stop(e.error === 'not-allowed' ? 'Allow microphone access to use voice.' : 'Could not hear anything. Try again.')); r.onend = () => resolve(null)
+    webMic = r
+    r.onresult = (e: any) => resolve(e.results[0][0].transcript); r.onerror = (e: any) => e.error === 'no-speech' || e.error === 'aborted' ? resolve(null) : reject(stop(e.error === 'not-allowed' ? 'Allow microphone access to use voice.' : 'Could not hear anything. Try again.')); r.onend = () => resolve(null)
     r.start()
   })
+}
+let webMic: { stop(): void } | null = null
+/** The person has finished speaking: `listen` then gives what it heard. */
+export async function stopListening() {
+  if (!isNative) return webMic?.stop()
+  const { SpeechRecognition } = await import('@capacitor-community/speech-recognition')
+  await SpeechRecognition.stop().catch(() => {})
+}
+
+/** What a voice should say for an answer: amounts as words, lines as sentences. */
+export const spoken = (text: string, lang: 'en' | 'hi') => text.replace(/(-?)₹([\d,]+(?:\.\d+)?)/g, (_, minus, n) => `${minus && (lang === 'hi' ? 'माइनस ' : 'minus ')}${n.replace(/,/g, '')} ${lang === 'hi' ? 'रुपये' : 'rupees'}`).replace(/([.।?])?\n+/g, (_, end) => `${end ?? '.'} `)
+const tts = () => import('@capacitor-community/text-to-speech') // the module, not the plugin: a promise that resolves to a plugin calls its "then"
+/** Reads an answer aloud and resolves when it is finished; after `hush` it never does. */
+export async function speak(text: string, lang: 'en' | 'hi') {
+  const { TextToSpeech: T } = await tts(), tag = lang === 'hi' ? 'hi-IN' : 'en-IN'
+  if (isNative && !(await T.isLanguageSupported({ lang: tag })).supported) throw new ApiError(0, 'This phone has no voice for this language. Install it to hear answers.', 'NO_VOICE')
+  await T.speak({ text: spoken(text, lang), lang: tag })
+}
+export const hush = () => tts().then(m => m.TextToSpeech.stop()).catch(() => {})
+export const installVoice = () => tts().then(m => m.TextToSpeech.openInstall())
+
+/** Records until `stop` is called, 15 seconds at most. */
+export async function record(): Promise<{ stop: () => void; audio: Promise<Blob> }> {
+  const mic = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null)
+  if (!mic) throw stop('Allow microphone access to use voice.')
+  const m = new MediaRecorder(mic, { audioBitsPerSecond: 32000 }), parts: Blob[] = []
+  const end = () => { if (m.state !== 'inactive') m.stop() }, timer = setTimeout(end, 15000)
+  m.ondataavailable = e => parts.push(e.data)
+  const audio = new Promise<Blob>(ok => { m.onstop = () => { clearTimeout(timer); mic.getTracks().forEach(x => x.stop()); ok(new Blob(parts, { type: m.mimeType })) } })
+  m.start()
+  return { stop: end, audio }
 }
 
 export async function share(text: string, title = 'Bill') {

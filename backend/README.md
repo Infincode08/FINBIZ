@@ -34,13 +34,15 @@ All money is in **paise** (₹1 = 100) so totals are exact.
 | Tokens / TV display | `GET /tokens`, `POST /tokens`, `POST /tokens/next`, `POST /tokens/:id/skip` |
 | Staff / Staff detail / Permissions | `GET/POST /staff`, `GET /staff/:id`, `PUT /staff/:id/attendance`, `GET/PUT /permissions` |
 | Automation centre / Plans | `GET /automation`, `PUT /automation/:key`, `GET /plans` |
-| Assistant (owner only, read only) | `GET /ai/status`, `POST /ai/ask` |
+| Assistant (owner only, read only) | `GET /ai/status`, `POST /ai/ask`, `POST /ai/hear` |
 
 ## AI assistant
 Off until `GROQ_API_KEY` or `GEMINI_API_KEY` is set on the server; the other `AI_*` settings are in `.env.example`. Use a separate Groq project with Zero Data Retention on.
 
 - The AI never sees shop data. Names and numbers in the question become labels such as `CUSTOMER_1`, and only words in `src/ai/words.ts` are sent. The AI returns which read to run; the server fills the names back in, reads the data and writes the answer.
 - Everyday questions (`src/ai/quick.ts`) use no AI. The rest count towards `AI_TEXT_DAILY` for each shop and the daily total for each model. When Groq fails or runs out, Gemini answers.
+- Voice agent: the phone turns speech into text and reads the answer aloud. The question is masked in the same way, goes to Gemini first (`AI_VOICE_PROVIDER`) and counts towards `AI_VOICE_DAILY`.
+- "Heard wrong? Say again" sends a recording of up to 15 seconds to Groq Whisper. A recording cannot be masked, so Groq hears any name in it. It never goes to Gemini and we do not keep it.
 
 ## Not built yet
 SMS for OTP (dev returns the code), sending WhatsApp messages, the scheduler that runs automation rules, payments for plans, photo uploads, offline sync.

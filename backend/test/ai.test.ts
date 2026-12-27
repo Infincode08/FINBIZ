@@ -27,6 +27,10 @@ describe('masking', () => {
     expect(mask('Rehan', E).text).toBe('UNKNOWN_1'); expect(similar('Rehan', E).map(e => e.name)).toEqual(['Rohan']) // offered, never assumed
     expect(mask('Ramesh Patel ka udhaar', E).text).toBe('UNKNOWN_1 of udhaar') // not Ramesh Sharma
   })
+  test('letters spoken in Hindi find a name made of letters, and nothing else changes', () => {
+    for (const q of ['मेरे कस्टमर एबीसी का हिसाब दिखाओ', 'ए बी सी का हिसाब', 'एबीसी के बिल']) expect([q, mask(q, E).labels.CUSTOMER_1?.found[0].id]).toEqual([q, 6])
+    expect(mask('आज के बिल', E).labels).toEqual({}); expect(mask('एसटी', E).words).toEqual(['UNKNOWN_1'])
+  })
   test('replies follow the language of the question', () => {
     expect(['show today sales', 'aaj ki bikri dikhao', 'आज की बिक्री दिखाओ', 'ABC'].map(q => mask(q, E).lang)).toEqual(['en', 'hinglish', 'hi', null])
   })
@@ -78,7 +82,7 @@ describe('POST /ai/ask', () => {
     const it = (await api().post('/api/items').set(H).send({ name: 'Blue Kurta', category: 'Kurta', pricePaise: 100000, costPaise: 60000, initialStock: 10, lowStockAt: 2 }).expect(201)).body.item
     await api().post('/api/bills').set(H).send({ idempotencyKey: randomUUID(), payMode: 'cash', amountPaidPaise: 0, customerId: abc, lines: [{ itemId: it.id, qty: 2 }] }).expect(201)
   })
-  beforeEach(async () => { await clearLimits(); sent.length = 0; Object.assign(config.ai, { groqKey: 'g', geminiKey: 'm', textProvider: 'groq', textDaily: 20, groqDaily: 90, geminiDaily: 450 }); reply = () => step({}) })
+  beforeEach(async () => { await clearLimits(); sent.length = 0; Object.assign(config.ai, { groqKey: 'g', geminiKey: 'm', textProvider: 'groq', voiceProvider: 'gemini', textDaily: 20, voiceDaily: 25, hearShopDaily: 8, hearDaily: 90, groqDaily: 90, geminiDaily: 450 }); reply = () => step({}) })
   afterAll(async () => { vi.unstubAllGlobals(); Object.assign(config.ai, { groqKey: undefined, geminiKey: undefined }); await closeDb() })
 
   test('a customer question answers from the database, without an AI call', async () => {
@@ -122,12 +126,32 @@ describe('POST /ai/ask', () => {
     reply = url => url.includes('groq') ? { status: 429 } : step({}); await ask('compare 1').expect(200)
     expect(sent.map(s => (s.url.includes('groq') ? 'groq' : 'gemini'))).toEqual(['groq', 'groq', 'gemini'])
     reply = () => ({ text: '{"steps":[{"tool":"drop_table"}]}' }); const r = await ask('compare 2').expect(503); expect(r.body.code).toBe('AI_BUSY')
-    expect((await api().get('/api/ai/status').set(H).expect(200)).body).toEqual({ on: true, left: 19, daily: 20 })
+    expect((await api().get('/api/ai/status').set(H).expect(200)).body).toEqual({ on: true, left: 19, daily: 20, voiceLeft: 25, hear: true })
   })
   test('the daily limit of the shop and of each model holds; quick questions still work; a repeat is free', async () => {
     config.ai.textDaily = 1; await ask('compare 3').expect(200); await ask('compare 3').expect(200); expect(sent).toHaveLength(1)
     expect((await ask('compare 4').expect(429)).body.code).toBe('AI_LIMIT'); await ask('aaj ki sale').expect(200)
     config.ai.textDaily = 20; config.ai.groqDaily = 0; config.ai.geminiDaily = 0; await ask('compare 5').expect(503); expect(sent).toHaveLength(1)
+  })
+  test('voice uses its own provider and its own daily count, and never answers Hindi in English letters', async () => {
+    const r = (await ask('compare 6 mahina', { mode: 'voice' }).expect(200)).body
+    expect(sent.map(s => s.url.includes('googleapis'))).toEqual([true]); expect(r.left).toBe(24); expect(r.lang).toBe('hi')
+    const st = (await api().get('/api/ai/status').set(H).expect(200)).body; expect([st.left, st.voiceLeft]).toEqual([20, 24])
+    expect((await ask('zubeida khan ka hisaab', { mode: 'voice' }).expect(200)).body.text).toContain('की ख़रीदारी')
+    config.ai.voiceDaily = 1; expect((await ask('compare 7', { mode: 'voice' }).expect(429)).body.code).toBe('AI_LIMIT'); await ask('compare 7').expect(200)
+  })
+  test('listen again: the recording goes to Groq only, is counted, and is given back when it fails', async () => {
+    const stub = globalThis.fetch, got: { url: string; form: FormData }[] = []
+    let answer = () => new Response(JSON.stringify({ text: ' आज की बिक्री ' }))
+    vi.stubGlobal('fetch', async (url: string, init: any) => { got.push({ url, form: init.body }); return answer() })
+    const hear = (type = 'audio/webm;codecs=opus', body = Buffer.from('sound'), h = H) => api().post('/api/ai/hear?lang=hi').set(h).set('Content-Type', type).send(body)
+    expect((await hear().expect(200)).body).toEqual({ text: 'आज की बिक्री' })
+    expect(got.map(g => g.url)).toEqual(['https://api.groq.com/openai/v1/audio/transcriptions']); expect(got[0].form.get('language')).toBe('hi'); expect((got[0].form.get('file') as File).name).toBe('question.webm')
+    await hear('text/plain').expect(400); await hear('audio/webm', Buffer.alloc(1100000)).expect(413); expect(got).toHaveLength(1)
+    config.ai.hearShopDaily = 2; answer = () => new Response('', { status: 500 }); await hear().expect(503) // given back
+    answer = () => new Response(JSON.stringify({ text: '' })); expect((await hear().expect(422)).body.code).toBe('NO_SPEECH')
+    expect((await hear().expect(429)).body.code).toBe('AI_LIMIT'); await api().post('/api/ai/hear').set('Content-Type', 'audio/webm').send(Buffer.from('x')).expect(401)
+    config.ai.groqKey = undefined; await hear().expect(503); vi.stubGlobal('fetch', stub)
   })
   test('asking to change data changes nothing', async () => { reply = () => ({ plan: { steps: [] } }); expect((await ask('delete customer Zubeida Khan').expect(200)).body.text).toContain('only show') })
   test('another shop, a switched-off module, an expired shop, a cashier and missing keys', async () => {
