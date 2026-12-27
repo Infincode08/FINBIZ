@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { mask, type Entity } from '../src/ai/mask'
+import { command, decision, draft, numberIn } from '../src/ai/act'
 import { aside, chat, quick } from '../src/ai/quick'
 
 // What shopkeepers say, as phones write it down: Hindi, English, both, and English words in Hindi letters.
@@ -42,11 +43,17 @@ test.each(Object.entries({
     'pichle mahine kitna becha', 'लास्ट मंथ की सेल', 'पिछले महीने की बिक्री बताना',
   ],
   'stock low': [
-    'kaunsa maal khatam hone wala hai', 'कौन सा सामान कम है', 'kya mangwana hai', 'कौन सा माल मंगवाना है',
+    'kaunsa maal khatam hone wala hai', 'कौन सा सामान कम है', 
     'low stock items', 'kis kis cheez ka stock kam hai', 'कौन कौन से आइटम कम बचे हैं', 'लो स्टॉक दिखाओ',
-    'what do I need to buy', 'क्या क्या खरीदना है', 'kaunsa stock khatam hone wala hai', 'कौन सा प्रोडक्ट खत्म होने वाला है',
-    'क्या माल मंगाना है', 'which items are low', 'kam bacha hua maal',
+    'kaunsa stock khatam hone wala hai', 'कौन सा प्रोडक्ट खत्म होने वाला है',
+    'which items are low', 'kam bacha hua maal',
   ],
+  'advice buy': [
+    'kya mangwana hai', 'कौन सा माल मंगवाना है', 'what do I need to buy', 'क्या क्या खरीदना है', 'क्या माल मंगाना है', 'which item should I buy next',
+    'फ्यूचर में अगर मेरे को कोई से स्टॉक बढ़ाना होगा तो मेरे को ये बताओ कि मैं कौन-सा आइटम लूँ, कौन सा सबसे ज़्यादा बिक रहा है और किसमें मेरा सबसे ज़्यादा फ़ायदा है',
+  ],
+  'advice profit': ['kis item mein sabse zyada munafa hai', 'kaunsa item sabse zyada bik raha hai aur kisme sabse zyada fayda hai'],
+  'advice slow': ['kaunsa maal nahi bik raha', 'कौन सा माल नहीं बिक रहा है'],
   'stock out': [
     'konsa maal khatam ho gaya hai', 'कौन सा सामान खत्म हो गया', 'which items are out of stock',
   ],
@@ -167,4 +174,34 @@ test('English spoken to a phone that writes Hindi letters is understood, and ans
   const said: [string, string][] = [['टुडे सेल्स शो मी', 'today'], ['हाउ मच प्रॉफिट टुडे', 'report profit'], ['हू ओव्स मी मनी', 'customers due'], ['व्हाट आर माय एक्सपेंसेस दिस मंथ', 'expenses this_month'], ['टॉप सेलिंग प्रोडक्ट्स', 'report top_items'], ['लास्ट मंथ सेल्स', 'report last_month'], ['व्हिच आइटम्स आर लो इन स्टॉक', 'stock low'], ['शो मी यस्टरडे बिल्स', 'bills yesterday'], ['व्हाट कैन यू डू', '~help']]
   expect(said.map(([q]) => [q, understood(q)])).toEqual(said)
   expect(['टुडे सेल्स शो मी', 'हाउ मच प्रॉफिट टुडे', 'आज की सेल'].map(q => mask(q, E).lang)).toEqual(['en', 'en', 'hi'])
+})
+
+// An order never becomes work by itself: this only checks what the draft would say.
+const order = (q: string) => {
+  const m = mask(q, E), focus = { kind: 'customer' as const, id: 6 }, c = command(m, q, focus)
+  if (!c) return null
+  const { id: _, on: _on, lang: _lang, ...d } = draft(c, m, q, { get: async () => ({}), tz: 'Asia/Kolkata', lang: 'hi', entities: E, picks: {}, labels: m.labels, focus })
+  return JSON.parse(JSON.stringify(d))
+}
+test.each<[string, object | null]>([
+  ['एबीसी को एक मैसेज डालो व्हाट्सएप पे कि एबीसी आप मेरा उधार चुका दो', { do: 'whatsapp', who: 6, reminder: true, offer: false }],
+  ['Rohan ko WhatsApp pe message daalo ki Rohan aap mera udhaar chuka do', { do: 'whatsapp', who: 3, reminder: true, offer: false }],
+  ['Rohan ko message bhejo ki dukaan kal band rahegi', { do: 'whatsapp', who: 3, reminder: false, text: 'dukaan kal band rahegi', offer: false }],
+  ['Rohan ko Diwali ki badhai ka message bhejo', { do: 'whatsapp', who: 3, reminder: false, offer: false }], ['उसको मैसेज भेज दो', { do: 'whatsapp', who: 6, reminder: false, offer: false }],
+  ['रोहन को बोलो कि चाय ले आए', { do: 'whatsapp', who: 3, reminder: false, text: 'चाय ले आए', offer: true }], // perhaps said to somebody in the shop
+  ['Rohan ko message mat bhejo', null], ['Rohan ko kitne message bheje', null], ['whatsapp messages', null],
+  ['Rohan ne 500 diye', { do: 'payment', who: 3, paise: 50000, mode: 'cash' }], ['रोहन से 1,500 रुपये मिले यूपीआई से', { do: 'payment', who: 3, paise: 150000, mode: 'upi' }], ['रोहन ने पाँच सौ रुपये दिए', { do: 'payment', who: 3, paise: 50000, mode: 'cash' }],
+  ['Rohan ko 500 diye', null], ['Rohan ne kitne diye', null], ['Rohan ne 2 din pehle paise diye', null],
+  ['चाय का 200 खर्च लिखो', { do: 'expense', paise: 20000, mode: 'cash', title: 'चाय' }], ['is mahine 500 se zyada kharcha', null],
+  ['नया ग्राहक जोड़ो सुरेश नंबर 98123 45678', { do: 'customer', name: 'सुरेश', mobile: '9812345678' }], ['naye customer dikhao', null],
+  ['Blue Cotton Kurta ke 10 piece stock mein jodo', { do: 'stock', who: 4, qty: 10 }], ['Blue Cotton Kurta ke 5 piece kam kar do', { do: 'stock', who: 4, qty: -5 }], ['Blue Cotton Kurta ka stock', null],
+])('order: %s', (q, want) => { expect(order(q)).toEqual(want) })
+
+test('amounts are read as people say them, and a number that is not certain is asked for', () => {
+  expect(['1,500', '2.5 हज़ार', 'डेढ़ सौ', 'do hazaar paanch sau', 'ढाई हज़ार', 'साढ़े तीन सौ', 'ek kharcha 200', '५००', 'सत्रह सौ', '500 aur 600', 'kuch nahi'].map(numberIn)).toEqual([1500, 2500, 150, 2500, 2500, 350, 200, 500, null, null, null])
+})
+test('only a clear answer counts as yes', () => {
+  const says = (want: string | null, l: string[]) => expect(l.map(q => [q, decision(mask(q, E), q)])).toEqual(l.map(q => [q, want]))
+  says('yes', ['haan', 'हाँ भेज दो', 'kar do', 'ठीक है', 'haan ji likh do', 'yes please', 'ok send it', 'हाँ कर दीजिए'])
+  says('no', ['nahi', 'नहीं रहने दो', 'mat bhejo', 'मत भेजो', 'cancel', 'no', 'ruko']); says(null, ['haan yaar kal aana', 'nahi 600', 'aaj ki bikri', 'Rohan', 'haan bolo'])
 })

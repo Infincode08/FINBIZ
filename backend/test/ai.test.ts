@@ -17,7 +17,7 @@ const steps = (q: string, focus?: { kind: 'customer'; id: number }) => quick(mas
 describe('masking', () => {
   test('names, mobiles and unknown words never leave: only dictionary words, dates and short numbers', () => {
     const m = mask('Ramesh Sharma, 98765 43210, Aadhaar 1234 5678 9012, Zubeida ka udhaar 500 since 2026-12-01', E)
-    expect(m.text).toBe('CUSTOMER_1 PHONE_1 UNKNOWN_1 PHONE_2 UNKNOWN_2 of udhaar 500 UNKNOWN_3 2026-12-01')
+    expect(m.text).toBe('CUSTOMER_1 PHONE_1 UNKNOWN_1 PHONE_2 UNKNOWN_2 of udhaar 500 because 2026-12-01')
     expect(m.labels.PHONE_1.found.map(e => e.id)).toEqual([1]); expect(m.labels.UNKNOWN_2.raw).toBe('Zubeida')
     expect(mask('email me at zubeida.khan@example.com or +91-98765-43210', E).text).not.toMatch(/zubeida|khan|example|\d{4}/i)
   })
@@ -160,7 +160,58 @@ describe('POST /ai/ask', () => {
     expect((await hear().expect(429)).body.code).toBe('AI_LIMIT'); await api().post('/api/ai/hear').set('Content-Type', 'audio/webm').send(Buffer.from('x')).expect(401)
     config.ai.groqKey = undefined; await hear().expect(503); vi.stubGlobal('fetch', stub)
   })
-  test('asking to change data changes nothing', async () => { reply = () => ({ plan: { steps: [] } }); expect((await ask('delete customer Zubeida Khan').expect(200)).body.text).toContain('only show') })
+  test('deleting is never done, whatever the AI plans', async () => {
+    reply = () => ({ plan: { steps: [], act: 'delete', act_who: 'CUSTOMER_1', say: 'Open the customer and delete it there.' } })
+    expect((await ask('delete customer Zubeida Khan').expect(200)).body).toMatchObject({ text: 'Open the customer and delete it there.', cards: [] })
+  })
+  describe('work for the owner', () => {
+    const say = async (q: string, o: object = {}) => (await ask(q, { mode: 'voice', ...o }).expect(200)).body
+    const balance = async () => { const l = (await api().get('/api/customers?q=Zubeida').set(H).expect(200)).body.customers; return l[0].balance }
+    test('"message her to pay" writes a reminder and opens WhatsApp, instead of repeating the udhaar', async () => {
+      const due = await say('जुबेदा खान का कितना उधार है'); expect(due.text).toBe('Zubeida Khan पर ₹2,000 उधार है।\nWhatsApp पर याद दिला दूँ?'); expect(due.draft).toMatchObject({ do: 'whatsapp', offer: true })
+      for (const r of [await say('जुबेदा खान को एक मैसेज डालो व्हाट्सएप पे कि आप मेरा उधार चुका दो'), await say('हाँ', { draft: due.draft, focus: due.focus })]) {
+        expect(r.text).toContain('WhatsApp खोल रहा हूँ'); expect(r.draft).toBe(null); expect(r.open).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/); expect(decodeURIComponent(r.open)).toContain('₹2,000 उधार बाकी है'); expect(decodeURIComponent(r.open)).toContain('Ask Shop')
+      }
+      expect((await say('नहीं', { draft: due.draft })).text).toContain('नहीं किया'); expect(sent).toHaveLength(0)
+      expect((await say('जुबेदा खान को मैसेज भेजो')).text).toContain('क्या लिखूँ'); expect((await ask('ramesh ko message bhejo ki dukaan band hai').expect(200)).body.choice.options).toHaveLength(2)
+    })
+    test('a payment: nothing is saved before the yes, a correction changes it, and a second yes does not save it twice', async () => {
+      const a = await say('Zubeida Khan ne 500 diye'); expect(a).toMatchObject({ ready: true, draft: { do: 'payment', paise: 50000 } }); expect(a.text).toContain('लिख दूँ'); expect(await balance()).toBe(200000)
+      const b = await say('nahi 300', { draft: a.draft }); expect(b.draft).toMatchObject({ id: a.draft.id, paise: 30000 })
+      await say('हाँ यार वो बताना', { draft: b.draft }); await say('aaj ki bikri', { draft: b.draft }); expect(await balance()).toBe(200000)
+      const c = await say('haan likh do', { draft: b.draft }); expect(c.text).toContain('₹1,700 बाकी है'); expect(c.draft ?? null).toBe(null)
+      expect((await ask('x', { decide: 'yes', draft: b.draft }).expect(200)).body.text).toContain('पहले ही हो चुका'); expect(await balance()).toBe(170000)
+      const d = await say('Zubeida Khan ne paise diye', { mode: 'text', plan: { steps: [], act: { do: 'payment', who: 'CUSTOMER_1' } } }); expect(d.ready).toBe(false); expect(d.text).toContain('kitne rupaye')
+      expect((await say('200', { draft: d.draft })).draft).toMatchObject({ paise: 20000 })
+    })
+    test('an expense, a new customer and stock; what the app refuses is told, and can be tried again', async () => {
+      const yes = async (q: string) => { const r = await say(q); expect(r.ready).toBe(true); return say('haan', { draft: r.draft }) }
+      await yes('चाय का 200 खर्च लिखो'); expect((await api().get('/api/expenses').set(H).expect(200)).body.entries[0]).toMatchObject({ title: 'चाय', amount: 20000 })
+      const n = await say('naya customer jodo'); expect(n.text).toContain('नाम'); const o = await say('Suresh Patel', { draft: n.draft }); expect(o.text).toContain('मोबाइल'); const q = await say('98123 45678', { draft: o.draft }); expect(q.ready).toBe(true); await say('haan', { draft: q.draft })
+      expect((await api().get('/api/customers?q=Suresh').set(H).expect(200)).body.customers[0]).toMatchObject({ name: 'Suresh Patel', mobile: '9812345678' })
+      expect((await yes('Blue Kurta ke 10 piece stock mein jodo')).text).toContain('18'); const r = await yes('Blue Kurta ke 90 piece kam kar do'); expect(r.text).toContain('नहीं हो पाया'); expect(r.draft.qty).toBe(-90)
+      expect((await say('nahi 10', { draft: r.draft })).draft.qty).toBe(-10)
+    })
+    test('another shop\'s customer cannot be reached through a made-up draft', async () => {
+      const o = auth((await newShop()).token), id = (await api().get('/api/customers?q=Zubeida').set(H)).body.customers[0].id
+      const r = (await ask('haan', { draft: { id: randomUUID(), do: 'payment', who: id, paise: 100 } }, o).expect(200)).body; expect(r.text).toMatch(/ab nahi hai|no longer/); expect(JSON.stringify(r)).not.toContain('Zubeida'); expect(await balance()).toBe(170000)
+    })
+  })
+  test('an order put in unusual words is understood by the AI, and still only drafted', async () => {
+    reply = () => ({ plan: { steps: [], act: 'payment', act_who: 'CUSTOMER_1', say: null } })
+    const r = (await ask('Zubeida Khan 700 settle').expect(200)).body; expect(r).toMatchObject({ ready: true, draft: { do: 'payment', paise: 70000 } }); expect(sent).toHaveLength(1)
+  })
+  test('advice comes from what sold and what is left', async () => {
+    const r = (await ask('फ्यूचर में स्टॉक बढ़ाना हो तो कौन सा आइटम लूँ, कौन सा सबसे ज़्यादा बिक रहा है और किसमें सबसे ज़्यादा फ़ायदा है', { mode: 'voice' }).expect(200)).body
+    expect(r.text).toContain('Blue Kurta सबसे ज़्यादा बिका, 2 पीस, और सबसे ज़्यादा मुनाफ़ा भी इसी से हुआ, ₹800'); expect(r.text).toContain('जल्दी नहीं है')
+    await api().post(`/api/items/${(await api().get('/api/items').set(H)).body.items[0].id}/adjust`).set(H).send({ change: -18, note: 'sold out' }).expect(200)
+    const s = (await ask('kya mangwana hai').expect(200)).body; expect(s.text).toContain('Pehle Blue Kurta mangwaiye, woh khatam ho gaya hai. Kareeb 2 piece'); expect(s.cards[0].rows[0]).toMatchObject({ title: 'Blue Kurta', text: '+2' }); expect(sent).toHaveLength(0)
+  })
+  test('talk: the AI answers in its own words, knows what was said before, and still gets no names', async () => {
+    reply = () => ({ plan: { steps: [], act: null, say: 'UNKNOWN_1 के लिए डिस्प्ले आगे रखिए।' } })
+    const r = (await ask('मेरा बिज़नेस कैसे बढ़ाऊँ पिंटू', { mode: 'voice', before: ['Zubeida Khan ka udhaar', 'uske bill'] }).expect(200)).body; expect(r.text).toBe('पिंटू के लिए डिस्प्ले आगे रखिए।')
+    expect(sent[0].body).toContain('Before: CUSTOMER_1 of udhaar'); expect(sent[0].body).not.toMatch(/zubeida|khan|पिंटू/i)
+  })
   test('another shop, a switched-off module, an expired shop, a cashier and missing keys', async () => {
     const other = await newShop(), oh = auth(other.token)
     expect((await ask('customer Zubeida Khan details', {}, oh).expect(200)).body.text).toContain('could not find')

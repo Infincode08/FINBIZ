@@ -21,7 +21,7 @@ reports.get('/reports', h(async (req, res) => {
       k.raw('sum(l.taxable_paise)::bigint as sales'), k.raw('sum(l.taxable_paise - l.cost_paise * l.qty)::bigint as profit')).groupByRaw('1').orderBy('sales', 'desc'),
     bills().join('bill_lines as l', { 'l.shop_id': 'bills.shop_id', 'l.bill_id': 'bills.id' }).select('l.name', k.raw('sum(l.qty)::int as qty'), k.raw('sum(l.taxable_paise)::bigint as sales'),
       k.raw('sum(l.taxable_paise - l.cost_paise * l.qty)::bigint as profit'),
-      k.raw('case when sum(l.taxable_paise) = 0 then 0 else round(sum(l.taxable_paise - l.cost_paise * l.qty) * 1000.0 / sum(l.taxable_paise)) / 10 end as margin_pct')).groupBy('l.name').orderBy('profit', 'desc').limit(20),
+      k.raw('case when sum(l.taxable_paise) = 0 then 0 else round(sum(l.taxable_paise - l.cost_paise * l.qty) * 1000.0 / sum(l.taxable_paise)) / 10 end as margin_pct')).groupBy('l.name').orderBy('profit', 'desc').limit(Math.min(Math.max(Number(req.query.top) || 20, 1), 500)),
     bills().select(k.raw('extract(hour from bills.created_at at time zone ?)::int as hour', [r.tz]), k.raw('count(*)::int as bills')).groupByRaw('1').orderBy('hour'),
     k('payments').where({ shop_id: sid }).where(inRange(k, 'received_at', r)).select('mode', 'kind', k.raw('sum(amount)::bigint as total')).groupBy('mode', 'kind'),
     k('purchases').where({ shop_id: sid }).whereIn('status', ['received', 'partial']).whereBetween('bill_date', [r.from, r.to]).first(k.raw('coalesce(sum(total),0)::bigint as total')),

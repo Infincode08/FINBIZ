@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { dropListening, hearLive, hush, installVoice, isNative, record, speak, stopListening } from '../lib/native'
+import { dropListening, hearLive, hush, installVoice, isNative, openChat, record, speak, stopListening } from '../lib/native'
 import { Icon, Page, TextBtn } from '../ui'
 import { TRY, type Ask, type AskOptions, type Turn } from './Assistant'
 
@@ -14,12 +14,12 @@ const SAY = {
   hello: { hi: 'नमस्ते! बोलिए, अपनी दुकान के बारे में क्या जानना है?', en: 'Hello! What would you like to know about your shop?' },
   silence: { hi: 'मुझे कुछ सुनाई नहीं दिया। फिर से बोलिए।', en: 'I did not hear anything. Please say it again.' },
 }
-const ICON: Record<string, string> = { "Today's sales": 'trending_up', 'Low stock': 'inventory_2', 'Who owes me money?': 'account_balance_wallet', 'Expenses this month': 'payments', 'Top selling products this month': 'star' }
+const ICON: Record<string, string> = { "Today's sales": 'trending_up', 'What should I buy next?': 'inventory_2', 'Who owes me money?': 'account_balance_wallet', 'Expenses this month': 'payments', 'Top selling products this month': 'star' }
 /** Once each time the app is opened: a greeting before every question would only be in the way. */
 let greeted = false
 
 /** Talks like a person at the counter: greets, listens, answers aloud, listens again. It keeps quiet when people talk to each other, and hears nothing while muted. */
-export function VoiceAgent({ tabs, turns, ask, body, hear, type, children }: { tabs: ReactNode; turns: Turn[]; ask: Ask; body: (x: Turn, i: number, again: (o: AskOptions) => void) => ReactNode; hear: boolean; type: (text: string) => void; children: ReactNode }) {
+export function VoiceAgent({ tabs, turns, ask, body, hear, type, children }: { tabs: ReactNode; turns: Turn[]; ask: Ask; body: (x: Turn, i: number, again: (o: AskOptions, q?: string) => void) => ReactNode; hear: boolean; type: (text: string) => void; children: ReactNode }) {
   const { t, lang } = useI18n()
   const [state, setState] = useState<State>('idle'), [muted, setMuted] = useState(false), [words, setWords] = useState(''), [line, setLine] = useState(''), [ignored, setIgnored] = useState(''), [note, setNote] = useState<ApiError | null>(null)
   const rec = useRef<(() => void) | null>(null)
@@ -84,7 +84,8 @@ export function VoiceAgent({ tabs, turns, ask, body, hear, type, children }: { t
         }
         asides = 0; spoke = r.lang === 'en' ? 'en' : 'hi'
         await say([r.text, ...(r.choice?.options.slice(0, 4).map(o => o.name) ?? [])].join('\n'), spoke)
-        if (r.chat === 'stop') break
+        if (r.open && on()) openChat(r.open)
+        if (r.chat === 'stop' || r.open) break
       }
     } catch (e) { fail(e) }
     finally { if (on()) halt() }
@@ -140,7 +141,7 @@ export function VoiceAgent({ tabs, turns, ask, body, hear, type, children }: { t
       </section>
       <div className={turn ? 'relative -mx-4 -mt-6 rounded-t-3xl bg-slate-100 px-4 pt-5' : 'pt-4'}>
         {note && <div role="alert" className="mb-4 rounded-lg bg-amber-50 p-4 text-[15px] text-amber-900">{t(note.message)}{note.code === 'NO_VOICE' && isNative && <div className="mt-2"><TextBtn onClick={installVoice}>{t('Install voice')}</TextBtn></div>}</div>}
-        {turn && body(turn, at, o => talk(() => ask(turn.q, 'voice', o)))}
+        {turn && body(turn, at, (o, q = turn.q) => talk(() => ask(q, 'voice', o)))}
         {children}
       </div>
     </Page>)

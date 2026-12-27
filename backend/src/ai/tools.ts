@@ -10,12 +10,12 @@ import { isHindi } from './words'
 
 type Tone = 'red' | 'green' | 'amber'
 type Value = { paise?: number; text?: string | number; tone?: Tone }
-export type Card = { title: string; name?: string; link?: string; stats: (Value & { label: string })[]; rows: (Value & { title: string; sub?: string; link?: string })[]; total?: number }
+export type Card = { title: string; name?: string; link?: string; stats: (Value & { label: string })[]; rows: (Value & { title: string; sub?: string; link?: string })[]; total?: number; /** Words to show in full, such as a message about to be sent. */ note?: string }
 export type Focus = { kind: Kind; id: number }
-export type Answer = { say: string; card?: Card; focus?: Focus }
+export type Answer = { say: string; card?: Card; focus?: Focus; /** What this one customer owes, in paise. */ owes?: number }
 export type Choice = { label: string; options: { id: string; kind: Kind; name: string; hint?: string }[] }
 export type Ctx = {
-  get: (path: string) => Promise<any>; tz: string; lang: Lang; labels: Record<string, Label>; entities: Entity[]; focus?: Focus; picks: Record<string, string>
+  get: (path: string) => Promise<any>; tz: string; lang: Lang; labels: Record<string, Label>; entities: Entity[]; focus?: Focus; picks: Record<string, string>; /** Words of the question. */ asked?: string[]
 }
 /** The question names something that fits several records: the person picks, the AI never does. */
 export class Choose extends Error { choice: Choice; constructor(choice: Choice) { super('choose'); this.choice = choice } }
@@ -40,14 +40,14 @@ function resolve(c: Ctx, who: string | null | undefined, kinds: Kind[]): Entity[
   throw new NotFound(l.raw)
 }
 const choose = (label: string, list: Entity[]) => new Choose({ label, options: list.slice(0, 8).map(e => ({ id: ref(e), kind: e.kind, name: e.name, hint: e.mobile ? `••${e.mobile.slice(-4)}` : undefined })) })
-function one(c: Ctx, who: string | null | undefined, kinds: Kind[]) {
+export function one(c: Ctx, who: string | null | undefined, kinds: Kind[]) {
   const l = resolve(c, who, kinds)
   if (l.length > 1) throw choose(who!, l)
   return l[0]
 }
 
 // ---- when ----
-const plus = (d: string, n: number) => new Date(+new Date(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10)
+export const plus = (d: string, n: number) => new Date(+new Date(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10)
 export function dates(s: Pick<Step, 'period' | 'from' | 'to'>, today: string, fallback: Step['period'] = 'today'): { from: string; to: string; period: NonNullable<Step['period']> } {
   const monday = plus(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7)), first = today.slice(0, 8) + '01'
   let period = s.period ?? (s.from ? 'dates' : fallback!)
@@ -64,7 +64,7 @@ const PERIOD: Record<string, [string, string, string]> = {
   this_month: ['this month', 'इस महीने', 'is mahine'], last_month: ['last month', 'पिछले महीने', 'pichle mahine'], last_7_days: ['in the last 7 days', 'पिछले 7 दिनों में', 'pichle 7 din mein'],
   last_30_days: ['in the last 30 days', 'पिछले 30 दिनों में', 'pichle 30 din mein'], this_year: ['this year', 'इस साल', 'is saal'],
 }
-const day = (d: string | Date | null, c: Ctx) => (d ? new Intl.DateTimeFormat(c.lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: typeof d === 'string' && d.length === 10 ? 'UTC' : c.tz }).format(new Date(d)) : '')
+export const day = (d: string | Date | null, c: Pick<Ctx, 'lang' | 'tz'>) => (d ? new Intl.DateTimeFormat(c.lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: typeof d === 'string' && d.length === 10 ? 'UTC' : c.tz }).format(new Date(d)) : '')
 const when = (r: ReturnType<typeof dates>, c: Ctx) => {
   if (r.period !== 'dates') return tri(c.lang, ...PERIOD[r.period])
   const a = day(r.from, c), b = day(r.to, c)
@@ -83,8 +83,9 @@ async function profile(s: Step, c: Ctx): Promise<Answer> {
   const e = one(c, s.who, all.includes(s.filter as Kind) ? [s.filter as Kind] : all), n = e.name, focus = { kind: e.kind, id: e.id }
   if (e.kind === 'customer') {
     const { customer: x, ledger, bills } = await c.get(`/customers/${e.id}`)
-    const due = x.balance > 0
-    return { focus, say: tri(c.lang,
+    const due = x.balance > 0, q = new Set(c.asked)
+    const onlyDue = (q.has('udhaar') || q.has('pay') || q.has('collect')) && !['details', 'account', 'report', 'all'].some(w => q.has(w)) // answer what was asked; the card has the rest
+    return { focus, owes: due ? x.balance : undefined, say: onlyDue ? (due ? tri(c.lang, `${n} owes you ${rs(x.balance)}.`, `${n} पर ${rs(x.balance)} उधार है।`, `${n} par ${rs(x.balance)} udhaar hai.`) : tri(c.lang, `${n} owes you nothing.`, `${n} पर कोई उधार नहीं है।`, `${n} par koi udhaar nahi hai.`)) : tri(c.lang,
       `${n} ${x.visits ? `has spent ${rs(x.spent)} in ${x.visits} ${x.visits === 1 ? 'visit' : 'visits'}` : 'has not bought anything yet'}. ${due ? `Udhaar is ${rs(x.balance)}.` : 'No udhaar.'}`,
       `${n} ने ${x.visits ? `${x.visits} बार में ${rs(x.spent)} की ख़रीदारी की है` : 'अभी तक कुछ नहीं ख़रीदा है'}। ${due ? `उधार ${rs(x.balance)} है।` : 'कोई उधार नहीं है।'}`,
       `${n} ne ${x.visits ? `${x.visits} baar mein ${rs(x.spent)} ki kharidari ki hai` : 'abhi tak kuch nahi kharida hai'}. ${due ? `Udhaar ${rs(x.balance)} hai.` : 'Koi udhaar nahi hai.'}`),
@@ -202,6 +203,28 @@ const run: Record<Step['tool'], (s: Step, c: Ctx) => Promise<Answer>> = {
       : f === 'out' ? tri(c.lang, `${z.out} products are out of stock.`, `${z.out} प्रोडक्ट ख़त्म हैं।`, `${z.out} product khatam hain.`) : tri(c.lang, `${z.count} products. ${z.low} low, ${z.out} out of stock.`, `कुल ${z.count} प्रोडक्ट। ${z.low} कम, ${z.out} ख़त्म।`, `Kul ${z.count} product. ${z.low} kam, ${z.out} khatam.`),
     card: { title: 'Stock', link: `/stock${f === 'all' ? '' : `?filter=${f}`}`, stats: [{ label: 'Low', text: z.low, tone: z.low ? 'amber' : undefined }, { label: 'Out of stock', text: z.out, tone: z.out ? 'red' : undefined }, ...(z.stock_value === undefined ? [] : [{ label: 'Stock value at cost', paise: z.stock_value }])], total: x.total, rows: x.items.map(stockRow) } }
   },
+  // What to buy next, from what really sold: 30 days of sales against what is left on the shelf.
+  async advice(s, c) {
+    const today = localDate(c.tz), x = await c.get(`/reports?from=${plus(today, -29)}&to=${today}&top=500`), items: any[] = []
+    for (let page = 0; page < 5; page++) { const r = await c.get(`/items?limit=200&offset=${page * 200}`); items.push(...r.items); if (items.length >= r.total) break } // shortcut: advice covers the first 1,000 products
+    const stock = new Map(items.map(i => [i.name, i])), sold = (x.topItems as any[]).filter(i => i.qty > 0)
+    const link = '/reports', best = sold.toSorted((a, b) => b.qty - a.qty)[0], earns = sold[0]?.profit > 0 ? sold[0] : undefined
+    if (s.filter === 'slow') {
+      const names = new Set(sold.map(i => i.name)), l = items.filter(i => i.stock > 0 && !names.has(i.name)).sort((a, b) => b.stock * (b.cost_paise ?? 0) - a.stock * (a.cost_paise ?? 0)), first = l.slice(0, 3).map(i => i.name).join(', ')
+      return { say: l.length ? tri(c.lang, `${l.length} products did not sell in the last 30 days: ${first}. Do not buy more of these. An offer can help clear them.`, `${l.length} प्रोडक्ट पिछले 30 दिनों में नहीं बिके: ${first}। इन्हें अभी और मत मँगवाइए। ऑफ़र लगाकर निकाल सकते हैं।`, `${l.length} product pichle 30 din mein nahi bike: ${first}. Inhe abhi aur mat mangwaiye. Offer lagakar nikaal sakte hain.`)
+        : tri(c.lang, 'Everything in stock sold at least once in the last 30 days.', 'स्टॉक का हर प्रोडक्ट पिछले 30 दिनों में बिका है।', 'Stock ka har product pichle 30 din mein bika hai.'), card: { title: 'Not selling', link: '/stock', stats: [], total: l.length, rows: l.slice(0, 10).map(stockRow) } }
+    }
+    if (!best) { const low = await run.stock({ tool: 'stock', filter: 'low' }, c); return { ...low, say: `${tri(c.lang, 'Nothing was sold in the last 30 days, so I can only go by the stock.', 'पिछले 30 दिनों में कोई बिक्री नहीं हुई, इसलिए मैं सिर्फ़ स्टॉक देखकर बता सकता हूँ।', 'Pichle 30 din mein koi bikri nahi hui, isliye main sirf stock dekhkar bata sakta hoon.')} ${low.say}` } }
+    const top = best === earns ? tri(c.lang, `In the last 30 days ${best.name} sold the most, ${best.qty} pieces, and also earned the most, ${rs(best.profit)}.`, `पिछले 30 दिनों में ${best.name} सबसे ज़्यादा बिका, ${best.qty} पीस, और सबसे ज़्यादा मुनाफ़ा भी इसी से हुआ, ${rs(best.profit)}।`, `Pichle 30 din mein ${best.name} sabse zyada bika, ${best.qty} piece, aur sabse zyada munafa bhi isi se hua, ${rs(best.profit)}.`)
+      : tri(c.lang, `In the last 30 days ${best.name} sold the most, ${best.qty} pieces.${earns ? ` ${earns.name} earned the most, ${rs(earns.profit)}.` : ''}`, `पिछले 30 दिनों में सबसे ज़्यादा ${best.name} बिका, ${best.qty} पीस।${earns ? ` सबसे ज़्यादा मुनाफ़ा ${earns.name} से हुआ, ${rs(earns.profit)}।` : ''}`, `Pichle 30 din mein sabse zyada ${best.name} bika, ${best.qty} piece.${earns ? ` Sabse zyada munafa ${earns.name} se hua, ${rs(earns.profit)}.` : ''}`)
+    if (s.filter === 'profit') return { say: top, card: { title: 'Top products by profit', link, stats: [], rows: sold.slice(0, 10).map(i => ({ title: i.name, sub: `× ${i.qty}`, paise: i.profit })) } }
+    // Enough for the next 30 days at the same speed. Loss makers are never suggested; what runs out within 15 days is, the best earner first.
+    const buy = sold.filter(i => i.profit > 0 && stock.has(i.name)).map(i => { const left = Math.max(stock.get(i.name).stock, 0); return { ...i, left, days: Math.floor(left * 30 / i.qty), more: Math.ceil(i.qty - left) } }).filter(i => i.days < 15 && i.more > 0)
+    const n = buy[0], next = !n ? tri(c.lang, 'You have enough stock of what sells for now, so there is no hurry to buy.', 'जो बिक रहा है उसका स्टॉक अभी काफ़ी है, इसलिए मँगवाने की जल्दी नहीं है।', 'Jo bik raha hai uska stock abhi kaafi hai, isliye mangwane ki jaldi nahi hai.')
+      : `${n.left ? tri(c.lang, `Buy ${n.name} first: only ${n.left} left, about ${n.days} days.`, `पहले ${n.name} मँगवाइए: सिर्फ़ ${n.left} बचे हैं, करीब ${n.days} दिन चलेंगे।`, `Pehle ${n.name} mangwaiye: sirf ${n.left} bache hain, kareeb ${n.days} din chalenge.`) : tri(c.lang, `Buy ${n.name} first: it is out of stock.`, `पहले ${n.name} मँगवाइए, वह ख़त्म हो गया है।`, `Pehle ${n.name} mangwaiye, woh khatam ho gaya hai.`)} ${tri(c.lang, `About ${n.more} pieces will last a month.`, `करीब ${n.more} पीस एक महीने के लिए काफ़ी रहेंगे।`, `Kareeb ${n.more} piece ek mahine ke liye kaafi rahenge.`)}${buy[1] ? tri(c.lang, ` After that, ${buy.slice(1, 3).map(i => i.name).join(' and ')}.`, ` उसके बाद ${buy.slice(1, 3).map(i => i.name).join(' और ')}।`, ` Uske baad ${buy.slice(1, 3).map(i => i.name).join(' aur ')}.`) : ''}`
+    return { say: `${top} ${next}`, card: buy.length ? { title: 'Buy next', link: '/purchases', stats: [], total: buy.length, rows: buy.slice(0, 10).map(i => ({ title: i.name, sub: tri(c.lang, `${i.qty} sold in 30 days, ${i.left} left`, `30 दिन में ${i.qty} बिके, ${i.left} बचे`, `30 din mein ${i.qty} bike, ${i.left} bache`), text: `+${i.more}` })) }
+      : { title: 'Top products by profit', link, stats: [], rows: sold.slice(0, 10).map(i => ({ title: i.name, sub: `× ${i.qty}`, paise: i.profit })) } }
+  },
   async expenses(s, c) {
     const r = dates(s, localDate(c.tz), 'this_month'), w = when(r, c), x = await c.get(`/expenses?from=${r.from}&to=${r.to}`)
     return { say: tri(c.lang, `Expenses ${w}: ${rs(x.total)} in ${x.count} entries.`, `${w} का खर्च ${rs(x.total)}, ${x.count} एंट्री।`, `${w[0].toUpperCase() + w.slice(1)} ka kharcha ${rs(x.total)}, ${x.count} entry.`),
@@ -255,12 +278,12 @@ export function firstNames(s: Step, a: Answer, lang: Lang) {
 }
 
 /** Runs one step. Choose passes through (the person must pick); what is missing or not allowed becomes a sentence. */
-export async function runStep(s: Step, c: Ctx): Promise<Answer> {
-  try { return await run[s.tool](s, c) } catch (e) {
-    if (e instanceof NotFound) return { say: e.raw ? tri(c.lang, `I could not find "${e.raw}" in your records.`, `"${e.raw}" आपके रिकॉर्ड में नहीं मिला।`, `"${e.raw}" aapke record mein nahi mila.`) : tri(c.lang, 'Please say the name too.', 'कृपया नाम भी बताइए।', 'Naam bhi bataiye.') }
-    const status = (e as { status?: number }).status
-    if (status === 403) return { say: tri(c.lang, 'This part is switched off for your shop.', 'यह हिस्सा आपकी दुकान के लिए बंद है।', 'Yeh hissa aapki dukaan ke liye band hai.') }
-    if (status === 404) return { say: tri(c.lang, 'That record no longer exists.', 'वह रिकॉर्ड अब नहीं है।', 'Woh record ab nahi hai.') }
-    throw e
-  }
+export const runStep = (s: Step, c: Ctx): Promise<Answer> => run[s.tool](s, c).catch(e => ({ say: explain(e, c) }))
+/** Why something could not be done, as a sentence. Rethrows what the person cannot act on. */
+export function explain(e: unknown, c: Ctx) {
+  if (e instanceof NotFound) return e.raw ? tri(c.lang, `I could not find "${e.raw}" in your records.`, `"${e.raw}" आपके रिकॉर्ड में नहीं मिला।`, `"${e.raw}" aapke record mein nahi mila.`) : tri(c.lang, 'Please say the name too.', 'कृपया नाम भी बताइए।', 'Naam bhi bataiye.')
+  const status = (e as { status?: number }).status
+  if (status === 403) return tri(c.lang, 'This part is switched off for your shop.', 'यह हिस्सा आपकी दुकान के लिए बंद है।', 'Yeh hissa aapki dukaan ke liye band hai.')
+  if (status === 404) return tri(c.lang, 'That record no longer exists.', 'वह रिकॉर्ड अब नहीं है।', 'Woh record ab nahi hai.')
+  throw e
 }

@@ -149,6 +149,9 @@ export async function openExternal(url: string) {
   window.open(url, '_blank', 'noopener')
 }
 
+/** WhatsApp with a message typed in. On the phone this goes straight to the WhatsApp app; a web browser may block it, so a button is shown too. */
+export const openChat = (url: string) => { window.open(url, '_blank', 'noopener') }
+
 // ---- Bluetooth thermal printer (BLE only) ----
 // Many cheap 58mm printers use classic Bluetooth (SPP), which the BLE plugin cannot reach. Those need a different plugin; see docs/PRINTER.md.
 const PKEY = 'inf.printer'

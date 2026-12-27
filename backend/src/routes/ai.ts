@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Router, raw } from 'express'
 import { z } from 'zod'
 import { roles } from '../auth'
@@ -5,10 +6,11 @@ import { moduleOn } from '../access'
 import { config } from '../config'
 import { inShop } from '../db'
 import { rateLimit } from '../guard'
+import { addsTo, carryOut, command, decision, draft, draftBody, propose, type Command, type Draft, type Proposal } from '../ai/act'
 import { KINDS, mask, type Entity, type Lang, type Masked } from '../ai/mask'
-import { aiReady, giveBack, hear, plan, planBody, take, used, type Step } from '../ai/models'
+import { aiReady, giveBack, hear, plan, planBody, take, used, type Plan } from '../ai/models'
 import { aside, chat, quick, type Chat } from '../ai/quick'
-import { Choose, firstNames, runStep, tri, type Choice, type Ctx, type Focus } from '../ai/tools'
+import { Choose, explain, firstNames, runStep, tri, type Choice, type Ctx, type Focus } from '../ai/tools'
 import { ah, httpError, localDate, parse } from '../util'
 import type { Request } from 'express'
 
@@ -35,17 +37,17 @@ const entities = (req: Request) => inShop(req.auth.shopId!, async k => {
   return list
 })
 
-/** Reads through this same API with the caller's own login, so every permission, module and shop check applies as on the screens. */
-const reader = (req: Request) => async (path: string) => {
-  const r = await fetch(`http://127.0.0.1:${req.socket.localPort}/api${path}`, { headers: { Authorization: req.headers.authorization! }, signal: AbortSignal.timeout(15000) })
+/** Goes through this same API with the caller's own login, so every permission, module and shop check applies as on the screens. */
+const caller = (req: Request) => async (path: string, send?: object) => {
+  const r = await fetch(`http://127.0.0.1:${req.socket.localPort}/api${path}`, { ...(send && { method: 'POST', body: JSON.stringify(send) }), headers: { Authorization: req.headers.authorization!, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000) })
   const body = await r.json().catch(() => ({})) as { error?: string; code?: string }
   if (!r.ok) throw httpError(r.status, body.error ?? 'Could not read this', body.code)
   return body
 }
 
 // The same masked question always gets the same plan, so it is kept for the day instead of asked again. Holds no names.
-const plans = new Map<string, Step[]>()
-const remember = (k: string, s: Step[]) => { if (plans.size >= 500) plans.delete(plans.keys().next().value!); plans.set(k, s) }
+const plans = new Map<string, Plan>()
+const remember = (k: string, p: Plan) => { if (plans.size >= 500) plans.delete(plans.keys().next().value!); plans.set(k, p) }
 
 const askBody = z.object({
   mode: z.enum(['text', 'voice']).default('text'),
@@ -54,14 +56,19 @@ const askBody = z.object({
   alternatives: z.array(z.string().trim().min(1).max(500)).max(5).default([]),
   focus: z.object({ kind: z.enum(KINDS), id: z.number().int() }).nullish(),
   /** Sent back after the person picked one of several matches: the same plan, now with their pick. Tools only read, and check access themselves. */
-  plan: planBody.shape.steps.nullish(), picks: z.record(z.string().max(80), z.string().regex(/^[a-z]+:\d+$/)).default({}),
+  plan: z.preprocess(p => (Array.isArray(p) ? { steps: p } : p), planBody.nullish()), // phones not updated yet send the steps alone
+  /** What was said just before, oldest first, so "and last month?" makes sense. */
+  before: z.array(z.string().max(500)).max(3).default([]),
+  /** The open draft. A yes, a no, a missing detail or a correction is about it; anything else leaves it. */
+  draft: draftBody.nullish(), /** The buttons under a draft. */ decide: z.enum(['yes', 'no']).nullish(),
+  picks: z.record(z.string().max(80), z.string().regex(/^[a-z]+:\d+$/)).default({}),
 })
 
 /** Fewest words nobody knows, then a question that needs no AI, then the phone's own order. */
 function bestHeard(heard: string[], list: Entity[], focus?: Focus) {
   let best: { q: string; m: Masked; score: number } | undefined
   for (const q of new Set(heard)) {
-    const m = mask(q, list), score = m.words.reduce((n, w) => n + (w.startsWith('UNKNOWN') ? (m.labels[w].near ? 1 : 2) : 0), 0) + (chat(m) || quick(m, focus) ? 0 : 1)
+    const m = mask(q, list), score = m.words.reduce((n, w) => n + (w.startsWith('UNKNOWN') ? (m.labels[w].near ? 1 : 2) : 0), 0) + (chat(m) || command(m, q, focus) || quick(m, focus) ? 0 : 1)
     if (!best || score < best.score) best = { q, m, score }
   }
   return best!
@@ -69,7 +76,7 @@ function bestHeard(heard: string[], list: Entity[], focus?: Focus) {
 const CHAT: Record<Chat, (l: Lang) => string> = {
   hello: l => tri(l, 'Hello! What would you like to know about your shop?', 'नमस्ते! अपनी दुकान के बारे में क्या जानना है?', 'Namaste! Apni dukaan ke baare mein kya jaanna hai?'),
   thanks: l => tri(l, 'Happy to help. Anything else?', 'ख़ुशी हुई। और कुछ बताऊँ?', 'Khushi hui. Aur kuch bataoon?'),
-  help: l => tri(l, 'I can tell you your sales, profit, stock, expenses, bills, and who owes you money. Say a customer\'s or product\'s name and I will tell you all about it.', 'मैं आपकी बिक्री, मुनाफ़ा, स्टॉक, खर्च, बिल और किसका उधार बाकी है, सब बता सकता हूँ। किसी ग्राहक या प्रोडक्ट का नाम बोलिए, उसकी पूरी जानकारी दूँगा।', 'Main aapki bikri, munafa, stock, kharch, bill aur kiska udhaar baki hai, sab bata sakta hoon. Kisi customer ya product ka naam boliye, uski poori jaankari doonga.'),
+  help: l => tri(l, 'I can tell you your sales, profit, stock, expenses, bills, and who owes you money. I can also tell you what to buy next, send a WhatsApp message, and note a payment, an expense or new stock.', 'मैं आपकी बिक्री, मुनाफ़ा, स्टॉक, खर्च, बिल और किसका उधार बाकी है, सब बता सकता हूँ। कौन सा माल मँगवाना है यह भी, और WhatsApp मैसेज, आया हुआ पैसा, खर्च या नया स्टॉक भी लिख सकता हूँ।', 'Main aapki bikri, munafa, stock, kharch, bill aur kiska udhaar baki hai, sab bata sakta hoon. Kaunsa maal mangwana hai yeh bhi, aur WhatsApp message, aaya hua paisa, kharch ya naya stock bhi likh sakta hoon.'),
   repeat: l => tri(l, 'There is nothing to repeat yet. Ask me something.', 'अभी दोहराने को कुछ नहीं है। कुछ पूछिए।', 'Abhi dohrane ko kuch nahi hai. Kuch poochiye.'),
   stop: l => tri(l, 'Okay. Tap the mic when you need me.', 'ठीक है। ज़रूरत हो तो माइक दबाइए।', 'Theek hai. Zaroorat ho to mic dabaiye.'),
 }
@@ -97,34 +104,67 @@ ai.post('/ai/ask', roles(), ah(async (req, res) => {
   const focus: Focus | undefined = b.focus && list.some(e => e.kind === b.focus!.kind && e.id === b.focus!.id) ? b.focus : undefined
   const { q: heard, m } = bestHeard([b.question, ...b.alternatives], list, focus)
   const spoken = b.mode === 'voice', said = m.lang ?? (req.auth.language === 'hi' ? 'hi' : 'en')
-  const lang = spoken && said === 'hinglish' ? 'hi' : said // a Hindi voice cannot read Hindi in English letters
+  const answer = b.draft && !b.plan ? b.decide ?? decision(m, heard) : null, open = b.draft && !b.plan && (answer || addsTo(b.draft, m, heard)) ? b.draft : null // still about the open draft
+  const now = open?.lang ?? said, lang = spoken && now === 'hinglish' ? 'hi' : now // a Hindi voice cannot read Hindi in English letters
 
-  const talk = b.plan ? null : chat(m)
-  if (talk) return res.json({ lang, left: await left(req, b.mode), heard, chat: talk, text: CHAT[talk](lang), cards: [] })
+  const get = caller(req), ctx: Ctx = { get, tz: req.auth.timezone, lang, labels: m.labels, entities: list, focus, picks: b.picks, asked: m.words }
+  const reply = async (o: { text: string; cards?: unknown[]; chat?: Chat | 'aside'; focus?: Focus | null; choice?: Choice; plan?: Plan; draft?: Draft | null; ready?: boolean; open?: string }) => res.json({ lang, left: await left(req, b.mode), heard, cards: [], ...o })
+  /** Shows a draft, or says why it cannot be written. */
+  const show = async (make: () => Draft, p: Plan) => {
+    let x: Proposal
+    try { x = await propose(make(), ctx) } catch (e) { return e instanceof Choose ? reply({ ...which(e.choice), plan: p }) : reply({ text: explain(e, ctx) }) }
+    const d = x.draft
+    return reply({ ...x, focus: d?.who ? { kind: d.do === 'stock' ? 'item' : 'customer', id: d.who } : focus })
+  }
+  const which = (choice: Choice) => ({ text: tri(lang, 'Which one do you mean?', 'आपका मतलब किससे है?', 'Aapka matlab kisse hai?'), choice })
 
-  if (spoken && !b.plan && aside(m, focus)) return res.json({ lang, left: await left(req, b.mode), heard, chat: 'aside', text: '', cards: [] })
-
-  let steps = b.plan ?? quick(m, focus)
-  if (!steps) {
-    const key = `${today}|${focus?.kind ?? ''}|${m.text}`
-    steps = plans.get(key) ?? null
-    if (!steps) {
-      // Counted before the call, so many questions at once cannot pass the limit; given back if no provider answered.
-      if (!(await take(capKey(req, b.mode), today, daily(b.mode)))) throw httpError(429, "Today's AI questions are used up. Quick questions like today's sales still work.", 'AI_LIMIT')
-      const p = await plan(m.text, today, focus?.kind, spoken ? config.ai.voiceProvider : config.ai.textProvider)
-      if (!p) { await giveBack(capKey(req, b.mode), today); throw httpError(503, 'The assistant is busy. Try again in a minute, or ask a quick question.', 'AI_BUSY') }
-      steps = p.steps; remember(key, steps)
+  if (open) {
+    if (answer === 'no') return reply({ text: tri(lang, 'Okay, I did not do it. Anything else?', 'ठीक है, नहीं किया। और कुछ?', 'Theek hai, nahi kiya. Aur kuch?'), focus })
+    if (!answer || open.offer) return show(() => (answer ? { ...open, offer: null } : draft(null, m, heard, ctx, open)), { steps: [] })
+    const x = await propose(open, ctx).catch(e => ({ text: explain(e, ctx), cards: [], draft: null, ready: false } as Proposal))
+    if (!x.ready) return reply({ ...x, focus }) // still something missing, or WhatsApp opens on the phone
+    const key = `ai:do:${req.auth.shopId}:${open.id}`
+    if (!(await take(key, today, 1))) return reply({ text: tri(lang, 'That is already done.', 'यह पहले ही हो चुका है।', 'Yeh pehle hi ho chuka hai.'), focus })
+    try { return reply({ ...await carryOut(x.draft!, { ...ctx, post: get }), focus }) } catch (e) {
+      const { status, message } = e as { status?: number; message: string }
+      if (!status) throw e // no answer: it may have been saved, so the same draft must not run again
+      await giveBack(key, today)
+      return reply({ text: status === 403 || status === 404 ? explain(e, ctx) : `${tri(lang, 'I could not do that.', 'यह नहीं हो पाया।', 'Yeh nahi ho paya.')} ${message}`, cards: x.cards, draft: x.draft, ready: true, focus })
     }
   }
 
-  const ctx: Ctx = { get: reader(req), tz: req.auth.timezone, lang, labels: m.labels, entities: list, focus, picks: b.picks }
-  const answers = []
-  let choice: Choice | undefined
-  for (const s of steps) try { { const a = await runStep(s, ctx); answers.push(spoken ? { ...a, say: firstNames(s, a, lang) } : a) } } catch (e) { if (!(e instanceof Choose)) throw e; choice = e.choice; break }
-  const base = { lang, left: await left(req, b.mode), heard }
-  if (choice) return res.json({ ...base, text: tri(lang, 'Which one do you mean?', 'आपका मतलब किससे है?', 'Aapka matlab kisse hai?'), cards: [], choice, plan: steps })
-  if (!answers.length) return res.json({ ...base, cards: [], text: spoken ? tri(lang, 'Sorry, I did not get that. I can tell you about sales, stock, udhaar, bills, expenses, or a customer. Please say it again.',
-    'माफ़ कीजिए, मैं समझ नहीं पाया। मैं बिक्री, स्टॉक, उधार, बिल, खर्च या किसी ग्राहक के बारे में बता सकता हूँ। फिर से बोलिए।', '') : tri(lang, 'I can only show your shop\'s records for now. Try asking about sales, a customer, stock, udhaar, bills or expenses.',
-    'अभी यहाँ सिर्फ़ आपकी दुकान के रिकॉर्ड दिखते हैं। बिक्री, किसी ग्राहक, स्टॉक, उधार, बिल या खर्च के बारे में पूछिए।', 'Abhi yahan sirf aapki dukaan ke record dikhte hain. Bikri, kisi customer, stock, udhaar, bill ya kharche ke baare mein poochiye.') })
-  res.json({ ...base, text: answers.map(a => a.say).join('\n'), cards: answers.flatMap(a => a.card ?? []), focus: answers.findLast(a => a.focus)?.focus ?? null })
+  const talk = b.plan ? null : chat(m)
+  if (talk) return reply({ chat: talk, text: CHAT[talk](lang) })
+
+  const order: Command | null = b.plan ? null : command(m, heard, focus)
+  if (spoken && !b.plan && !order && aside(m, focus)) return reply({ chat: 'aside', text: '' })
+
+  const known = order ? { steps: [], act: order } : quick(m, focus)
+  let p: Plan | undefined = b.plan ?? (Array.isArray(known) ? { steps: known } : known ?? undefined)
+  if (!p) {
+    // The last few things said go along, masked with the same labels, so "and his bills?" can be understood.
+    let earlier = {}
+    const before = b.before.map(q => { const x = mask(q, list, earlier); earlier = x.labels; return `Before: ${x.text}` })
+    const last = mask(heard, list, earlier), text = [...before, last.text].join('\n'), key = `${today}|${lang}|${focus?.kind ?? ''}|${text}`
+    ctx.labels = last.labels
+    p = plans.get(key)
+    if (!p) {
+      // Counted before the call, so many questions at once cannot pass the limit; given back if no provider answered.
+      if (!(await take(capKey(req, b.mode), today, daily(b.mode)))) throw httpError(429, "Today's AI questions are used up. Quick questions like today's sales still work.", 'AI_LIMIT')
+      const x = await plan(text, today, focus?.kind, lang, spoken ? config.ai.voiceProvider : config.ai.textProvider)
+      if (!x) { await giveBack(capKey(req, b.mode), today); throw httpError(503, 'The assistant is busy. Try again in a minute, or ask a quick question.', 'AI_BUSY') }
+      p = x; remember(key, p)
+    }
+  }
+  if (p.act) return show(() => draft(p.act!, { ...m, labels: ctx.labels }, heard, ctx), p)
+
+  const answers: Awaited<ReturnType<typeof runStep>>[] = []
+  for (const s of p.steps) try { const a = await runStep(s, ctx); answers.push(spoken ? { ...a, say: firstNames(s, a, lang) } : a) } catch (e) { if (e instanceof Choose) return reply({ ...which(e.choice), plan: p }); throw e }
+  const own = p.say?.trim().replace(/\b[A-Z]+_\d+\b/g, l => ctx.labels[l]?.raw ?? '')
+  if (!answers.length && !own) return reply({ text: tri(lang, 'Sorry, I did not get that. I can tell you about sales, stock, udhaar, bills, expenses or a customer, and note a payment or send a WhatsApp message. Please say it again.',
+    'माफ़ कीजिए, मैं समझ नहीं पाया। मैं बिक्री, स्टॉक, उधार, बिल, खर्च या किसी ग्राहक के बारे में बता सकता हूँ, पैसा लिख सकता हूँ और WhatsApp मैसेज भेज सकता हूँ। फिर से बोलिए।', 'Maaf kijiye, main samajh nahi paya. Main bikri, stock, udhaar, bill, kharch ya kisi customer ke baare mein bata sakta hoon, paisa likh sakta hoon aur WhatsApp message bhej sakta hoon. Phir se poochiye.') })
+  const about = answers.findLast(a => a.focus)?.focus ?? null, one = answers.length === 1 ? answers[0] : undefined
+  // One customer's udhaar was asked: the next thing a shopkeeper does is remind them.
+  const offer = one?.owes && about && m.words.some(w => w === 'udhaar' || w === 'collect') ? { draft: { id: randomUUID(), do: 'whatsapp', who: about.id, reminder: true, offer: true, lang } as Draft, ask: tri(lang, 'Shall I remind them on WhatsApp?', 'WhatsApp पर याद दिला दूँ?', 'WhatsApp par yaad dila doon?') } : undefined
+  await reply({ text: [...answers.map(a => a.say), own, offer?.ask].filter(Boolean).join('\n'), cards: answers.flatMap(a => a.card ?? []), focus: about, draft: offer?.draft })
 }))

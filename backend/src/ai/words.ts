@@ -64,7 +64,7 @@ export function distance(a: string, b: string) {
 const LIST = `
 show: display see view open open शो ओपन|dikhao dikha dikhana dikhaiye dikhaye dekhna dekho dekhni dikhaao dikhaiyega dekhu dekhta dekhte dekh dikhado dikhado
 tell: say explain speak टेल|batao bata bataiye bataye btao batana bolo bol boliye bolna bolte bataiyega batado batadena batana bataye batae sunao suna sunna suno samjhao puchna poochna bole boli boliyega बोलिए
-give: गिव|do dedo dijiye de do dijiyega
+give: गिव|do dedo dijiye de do dijiyega kardo kardijiye दीजिए दीजिये कीजिए कीजिये
 want: need नीड वांट require required|chahiye chaiye chahie chahta chahti chahie chaahiye chahenge
 check: चेक|jaanch
 find: search सर्च फाइंड|dhundo khojo dhundho dhoondo dhundna
@@ -74,13 +74,13 @@ of: for with by at on in ऑफ about|ka ki ke ko mein par pe liye wala wale wal
 from: |se
 to: |tak
 the: a an द
-is: are was were be been am has have had did does इज आर got get|hai hain tha thi the ho hua hui hue raha rahi rahe gaya gayi gaye kiya kiye huye huyi hun thaa raho karo karna karne karke kar karta karte karti kare karu karun karni kari kardo karein liya lia li
+is: are was were be been am has have had did does इज आर got get|hai hain tha thi the ho hua hui hue raha rahi rahe gaya gayi gaye kiya kiye huye huyi hun thaa raho karo karna karne karke kar karta karte karti kare karu karun karni kari karein liya lia li
 and: also plus एंड|aur or bhi tatha
 or: ऑर|ya
 list: लिस्ट|soochi suchi
 not: no without dont didnt doesnt havent hasnt|nahi nahin nai bina
 what: whats व्हाट वॉट|kya
-which: व्हिच|kaun kaunsa kaunsi konsa konsi kis konsi kaunse konse jis jo jin kin
+which: व्हिच|kaun kaunsa kaunsi konsa konsi kis konsi kaunse konse jis jo jin kin kisme kismein sa si
 who: whom whose हू|kisne kisko kiska kiski kiske kinka kinse kisse kisko kisliye kinko kiseka jisne jiska jiski jisko jinka jinke jinko jinse jisse jinhone kinhone kiskaa किससे किसका किसको किसने
 when: |kab
 where: |kahan kaha
@@ -118,7 +118,7 @@ september: sep sept|sitambar
 october: oct|aktubar
 november: nov|navambar
 december: dec|disambar
-sales: sale sell sold selling sel turnover सेल सेल्स सेलिंग|bikri bikree becha bechi beche bikne bikna bikta bikte bika biki bike bikree bechaa bechne bikte bikaa bikaya बिका बिके
+sales: sale sell sold selling sel turnover सेल सेल्स सेलिंग|bikri bikree becha bechi beche bikne bikna bikta bikte bika biki bike bikree bechaa bechne bikte bikaa bikaya बिका बिके bik
 business: बिजनेस बिज़नेस|dhandha dhanda karobar vyapar dhande haal kaamkaaj
 profit: margin profits earning earnings प्रॉफिट earn earned|munafa munaafa kamai kamaai faayda fayda labh kamaya kamaye kamayi kamaaya bachat munafe
 loss: लॉस|nuksan nuksaan ghata nuksaan
@@ -142,7 +142,7 @@ employee: employees staff worker workers team स्टाफ वर्कर �
 udhaar: due dues credit outstanding owe owes unpaid pending balance ड्यू पेंडिंग बैलेंस क्रेडिट ओज|udhar baki baaki bakaya bakaaya udhari udhaari udhaaree udhare udhaare udhar-bakaya dhari dhaari kudar udaar udaari udari bakaye bakaaye baqaya uddhar uddhari atka atke phasa fasa
 overdue: late ओवरड्यू|der deri
 collect: recover receive received collection कलेक्शन receivable|vasool vasuli wasool lena lene mila mile aaya aaye leni vasoolna vasoolni vasulna vasuli aayi milne milna milega milenge aayega aayenge aega aaenge आए आये आया मिले
-pay: paid payment payments pement पेमेंट पेड पे|diya diye bhugtan chukaya jama dia chukaye chukana chukane
+pay: paid payment payments pement पेमेंट पेड पे|diya diye bhugtan chukaya jama dia chukaye chukana chukane chuka chukao chukado chukaane दिए दिये
 money: amount cash rupees rupee rs rakam मनी amounts|paisa paise rupaye rupay rupaya nakad naqad paiso paison rupaya rupiya rupye galla galle gulla
 upi: online
 card: 
@@ -155,8 +155,8 @@ expired: ended closed
 salary: wages sailri सैलरी|tankhwah tankhah vetan pagar tankha tanakhwah tankhaah
 attendance: present absent leave अटेंडेंस|hajiri haziri haajri
 report: reports summary overview riport रिपोर्ट समरी|saaransh
-tax: gst
-whatsapp: message messages msg vatsep व्हाट्सएप वॉट्सऐप व्हाट्सऐप|sandesh
+tax: gst जीएसटी taxes
+whatsapp: message messages msg vatsep व्हाट्सएप वॉट्सऐप व्हाट्सऐप मैसेज मेसेज मैसज massage msgs|sandesh
 token: tokens queue waiting tokan टोकन|kataar line
 qr: barcode code label labels
 backup: backups baikap बैकअप
@@ -177,7 +177,7 @@ sir: madam boss|ji bhai bhaiya didi saab sahab bhaisahab bhaisaab yaar beta
 time: hour hours busy|samay baje
 one: |ek
 between: |beech
-add: create make|jodo banao likho daalo dalo
+add: create make ऐड entry|jodo banao likho daalo dalo likh likhdo likhna daalo daaldo chadhao darj jod joddo jodna जोड़ो जोड़ जोड़ना
 change: edit update|badlo
 delete: remove|hatao mitao
 payable: |dena dene deni
@@ -187,10 +187,29 @@ work: working job|
 soon: almost|jaldi hone hona
 made: |bana bane bani
 toorder: reorder restock|mangwana mangwane mangwani mangana mangane kharidna kharidne kharidni
-okay: ok yes yeah yep alright fine right ओके ओक|haan han haa thik theek sahi
+okay: ओके ok yes yeah yep alright fine right ओक sure correct yup|haan han haa thik theek sahi bilkul zaroor pakka
 so: then well actually basically like hmm um uh uhh umm see there here you your let know|toh matlab yani yaani aap tum aapko aapke tumhare tujhe yahan yaha wahan waha hi
 times: |baar
 repeat: again once pardon रिपीट अगेन|phir fir firse phirse dobara dubara dohrao wapas vapas
+send: भेज sending|bhejo bhej bhejna bhejdo bhejde bhejiye bhejwao bhejdijiye
+remind: reminder reminders रिमाइंडर|tagada takaza tagaada yaad
+advice: advise suggest suggestion suggestions recommend recommendation idea ideas tip tips plan strategy better improve सजेस्ट एडवाइस आइडिया प्लान|salah salaah sujhav behtar sudhar sudhaar tareeka tarika upay
+grow: growth grow expand boost ग्रो|badhana badhaana badhaun badhaoon badhane badhao badhani badhna badhega बढ़ाना बढ़ाऊँ बढ़ाने बढ़ाओ बढ़ना बढ़ाएँ बढ़ेगा
+future: next upcoming ahead फ्यूचर|aage aagey bhavishya agle agla agli
+problem: issue wrong risk doubt question questions reason प्रॉब्लम डाउट|samasya dikkat pareshani galti sawal sawaal wajah
+if: whether इफ|agar yadi
+because: since therefore|kyunki kyonki isliye
+buy: |loon lun loo kharidun kharidoon
+season: festival winter summer wedding सीजन|tyohar tyohaar diwali holi eid shaadi garmi sardi
+loan: interest emi|byaj karz karza rin
+rule: file filing return returns registration licence license|niyam kanoon
+mean: meaning means arth
+marketing: advertise advertisement branding display|prachar vigyapan
+fast: quick quickly
+slow: |dheere mandi
+talk: friend feel tired happy sad worried|baat baatein thak thaka pareshan dost
+joke: funny story|chutkula kahani mazak
+you: yourself robot ai agent assistant bot|khud
 stop: bye goodbye exit quit close enough nothing स्टॉप बाय|bas band ruko ruk rukjao chup rehne rahne alvida chhodo
 `
 type Word = { word: string; hindi: boolean }
@@ -202,8 +221,9 @@ for (const line of LIST.trim().split('\n')) {
   en.split(' ').filter(Boolean).forEach(s => put(s, false)); hi.split(' ').filter(Boolean).forEach(s => put(s, true))
 }
 // One sound, two words: these are told apart by how they are written.
-const RAW: Record<string, string> = { nai: 'not', 'नई': 'new', kaam: 'work', 'काम': 'work', can: 'able', 'कैन': 'able', 'डू': 'able', 'हाउ': 'how', 'आई': 'me', 'ओव्स': 'udhaar', 'ओव': 'udhaar', bola: 'tell', 'बोला': 'tell', 'करण': '' } // Khan, Bhola and Karan are names; डू is "do", not "due"
-const exact = (token: string): Word | undefined => { const r = RAW[token.toLowerCase().normalize('NFC')]; return r === undefined ? spelled(token) : r ? { word: r, hindi: !['able', 'how', 'me'].includes(r) } : undefined }
+const RAW: Record<string, string> = { nai: 'not', 'नई': 'new', kaam: 'work', 'काम': 'work', can: 'able', 'कैन': 'able', 'डू': 'able', 'हाउ': 'how', 'आई': 'me', 'ओव्स': 'udhaar', 'ओव': 'udhaar', bola: 'tell', 'बोला': 'tell', 'करण': '', 'मत': 'not', 'डाल': 'add', 'की': 'of', sau: 'hundred', 'सौ': 'hundred', saree: '', sarees: '', 'साड़ी': '', 'साड़ियाँ': '' } // Khan, Bhola and Karan are names; दाल (lentils) and मत/mat differ from डाल only in script; saree is not "saari" (all); डू is "do", not "due"
+const SPELLED = Object.fromEntries(Object.entries(RAW).map(([w, r]) => [w.normalize('NFC'), r]))
+const exact = (token: string): Word | undefined => { const r = SPELLED[token.toLowerCase().normalize('NFC')]; return r === undefined ? spelled(token) : r ? { word: r, hindi: !['able', 'how', 'me'].includes(r) } : undefined }
 const spelled = (token: string) => byNorm.get(norm(token)) ?? (isHindi(token) && key(token).length > 2 ? byKey.get(key(token)) : undefined)
 /** The dictionary word for a token, or undefined. Hindi script also matches without the unwritten "a" (कितना, kitna). An "s" at the end may be a plural. */
 export const known = (token: string) => exact(token) ?? (/[sस]$/i.test(token) && norm(token).length > 4 ? exact(token.replace(/(्?स|e?s)$/i, '')) ?? exact(token.slice(0, -1)) : undefined)

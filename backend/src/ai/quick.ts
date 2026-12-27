@@ -6,7 +6,7 @@ import type { Step } from './models'
 // A question matches only when every meaningful word in it is accounted for; anything else goes to the AI.
 
 const FILLER = new Set(['show', 'tell', 'give', 'want', 'need', 'check', 'find', 'me', 'my', 'of', 'from', 'to', 'the', 'is', 'are', 'what', 'which', 'who', 'whom', 'how', 'howmuch', 'please', 'and', 'all', 'total', 'only', 'sir', 'shop', 'money', 'list', 'name', 'now', 'this', 'full',
-  'any', 'able', 'soon', 'so', 'okay', 'repeat', 'stop', 'hello', 'thanks', 'help'])
+  'any', 'able', 'soon', 'so', 'okay', 'repeat', 'stop', 'hello', 'thanks', 'help', 'you', 'if', 'because', 'future', 'one'])
 const WHEN: [string[], NonNullable<Step['period']>][] = [
   [['last', 'week'], 'last_week'], [['last', 'month'], 'last_month'], [['week'], 'this_week'], [['month'], 'this_month'], [['year'], 'this_year'], [['today'], 'today'], [['yesterday'], 'yesterday'],
 ]
@@ -25,9 +25,9 @@ export function chat(m: Masked): Chat | null {
 }
 
 // Words that can be about the shop. Time, money and polite words alone are what people say to each other all day.
-const TOPIC = new Set(['details', 'account', 'sales', 'business', 'profit', 'loss', 'compare', 'stock', 'item', 'price', 'category', 'bill', 'customer', 'supplier', 'employee', 'udhaar', 'overdue', 'expense', 'purchase', 'toorder', 'offer', 'salary', 'report', 'tax', 'whatsapp', 'token', 'qr', 'backup', 'cancelled'])
+const TOPIC = new Set(['details', 'account', 'sales', 'business', 'profit', 'loss', 'compare', 'stock', 'item', 'price', 'category', 'bill', 'customer', 'supplier', 'employee', 'udhaar', 'overdue', 'expense', 'purchase', 'toorder', 'offer', 'salary', 'report', 'tax', 'whatsapp', 'token', 'qr', 'backup', 'cancelled', 'advice', 'grow', 'loan', 'marketing', 'joke', 'remind'])
 // These are about the shop only in a question: "kis kis se lena hai", not "paani dena" or "thoda kam karo".
-const MAYBE = ['low', 'less', 'finished', 'left', 'collect', 'pay', 'payable', 'attendance'], ASKS = ['who', 'which', 'what', 'how', 'howmuch']
+const MAYBE = ['low', 'less', 'finished', 'left', 'collect', 'pay', 'payable', 'attendance', 'problem', 'season', 'rule', 'mean', 'you', 'buy'], ASKS = ['who', 'which', 'what', 'how', 'howmuch']
 /** Heard, but said to somebody else in the shop: no question for the agent in it. The mic stays on while people talk, so this must cost no AI call and get no answer. */
 export function aside(m: Masked, focus?: Focus) {
   if (chat(m)) return false
@@ -49,6 +49,13 @@ export function quick(m: Masked, focus?: Focus): Step[] | null {
   const exactly = (...x: string[]) => rest.size === x.length && x.every(w => rest.has(w))
   /** The question is about `main`, and says nothing beyond `extra`. */
   const about = (main: string, ...extra: string[]) => rest.has(main) && only(main, ...extra)
+  // Advice comes from this shop's own sales and stock. "Which item should I take, what sells most, what earns most" is all one question.
+  const goods = ['stock', 'item', 'left'], sells = ['best', 'more', 'sales', 'profit', 'business', 'month', 'week', 'today', ...goods]
+  if (said.has('not') && asksWho && about('sales', 'not', 'month', ...goods)) return step('advice', { filter: 'slow' })
+  if (about('slow', 'sales', ...goods) && rest.size > 1) return step('advice', { filter: 'slow' })
+  if (!said.has('not') && ['toorder', 'buy', 'grow', 'advice', 'purchase'].some(w => rest.has(w)) && only('toorder', 'buy', 'grow', 'advice', 'purchase', 'low', 'finished', ...sells)
+    && (goods.some(w => rest.has(w)) || asksWho || rest.has('toorder') || said.has('want')) && (!rest.has('purchase') || said.has('want') || asksWho)) return step('advice', { filter: 'buy' })
+  if (rest.has('profit') && asksWho && (rest.has('best') || rest.has('more') || rest.has('item')) && only(...sells)) return step('advice', { filter: 'profit' })
   if (said.has('not') && (exactly('not', 'pay', 'customer') || (asksWho && exactly('not', 'pay')))) return step('customers', { filter: 'due' })
   if (said.has('or') || said.has('not')) return null
 
@@ -82,8 +89,6 @@ export function quick(m: Masked, focus?: Focus): Step[] | null {
   if (exactly('bill', 'udhaar')) return step('bills', { filter: 'unpaid', period })
   if (exactly('bill', 'cancelled')) return step('bills', { filter: 'cancelled', period })
   if (period) return null // the lists below have no period: let the AI decide what was meant
-  const goods = ['stock', 'item', 'left']
-  if ((about('toorder', ...goods) || about('purchase', ...goods)) && (rest.has('toorder') || said.has('want'))) return step('stock', { filter: 'low' })
   if (said.has('soon') && about('finished', ...goods)) return step('stock', { filter: 'low' })
   if ((rest.has('low') || rest.has('less')) && only('low', 'less', ...goods) && (rest.has('stock') || rest.has('item'))) return step('stock', { filter: 'low' })
   if ((rest.has('out') || rest.has('finished')) && only('out', 'finished', 'stock', 'item')) return step('stock', { filter: 'out' })
