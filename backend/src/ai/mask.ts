@@ -16,7 +16,8 @@ const tokens = (s: string) => s.replace(/[०-९]/g, d => String(d.charCodeAt(0
 const isDate = (s: string) => /^\d{1,4}[-/]\d{1,2}([-/]\d{1,4})?$/.test(s)
 const digits = (s: string) => s.replace(/\D/g, '')
 
-export function mask(question: string, entities: Entity[]): Masked {
+/** `labels`: those of an earlier sentence in the same talk, so one person keeps one label. */
+export function mask(question: string, entities: Entity[], earlier: Record<string, Label> = {}): Masked {
   const written = new Set(entities.flatMap(e => tokens(e.name.toLowerCase())))
   const q = unspell(question, s => written.has(s)).replace(/['’]s\b/g, '').replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966))
     .replace(/\+?\d(?:[\s-]?\d){9,}/g, m => (isDate(m.trim()) ? m : ` ${digits(m)} `)) // "98765 43210" is one number
@@ -33,8 +34,12 @@ export function mask(question: string, entities: Entity[]): Masked {
       if (part.length) return { len, found: part.map(n => n.e), part: true }
     }
   }
-  const labels: Record<string, Label> = {}, words: string[] = []
-  const add = (prefix: string, l: Label) => { let n = 1; while (labels[`${prefix}_${n}`]) n++; labels[`${prefix}_${n}`] = l; words.push(`${prefix}_${n}`) }
+  const labels: Record<string, Label> = { ...earlier }, words: string[] = []
+  const add = (prefix: string, l: Label) => {
+    const again = l.found.length && Object.keys(labels).find(x => x.startsWith(prefix + '_') && labels[x].found.length === l.found.length && labels[x].found.every((e, i) => e === l.found[i]))
+    if (again) return words.push(again)
+    let n = 1; while (labels[`${prefix}_${n}`]) n++; labels[`${prefix}_${n}`] = l; words.push(`${prefix}_${n}`)
+  }
   let hindiWords = 0, dictWords = 0
   for (let i = 0; i < t.length;) {
     let hit = at(i)
@@ -59,6 +64,9 @@ export function mask(question: string, entities: Entity[]): Masked {
   // An English sentence written in Hindi letters (टुडे सेल्स शो मी) is still English.
   return { text: words.join(' '), words, labels, lang: isHindi(question) && (hindiWords || dictWords < 3) ? 'hi' : hindiWords ? 'hinglish' : dictWords ? 'en' : null }
 }
+
+/** Records with every word of `raw` in their name: "kurta" is a category, and also part of "Red Silk Kurta". */
+export const having = (raw: string, entities: Entity[]) => { const want = tokens(raw).map(key); return entities.filter(e => { const k = tokens(e.name).map(key); return want.every(w => k.includes(w)) }) }
 
 /** Records whose name is spelled almost like `raw`: offered as "did you mean", never used silently. */
 export function similar(raw: string, entities: Entity[]) {

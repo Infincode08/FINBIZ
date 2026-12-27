@@ -17,7 +17,7 @@ const steps = (q: string, focus?: { kind: 'customer'; id: number }) => quick(mas
 describe('masking', () => {
   test('names, mobiles and unknown words never leave: only dictionary words, dates and short numbers', () => {
     const m = mask('Ramesh Sharma, 98765 43210, Aadhaar 1234 5678 9012, Zubeida ka udhaar 500 since 2026-12-01', E)
-    expect(m.text).toBe('CUSTOMER_1 PHONE_1 UNKNOWN_1 PHONE_2 UNKNOWN_2 of udhaar 500 UNKNOWN_3 2026-12-01')
+    expect(m.text).toBe('CUSTOMER_1 PHONE_1 UNKNOWN_1 PHONE_2 UNKNOWN_2 of udhaar 500 because 2026-12-01')
     expect(m.labels.PHONE_1.found.map(e => e.id)).toEqual([1]); expect(m.labels.UNKNOWN_2.raw).toBe('Zubeida')
     expect(mask('email me at zubeida.khan@example.com or +91-98765-43210', E).text).not.toMatch(/zubeida|khan|example|\d{4}/i)
   })
@@ -50,7 +50,7 @@ describe('everyday questions need no AI, in three languages', () => {
     ['top selling products this month', 'report top_items'], ['sabse zyada bikne wala item', 'report top_items'], ['इस महीने सबसे ज़्यादा बिकने वाले प्रोडक्ट', 'report top_items'], ["yesterday's bills", 'bills yesterday'], ['aaj ke bill', 'bills today'],
     ['offers', 'offers'], ['staff list', 'employees'], ['supplier ko kitna dena hai', 'suppliers'], ['last backup', 'backups'], ['aaj ke token', null], ['whatsapp messages', 'whatsapp'],
     // anything with an extra meaningful word is left to the AI
-    ['ramesh sharma ke pichle mahine ke bill', null], ['customers who did not pay', 'customers due'], ['compare sales with last month', null], ['ABC aur rohan ka udhaar', null], ['delete customer ABC', null], ['add expense 500', null],
+    ['ramesh sharma ke pichle mahine ke bill', null], ['customers who did not pay', 'customers due'], ['compare sales with last month', 'report compare'], ['ABC aur rohan ka udhaar', null], ['delete customer ABC', null], ['add expense 500', null],
   ])('%s', (q, want) => { expect(steps(q)).toBe(want) })
   test('an English product name in Hindi script is offered as a match', () => { expect(similar('ब्लू कॉटन कुर्ता', E).map(e => e.name)).toEqual(['Blue Cotton Kurta']) })
   test('"his" means the person of the last answer', () => { expect(steps('uska udhaar kitna hai', { kind: 'customer', id: 6 })).toBe('profile LAST'); expect(steps('uska udhaar kitna hai')).toBe('customers due') })
@@ -122,6 +122,15 @@ describe('POST /ai/ask', () => {
     expect(await say({ tool: 'profile', who: 'CUSTOMER_9' })).toBe('Please say the name too.') // a label the AI made up
     reply = () => step({ tool: 'stock', who: 'CATEGORY_1', filter: 'all' }); expect((await ask('kurta stock compare').expect(200)).body.text).toMatch(/8 piece/)
   })
+  test('one thing asked, one thing answered: numbers, dates, best and biggest', async () => {
+    const say = async (q: string, o: object = {}) => (await ask(q, o).expect(200)).body.text
+    const all: [string, RegExp][] = [['Zubeida Khan ka number do', /ka number 9876543210/], ['Zubeida Khan aakhri baar kab aayi thi', /Blue Kurta × 2, kul ₹2,000/], ['Zubeida Khan ne kab paisa diya tha', /abhi tak udhaar ka koi paisa nahi/], ['Blue Kurta mein kitna munafa hai', /₹400 bachte hain, 40%/], ['Blue Kurta kitne ka khareeda tha', /₹600 ka padta/], ['Blue Kurta ka rate kya hai', /bhav ₹1,000/],
+      ['Blue Kurta kitna bika is mahine', /Blue Kurta ke 2 piece bike, ₹2,000 ke. Munafa ₹800/], ['kurta kitna bika is mahine', /Kurta/], ['sabse accha grahak kaun hai', /Zubeida Khan hain: 1 baar/], ['sabse zyada udhaar kiska hai', /Zubeida Khan par hai: ₹2,000/], ['sabko udhaar ka reminder bhej do', /"Zubeida Khan ko yaad dila do"/],
+      ['aaj ka average bill kitna hai', /₹2,000/], ['kaunse time sabse zyada bheed hoti hai', /[AP]M/], ['sabse zyada bikri kis din hui', /₹2,000/], ['aaj sabse bada bill kiska tha', /Zubeida Khan ka tha: ₹2,000/], ['aakhri bill kiska tha', /Zubeida Khan ka tha/], ['sabse mehnga item kaunsa hai', /Blue Kurta hai, ₹1,000/], ['mere paas kitne ka maal hai', /₹4,800 ka maal/],
+      ['aaj cash kitna aaya', /₹0 aaye/], ['kaunsi category sabse zyada bikti hai', /Kurta bika/], ['nuksan kis item mein hai', /nahi bika/], ['kiski salary baki hai', /baki nahi hai/], ['is mahine kitna maal kharida', /₹0 ka maal/], ['bijli ka kharcha kitna hai', /bijli par ₹0/], ['sabse zyada kharcha kis cheez pe hua', /₹0/], ['1200 ka 18 percent kitna hota hai', /216/], ['aaj kya tarikh hai', /20\d\d/], ['tumhara naam kya hai', /FinBiz/]]
+    for (const [q, want] of all) expect([q, await say(q)]).toEqual([q, expect.stringMatching(want)])
+    expect(sent).toHaveLength(0)
+  })
   test('a failing model falls back to the next, then to the other provider; nobody left gives the question back', async () => {
     reply = url => url.includes('groq') ? { status: 429 } : step({}); await ask('compare 1').expect(200)
     expect(sent.map(s => (s.url.includes('groq') ? 'groq' : 'gemini'))).toEqual(['groq', 'groq', 'gemini'])
@@ -160,7 +169,83 @@ describe('POST /ai/ask', () => {
     expect((await hear().expect(429)).body.code).toBe('AI_LIMIT'); await api().post('/api/ai/hear').set('Content-Type', 'audio/webm').send(Buffer.from('x')).expect(401)
     config.ai.groqKey = undefined; await hear().expect(503); vi.stubGlobal('fetch', stub)
   })
-  test('asking to change data changes nothing', async () => { reply = () => ({ plan: { steps: [] } }); expect((await ask('delete customer Zubeida Khan').expect(200)).body.text).toContain('only show') })
+  test('deleting is never done, whatever the AI plans', async () => {
+    reply = () => ({ plan: { steps: [], act: 'delete', act_who: 'CUSTOMER_1', say: 'Open the customer and delete it there.' } })
+    expect((await ask('delete customer Zubeida Khan').expect(200)).body).toMatchObject({ text: 'Open the customer and delete it there.', cards: [] })
+  })
+  describe('work for the owner', () => {
+    const say = async (q: string, o: object = {}) => (await ask(q, { mode: 'voice', ...o }).expect(200)).body
+    const balance = async () => { const l = (await api().get('/api/customers?q=Zubeida').set(H).expect(200)).body.customers; return l[0].balance }
+    test('"message her to pay" writes a reminder and opens WhatsApp, instead of repeating the udhaar', async () => {
+      const due = await say('जुबेदा खान का कितना उधार है'); expect(due.text).toBe('Zubeida Khan पर ₹2,000 उधार है।\nWhatsApp पर याद दिला दूँ?'); expect(due.draft).toMatchObject({ do: 'whatsapp', offer: true })
+      for (const r of [await say('जुबेदा खान को एक मैसेज डालो व्हाट्सएप पे कि आप मेरा उधार चुका दो'), await say('हाँ', { draft: due.draft, focus: due.focus })]) {
+        expect(r.text).toContain('WhatsApp खोल रहा हूँ'); expect(r.draft).toBe(null); expect(r.open).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/); expect(decodeURIComponent(r.open)).toContain('₹2,000 उधार बाकी है'); expect(decodeURIComponent(r.open)).toContain('Ask Shop')
+      }
+      expect((await say('नहीं', { draft: due.draft })).text).toContain('नहीं किया'); expect(sent).toHaveLength(0)
+      expect((await say('जुबेदा खान को मैसेज भेजो')).text).toContain('क्या लिखूँ'); expect((await ask('ramesh ko message bhejo ki dukaan band hai').expect(200)).body.choice.options).toHaveLength(2)
+    })
+    test('a payment: nothing is saved before the yes, a correction changes it, and a second yes does not save it twice', async () => {
+      const a = await say('Zubeida Khan ne 500 diye'); expect(a).toMatchObject({ ready: true, draft: { do: 'payment', paise: 50000 } }); expect(a.text).toContain('लिख दूँ'); expect(await balance()).toBe(200000)
+      const b = await say('nahi 300', { draft: a.draft }); expect(b.draft).toMatchObject({ id: a.draft.id, paise: 30000 })
+      await say('हाँ यार वो बताना', { draft: b.draft }); await say('aaj ki bikri', { draft: b.draft }); expect(await balance()).toBe(200000)
+      const c = await say('haan likh do', { draft: b.draft }); expect(c.text).toContain('₹1,700 बाकी है'); expect(c.draft ?? null).toBe(null)
+      expect((await ask('x', { decide: 'yes', draft: b.draft }).expect(200)).body.text).toContain('पहले ही हो चुका'); expect(await balance()).toBe(170000)
+      const d = await say('Zubeida Khan ne paise diye', { mode: 'text', plan: { steps: [], act: { do: 'payment', who: 'CUSTOMER_1' } } }); expect(d.ready).toBe(false); expect(d.text).toContain('kitne rupaye')
+      expect((await say('200', { draft: d.draft })).draft).toMatchObject({ paise: 20000 })
+    })
+    test('an expense, a new customer and stock; what the app refuses is told, and can be tried again', async () => {
+      const yes = async (q: string) => { const r = await say(q); expect(r.ready).toBe(true); return say('haan', { draft: r.draft }) }
+      await yes('चाय का 200 खर्च लिखो'); expect((await api().get('/api/expenses').set(H).expect(200)).body.entries[0]).toMatchObject({ title: 'चाय', amount: 20000 })
+      const n = await say('naya customer jodo'); expect(n.text).toContain('नाम'); const o = await say('Suresh Patel', { draft: n.draft }); expect(o.text).toContain('मोबाइल'); const q = await say('98123 45678', { draft: o.draft }); expect(q.ready).toBe(true); await say('haan', { draft: q.draft })
+      expect((await api().get('/api/customers?q=Suresh').set(H).expect(200)).body.customers[0]).toMatchObject({ name: 'Suresh Patel', mobile: '9812345678' })
+      expect((await yes('Blue Kurta ke 10 piece stock mein jodo')).text).toContain('18'); const r = await yes('Blue Kurta ke 90 piece kam kar do'); expect(r.text).toContain('नहीं हो पाया'); expect(r.draft.qty).toBe(-90)
+      expect((await say('nahi 10', { draft: r.draft })).draft.qty).toBe(-10)
+    })
+    test('another shop\'s customer cannot be reached through a made-up draft', async () => {
+      const o = auth((await newShop()).token), id = (await api().get('/api/customers?q=Zubeida').set(H)).body.customers[0].id
+      const r = (await ask('haan', { draft: { id: randomUUID(), do: 'payment', who: id, paise: 100 } }, o).expect(200)).body; expect(r.text).toMatch(/ab nahi hai|no longer/); expect(JSON.stringify(r)).not.toContain('Zubeida'); expect(await balance()).toBe(170000)
+    })
+  })
+  test('an order put in unusual words is understood by the AI, and still only drafted', async () => {
+    reply = () => ({ plan: { steps: [], act: 'payment', act_who: 'CUSTOMER_1', say: null } })
+    const r = (await ask('Zubeida Khan 700 settle').expect(200)).body; expect(r).toMatchObject({ ready: true, draft: { do: 'payment', paise: 70000 } }); expect(sent).toHaveLength(1)
+  })
+  test('advice comes from what sold and what is left', async () => {
+    const r = (await ask('फ्यूचर में स्टॉक बढ़ाना हो तो कौन सा आइटम लूँ, कौन सा सबसे ज़्यादा बिक रहा है और किसमें सबसे ज़्यादा फ़ायदा है', { mode: 'voice' }).expect(200)).body
+    expect(r.text).toContain('Blue Kurta सबसे ज़्यादा बिका, 2 पीस, और सबसे ज़्यादा मुनाफ़ा भी इसी से हुआ, ₹800'); expect(r.text).toContain('जल्दी नहीं है')
+    await api().post(`/api/items/${(await api().get('/api/items').set(H)).body.items[0].id}/adjust`).set(H).send({ change: -18, note: 'sold out' }).expect(200)
+    const s = (await ask('kya mangwana hai').expect(200)).body; expect(s.text).toContain('Pehle Blue Kurta mangwaiye, woh khatam ho gaya hai. Kareeb 2 piece'); expect(s.cards[0].rows[0]).toMatchObject({ title: 'Blue Kurta', text: '+2' }); expect(sent).toHaveLength(0)
+  })
+  test('talk: the AI answers in its own words, knows what was said before, and still gets no names', async () => {
+    reply = () => ({ plan: { steps: [], act: null, say: 'UNKNOWN_1 के लिए डिस्प्ले आगे रखिए।' } })
+    const r = (await ask('मेरा बिज़नेस कैसे बढ़ाऊँ पिंटू', { mode: 'voice', before: ['Zubeida Khan ka udhaar', 'uske bill'] }).expect(200)).body; expect(r.text).toBe('पिंटू के लिए डिस्प्ले आगे रखिए।')
+    expect(sent[0].body).toContain('Before: CUSTOMER_1 of udhaar'); expect(sent[0].body).not.toMatch(/zubeida|khan|पिंटू/i)
+  })
+  test('a bill, udhaar, staff, prices and suppliers: each is shown first, and lands where the screens put it', async () => {
+    const say = async (q: string, o: object = {}) => (await ask(q, { mode: 'voice', ...o }).expect(200)).body, balance = async () => (await api().get('/api/customers?q=Zubeida').set(H).expect(200)).body.customers[0].balance
+    const get = async (path: string) => (await api().get(`/api${path}`).set(H).expect(200)).body, make = async (path: string, body: object) => (await api().post(`/api${path}`).set(H).send(body).expect(201)).body
+    const yes = async (q: string) => { const r = await say(q); expect([q, r.text, r.ready]).toEqual([q, r.text, true]); return { r, done: await say('haan', { draft: r.draft }) } }
+    await api().post(`/api/items/${(await get('/items')).items[0].id}/adjust`).set(H).send({ change: 20, note: 'new stock' }).expect(200)
+    const kurta = (await get('/items')).items.find((i: any) => i.name === 'Blue Kurta'), before = await balance()
+    const a = await yes('Zubeida Khan ko 2 Blue Kurta udhaar mein do'); expect(a.r.cards[0]).toMatchObject({ title: 'Bill', name: 'Zubeida Khan', rows: [{ title: 'Blue Kurta', paise: 200000 }] }); expect(a.done.text).toContain('₹2,000 उधार'); expect(await balance()).toBe(before + 200000)
+    expect((await get('/items')).items.find((i: any) => i.id === kurta.id).stock).toBe(kurta.stock - 2)
+    await say('haan', { draft: a.r.draft }); expect(await balance()).toBe(before + 200000) // the second yes changes nothing
+    const b = await yes('Zubeida Khan ke khate mein 300 udhaar likho'); expect(b.r.text).toContain('₹300 उधार'); expect(await balance()).toBe(before + 230000)
+    const c = await say('naya bill banao'); expect(c.text).toContain('कौन सा सामान'); const c2 = await say('Blue Kurta', { draft: c.draft }); const c3 = await say('3', { draft: c2.draft }); expect(c3.draft).toMatchObject({ id: c.draft.id, lines: [{ id: kurta.id, qty: 3 }] })
+    const c4 = await say('upi', { draft: c3.draft }); expect(c4.text).toContain('UPI'); const c5 = await say('Pintoo ke naam par', { draft: c4.draft }); expect(c5.text).toContain('Pintoo'); expect(c5.draft.id).toBe(c.draft.id) // one unknown name does not lose the bill
+    expect((await say('haan', { draft: c4.draft })).text).toMatch(/बन गया, ₹3,000/); expect((await get('/bills?limit=1')).bills[0]).toMatchObject({ total: 300000, amount_paid: 300000 })
+    const f = await say('bill banao 900 Blue Kurta'); expect(f.text).toMatch(/सिर्फ़ \d+ पीस स्टॉक में हैं। कितने लिखूँ/); expect((await say('1', { draft: f.draft })).ready).toBe(true); const full = await yes('Zubeida Khan ne pura paisa de diya'); expect(full.done.text).toContain('पूरा साफ़'); expect(await balance()).toBe(0)
+
+    const { employee: e } = await make('/employees', { name: 'Sunita Devi', mobile: '9833333333', salaryPaise: 900000 }); await yes('सुनीता देवी आज नहीं आई'); expect((await get(`/employees/${e.id}`)).attendance).toMatchObject([{ status: 'absent' }])
+    expect((await say('aaj kaun nahi aaya')).text).toContain('Sunita Devi'); await yes('Sunita Devi ko 2000 salary di'); expect((await say('kiski salary baki hai')).text).toContain('₹7,000')
+    expect((await say('Sunita Devi ko kitni salary deni baki hai')).text).toContain('₹7,000'); expect((await yes('Sunita Devi ki salary de di')).r.draft.paise).toBe(700000); expect((await say('Sunita Devi ko phone lagao'))).toMatchObject({ open: 'tel:+919833333333', draft: null })
+
+    const p = await yes('Blue Kurta ka rate 500 kar do'); expect(p.r.text).toContain('ख़रीद भाव ₹600 से कम'); expect((await get(`/items/${kurta.id}`)).item).toMatchObject({ price_paise: 50000, cost_paise: 60000, category: 'Kurta', low_stock_at: 2 }); await yes('Blue Kurta ka rate 1000 kar do')
+    await yes('naya item jodo leather belt 350 rupaye'); expect((await get('/items?q=leather')).items[0]).toMatchObject({ name: 'leather belt', price_paise: 35000 })
+    const { supplier: s } = await make('/suppliers', { name: 'Mehta Traders', mobile: '9844444444' }); expect((await say('Mehta Traders ko 2000 diye')).text).toContain('बाकी नहीं है')
+    await make('/purchases', { supplierId: s.id, billDate: new Date().toISOString().slice(0, 10), lines: [{ itemId: kurta.id, qty: 5, costPaise: 60000 }] }); const sp = await yes('Mehta Traders ko 2000 diye'); expect(sp.r.cards[0].stats).toContainEqual({ label: 'Left after this', paise: 100000 }); expect((await say('Mehta Traders ko 5000 diye')).ready).toBe(false)
+    expect((await say('Mehta Traders ko message bhejo ki 20 piece bhej do')).open).toContain('919844444444'); expect(sent).toHaveLength(0)
+  })
   test('another shop, a switched-off module, an expired shop, a cashier and missing keys', async () => {
     const other = await newShop(), oh = auth(other.token)
     expect((await ask('customer Zubeida Khan details', {}, oh).expect(200)).body.text).toContain('could not find')
