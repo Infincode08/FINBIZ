@@ -4,13 +4,14 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { hm, rs } from '../lib/money'
 import { Card, Empty, Face, Failed, Icon, Page, Row, Section, Spinner, Tile } from '../ui'
+import { useAssistant } from './Assistant'
 import { statusPill } from './Bills'
 
 const MODE: Record<string, string> = { cash: 'Cash received', upi: 'UPI received', card: 'Card received', bank: 'Bank received', other: 'Other received' }
 
 export default function Home() {
   const { t, lang } = useI18n(); const nav = useNavigate(); const { me, can, on } = useAuth()
-  const d = useApi('/dashboard'); const n = useApi('/notifications?limit=1')
+  const d = useApi('/dashboard'); const n = useApi('/notifications?limit=1'), assistant = useAssistant()
   const bell = <Link to="/notifications" aria-label={t('Notifications')} className="relative -mr-2 flex h-11 w-11 items-center justify-center rounded-lg active:bg-white/10"><Icon n="notifications" />{n.data?.unread > 0 && <span className="absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-xs font-semibold">{n.data.unread}</span>}</Link>
   const x = d.data, trend = x?.insights.find((i: any) => i.kind === 'trend')
   const date = new Date().toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -32,6 +33,7 @@ export default function Home() {
           </dl>
           {trend && <Link to="/reports" className="-mb-2 mt-3 flex min-h-11 items-center gap-2 border-t border-slate-200 text-[15px]"><Icon n={trend.pct < 0 ? 'trending_down' : 'trending_up'} className={`text-[22px] ${trend.pct < 0 ? 'text-red-700' : 'text-green-800'}`} /><span className="flex-1">{t('Sales compared to last week')}</span><b className={`tnum font-semibold ${trend.pct < 0 ? 'text-red-700' : 'text-green-800'}`}>{trend.pct > 0 ? '+' : ''}{trend.pct}%</b></Link>}
         </Card>
+        {assistant && <Link to="/assistant" className="mb-3 flex min-h-14 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 active:bg-slate-50"><Tile n="forum" /><span className="flex-1 font-medium">{t('Ask about your shop')}</span><Icon n="chevron_right" className="-mr-2 text-[22px] text-slate-400" /></Link>}
         {(x.udhaarDue > 0 || x.lowStock > 0) && <div className="mb-3 flex gap-3">
           {x.udhaarDue > 0 && <Look to="/customers?segment=due" l="Udhaar to collect" v={rs(x.udhaarDue)} tone="border-red-200 bg-red-50 text-red-700" />}
           {x.lowStock > 0 && <Look to="/stock?filter=low" l="Low stock items" v={String(x.lowStock)} tone="border-amber-200 bg-amber-50 text-amber-900" />}

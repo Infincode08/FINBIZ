@@ -91,4 +91,11 @@ export const hi: Record<string, string> = {
   'Show password': 'पासवर्ड दिखाएँ', 'Hide password': 'पासवर्ड छिपाएँ',
   'Print QR': 'QR प्रिंट',
   'Give your staff their own sign-in and choose what each role can do. This comes with a bigger plan.': 'अपने स्टाफ़ को अलग लॉगिन दें और तय करें कि हर रोल क्या कर सकता है। यह बड़े प्लान में मिलता है।', 'Available in': 'इन प्लान में', 'See plans': 'प्लान देखें',
+  // assistant
+  Assistant: 'असिस्टेंट', 'Ask about your shop': 'अपनी दुकान के बारे में पूछें', 'Ask in Hindi, English or both': 'हिन्दी, अंग्रेज़ी या दोनों में पूछें', Send: 'भेजें', 'Checking your records…': 'आपके रिकॉर्ड देख रहे हैं…', '{n} AI questions left today': 'आज {n} AI सवाल बाकी', 'and {n} more': 'और {n}',
+  'Try a customer’s name, a product, or one of these. The assistant only reads your records and changes nothing.': 'किसी ग्राहक का नाम, कोई प्रोडक्ट, या इनमें से कुछ पूछें। असिस्टेंट सिर्फ़ आपके रिकॉर्ड पढ़ता है, कुछ बदलता नहीं।',
+  'Low stock': 'कम स्टॉक', 'Who owes me money?': 'किसका उधार बाकी है?', 'Expenses this month': 'इस महीने का खर्च', 'Top selling products this month': 'इस महीने सबसे ज़्यादा बिकने वाले प्रोडक्ट',
+  'The assistant is not switched on yet': 'असिस्टेंट अभी चालू नहीं है', "Today's AI questions are used up. Quick questions like today's sales still work.": 'आज के AI सवाल पूरे हो गए। आज की बिक्री जैसे आसान सवाल अब भी चलेंगे।', 'The assistant is busy. Try again in a minute, or ask a quick question.': 'असिस्टेंट अभी व्यस्त है। एक मिनट बाद फिर कोशिश करें, या कोई आसान सवाल पूछें।',
+  Visits: 'कितनी बार आए', 'Last visit': 'पिछली बार', 'Oldest due date': 'सबसे पुरानी देय तारीख', 'Profit per piece': 'प्रति पीस मुनाफ़ा', 'Last purchase': 'पिछली ख़रीद', 'Present this month': 'इस महीने हाज़िरी', Salary: 'वेतन', 'Salary paid': 'वेतन दिया', Employee: 'कर्मचारी', Report: 'रिपोर्ट', 'Sales before': 'पहले की बिक्री', 'Net profit before': 'पहले का शुद्ध मुनाफ़ा', 'Bills before': 'पहले के बिल', Taxable: 'टैक्स योग्य',
+  Tokens: 'टोकन', 'Now serving': 'अभी चल रहा', Waiting: 'इंतज़ार में', 'Served today': 'आज हो गए', Backups: 'बैकअप', 'Last backup': 'पिछला बैकअप', sent: 'भेजा', delivered: 'पहुँचा', read: 'पढ़ा', failed: 'नहीं गया', manual_share: 'खुद भेजा', Uncategorised: 'बिना श्रेणी',
 }

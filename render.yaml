@@ -14,6 +14,10 @@ services:
         sync: false
       - key: SECRET_KEY
         generateValue: true
+      - key: GROQ_API_KEY     # AI assistant; hidden in the app until a key is set
+        sync: false
+      - key: GEMINI_API_KEY   # answers when Groq is busy or used up
+        sync: false
       - key: NODE_ENV
         value: production
       - key: OWNER_CODES      # no email service yet: sign-in codes appear in the owner panel. Ignored once SMTP_URL is set.

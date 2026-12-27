@@ -1,0 +1,66 @@
+import { distance, isHindi, key, known } from './words'
+
+// Free AI plans may read and keep what they are sent, so a question is masked first: only dictionary words, dates and short
+// numbers go out. Names of the shop's records, mobiles and every unknown word become labels that only this server can undo.
+
+export const KINDS = ['customer', 'item', 'supplier', 'employee', 'category'] as const
+export type Kind = (typeof KINDS)[number]
+export type Entity = { kind: Kind; id: number; name: string; mobile?: string | null }
+export type Label = { raw: string; found: Entity[] }
+export type Lang = 'en' | 'hi' | 'hinglish'
+export type Masked = { text: string; words: string[]; labels: Record<string, Label>; lang: Lang | null }
+
+const TOKEN = /(?=[a-z/-]*\d)[a-z0-9]+(?:[-/][a-z0-9]+)*|[\p{L}\p{M}\p{N}]+/giu
+const tokens = (s: string) => s.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966)).match(TOKEN) ?? []
+const isDate = (s: string) => /^\d{1,4}[-/]\d{1,2}([-/]\d{1,4})?$/.test(s)
+const digits = (s: string) => s.replace(/\D/g, '')
+
+export function mask(question: string, entities: Entity[]): Masked {
+  const q = question.replace(/['’]s\b/g, '').replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966))
+    .replace(/\+?\d(?:[\s-]?\d){9,}/g, m => (isDate(m.trim()) ? m : ` ${digits(m)} `)) // "98765 43210" is one number
+  const t = tokens(q), k = t.map(key), dict = t.map(known)
+  const names = entities.map(e => ({ e, k: tokens(e.name).map(key) })).filter(n => n.k.length)
+  // Longest run of words that is part of a name wins; the whole name beats part of one.
+  const at = (i: number) => {
+    for (let len = Math.min(8, t.length - i); len > 0; len--) {
+      const run = k.slice(i, i + len), plain = dict.slice(i, i + len).every(Boolean) || run.every(x => /^\d+$/.test(x))
+      const whole = names.filter(n => n.k.length === len && n.k.every((x, j) => x === run[j]))
+      if (whole.length && !(plain && len === 1)) return { len, found: whole.map(n => n.e) }
+      if (plain || run.join('').length < 2) continue
+      const part = names.filter(n => n.k.length > len && n.k.some((_, s) => run.every((x, j) => n.k[s + j] === x)))
+      if (part.length) return { len, found: part.map(n => n.e), part: true }
+    }
+  }
+  const labels: Record<string, Label> = {}, words: string[] = []
+  const add = (prefix: string, l: Label) => { let n = 1; while (labels[`${prefix}_${n}`]) n++; labels[`${prefix}_${n}`] = l; words.push(`${prefix}_${n}`) }
+  let hindiWords = 0, dictWords = 0
+  for (let i = 0; i < t.length;) {
+    let hit = at(i)
+    const d = dict[i], last = words.at(-1), afterUnknown = !!last?.startsWith('UNKNOWN') && !dict[i - 1]
+    // "Ramesh Patel" when only Ramesh Sharma exists: one unknown name, not Ramesh plus something.
+    if (hit?.part && (afterUnknown || (i + hit.len < t.length && !dict[i + hit.len] && !/^\d+$/.test(t[i + hit.len]) && !at(i + hit.len)))) hit = undefined
+    if (hit) {
+      const kinds = new Set(hit.found.map(e => e.kind))
+      add(kinds.size === 1 ? hit.found[0].kind.toUpperCase() : 'NAME', { raw: t.slice(i, i + hit.len).join(' '), found: hit.found })
+      i += hit.len; continue
+    }
+    if (d) { words.push(d.word); dictWords++; if (d.hindi) hindiWords++ }
+    else if (isDate(t[i]) || /^\d{1,6}$/.test(t[i])) words.push(t[i])
+    else if (/^\d+$/.test(t[i])) add('PHONE', { raw: t[i], found: entities.filter(e => e.mobile && e.mobile.slice(-10) === t[i].slice(-10)) })
+    else {
+      if (afterUnknown) labels[last!].raw += ' ' + t[i]
+      else add('UNKNOWN', { raw: t[i], found: [] })
+    }
+    i++
+  }
+  return { text: words.join(' '), words, labels, lang: isHindi(question) ? 'hi' : hindiWords ? 'hinglish' : dictWords ? 'en' : null }
+}
+
+/** Records whose name is spelled almost like `raw`: offered as "did you mean", never used silently. */
+export function similar(raw: string, entities: Entity[]) {
+  const want = tokens(raw).map(key).join('')
+  if (want.length < 3) return []
+  const allow = want.length > 5 ? 2 : 1
+  return entities.map(e => { const k = tokens(e.name).map(key); return { e, d: Math.min(...[...k, k.join('')].map(x => distance(want, x))) } })
+    .filter(x => x.d <= allow).sort((a, b) => a.d - b.d).slice(0, 5).map(x => x.e)
+}
