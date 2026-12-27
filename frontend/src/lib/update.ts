@@ -17,15 +17,16 @@ export const appReady = () => isNative ? import('@capgo/capacitor-updater').then
 
 export async function checkUpdate(): Promise<Update | null> {
   if (!isNative) return null
-  const latest = await (await fetch(apiBase() + '/api/app-update', { cache: 'no-store' })).json() as { version?: string; native?: number }
+  const latest = await (await fetch(apiBase() + '/api/app-update', { cache: 'no-store' })).json() as { version?: string; native?: number; checksum?: string }
   if (!latest?.version) throw new Error('The update list is not ready yet. Try again in a few minutes.')
   if ((latest.native ?? 0) > v.native) return { kind: 'apk' }
+  if (!latest.checksum) throw new Error('The update list is not ready yet. Try again in a few minutes.')
   const { CapacitorUpdater: U } = await import('@capgo/capacitor-updater')
   const cur = (await within(U.current(), 10000, 'The updater did not answer')).bundle
   if ((cur.id === 'builtin' ? BUILD : cur.version) === latest.version) return null
   const want = latest.version
   const have = (await U.list()).bundles.find(b => b.version === want && (b.status === 'success' || b.status === 'pending'))
-  const b = have ?? await within(U.download({ url: apiBase() + '/api/app-update/web.zip', version: want }), 120000, 'The download took too long. Check the internet and try again.')
+  const b = have ?? await within(U.download({ url: apiBase() + '/api/app-update/web.zip', version: want, checksum: latest.checksum }), 120000, 'The download took too long. Check the internet and try again.')
   return { kind: 'web', id: b.id }
 }
 export async function applyUpdate(id: string) {

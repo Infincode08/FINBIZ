@@ -9,6 +9,7 @@
     },
     "CapacitorUpdater": {
       "autoUpdate": false,
+      "builtinMinimum": false,
       "statsUrl": "",
       "resetWhenUpdate": true
     }

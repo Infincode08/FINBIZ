@@ -75,7 +75,7 @@ jobs:
           cp frontend/android/app/build/outputs/apk/debug/app-debug.apk finbiz.apk
           cp finbiz.apk infincode-test.apk # older apps still download this name
           (cd frontend/dist && zip -qr ../../web.zip .) # the same screens as the APK, for in-app updates
-          echo "{\"version\":\"$GITHUB_SHA\",\"native\":$(jq .native frontend/src/native-version.json)}" > latest.json
+          echo "{\"version\":\"$GITHUB_SHA\",\"native\":$(jq .native frontend/src/native-version.json),\"checksum\":\"$(sha256sum web.zip | cut -d' ' -f1)\"}" > latest.json # the phone refuses a zip without its checksum
           gh release delete test-apk --yes --cleanup-tag || true
           gh release create test-apk finbiz.apk infincode-test.apk web.zip latest.json --prerelease --title "FinBiz app" \
             --notes "Debug build of commit ${GITHUB_SHA::7} for testing. Install it on an Android phone. Not for the Play Store."
