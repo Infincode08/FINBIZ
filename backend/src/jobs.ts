@@ -5,6 +5,8 @@ import { sendMail } from './mail'
 import { createBackup } from './backup'
 import { rs } from './bill'
 import { localDate } from './util'
+import { notifyShop } from './notify'
+import { latestRelease, type Release } from './release'
 import type { Knex } from 'knex'
 import { ensureCategory } from './categories'
 
@@ -141,7 +143,34 @@ export async function dailyJobs(now = new Date()) {
   })
 }
 
+/** Tells every shop once about each new app release. At night it waits for the morning, and then only the newest one is told. */
+export async function appUpdates(now = new Date(), release?: Release | null) {
+  const v = (release === undefined ? await latestRelease() : release)?.version // before the transaction, so a slow GitHub never holds a database connection
+  if (!v) return 0
+  return sys(async k => {
+    const first = !(await k('job_runs').where({ job: 'app_release' }).first('id'))
+    const seen = await claim(k, 'app_release', null, v)
+    if (seen) await finish(k, seen, 'done', { baseline: first }) // the release already out when this job first runs is not news
+    const rel = await k('job_runs').where({ job: 'app_release', period_key: v }).first('started_at', 'result')
+    if (rel.result.baseline) return 0
+    // Shops that joined after the release already have it.
+    const shops = await k('shops as s').where('s.status', 'active').where('s.created_at', '<', rel.started_at)
+      .whereNotExists(q => q.from('job_runs as j').whereRaw('j.shop_id = s.id').where({ 'j.job': 'app_update', 'j.period_key': v })).select('s.id', 's.timezone')
+    let told = 0
+    for (const s of shops) {
+      const hour = localHour(s.timezone, now)
+      if (hour < 8 || hour >= 22) continue
+      const id = await claim(k, 'app_update', s.id, v)
+      if (!id) continue
+      await notifyShop(k, s.id, { kind: 'app_update', title: 'FinBiz update available', body: 'A new version of the app is ready. Tap here to update.' })
+      await finish(k, id, 'done', {}); told++
+    }
+    return told
+  })
+}
+
 export async function tick(now = new Date()) {
+  await appUpdates(now).catch(e => console.error('app update alert failed', e))
   await pushPending(); await salesSummary(now); await expiryReminders(now); await dailyJobs(now)
 }
 let timer: NodeJS.Timeout | undefined

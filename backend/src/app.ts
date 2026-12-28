@@ -25,6 +25,7 @@ import { ai } from './routes/ai'
 import { publicRoutes } from './routes/public'
 import { admin } from './routes/admin'
 import { tick } from './jobs'
+import { forgetRelease, latestRelease } from './release'
 
 export const app = express()
 app.set('trust proxy', config.trustProxy === '1' ? 1 : config.trustProxy)
@@ -43,16 +44,7 @@ app.use('/api', (req, res, next) => (req.path.startsWith('/admin') || req.path.s
 app.use(express.json({ limit: '1mb' }))
 app.get('/api/health', async (_req, res) => { await db.raw('select 1'); res.json({ ok: true }) })
 
-// The phone app asks here for the newest screens (published by CI next to the test APK). GitHub's download link sends
-// no CORS headers, so the app cannot read it itself. Cached for 2 minutes.
-let latest: { at: number; body: unknown } | null = null
-async function latestRelease() {
-  if (!latest || Date.now() - latest.at > 120000) {
-    const r = await fetch('https://github.com/Infincode08/FINBIZ/releases/download/test-apk/latest.json', { signal: AbortSignal.timeout(10000) }).catch(() => null)
-    if (r?.ok) latest = { at: Date.now(), body: await r.json().catch(() => null) }
-  }
-  return (latest?.body ?? null) as { version?: string; checksum?: string } | null
-}
+// The phone app asks here for the newest screens. GitHub's download link sends no CORS headers, so the app cannot read it itself.
 app.get('/api/app-update', async (_req, res) => { res.set('Cache-Control', 'no-store').json(await latestRelease() ?? {}) })
 // The new screens, handed on from the release. The phone's updater failed downloading from GitHub directly (a redirect to a
 // signed link), so the app downloads from here. Kept in memory per version (about 5 MB).
@@ -65,7 +57,7 @@ app.get('/api/app-update/web.zip', async (_req, res) => {
     if (!r?.ok) return res.status(502).json({ error: 'The update is not available right now. Try again in a few minutes.' })
     const zip = Buffer.from(await r.arrayBuffer())
     // A release published in the last 2 minutes: the zip is already new, the cached version is not. The phone would refuse it.
-    if (checksum && createHash('sha256').update(zip).digest('hex') !== checksum) { latest = null; return res.status(502).json({ error: 'The update is not available right now. Try again in a few minutes.' }) }
+    if (checksum && createHash('sha256').update(zip).digest('hex') !== checksum) { forgetRelease(); return res.status(502).json({ error: 'The update is not available right now. Try again in a few minutes.' }) }
     web = { v, zip }
   }
   res.set({ 'Content-Type': 'application/zip', 'Cache-Control': 'no-store' }).send(web.zip)
