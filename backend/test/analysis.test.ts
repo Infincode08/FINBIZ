@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { change, indicators, overall, products, sumOf, type DayRow, type ProductRow } from '../src/analysis'
 import { sameDay, yearName, yearStart } from '../src/days'
 import { advise, answer, totalsOnly, type AdviceFacts } from '../src/advise'
+import { health } from '../src/health'
 import { api, auth, closeDb, newShop, resetDb } from './helpers'
 beforeAll(resetDb); afterAll(closeDb)
 
@@ -93,4 +94,12 @@ describe('business assistant', () => {
     } finally { config.ai.groqKey = key; vi.unstubAllGlobals() }
     expect(sent[0]).toContain('same language'); expect(sent[0]).toContain('[number], [number]'); expect(sent[0]).not.toMatch(/98765|९८७६५/)
   })
+})
+
+test('edge cases: impossible dates, repeated months and advances larger than late udhaar', async () => {
+  const s = await newShop(), H = auth(s.token)
+  await api().get('/api/export/bills.csv?from=2026-02-30&to=2026-03-01').set(H).expect(400)
+  await api().put('/api/analysis/history').set(H).send({ months: [{ month: '2026-01', sales: 100, expenses: 0 }, { month: '2026-01', sales: 200, expenses: 0 }] }).expect(400)
+  const x = { now: 0, then: 0 }, part = health({ sales: x, revenue: 0, profit: 0, expenses: 0, customers: { before: 0, back: 0 }, money: { in: 100, out: 0 }, udhaar: { open: 0, overdue: 500 }, stock: { value: 0, idle: 0 }, staff: { days: 0, present: 0 } }).parts.find(p => p.key === 'udhaar')!
+  expect(part).toMatchObject({ score: 0, why: '100% of pending udhaar is past its date' })
 })

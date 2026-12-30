@@ -2,7 +2,7 @@ import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { advise, answer, QUESTIONS, totalsOnly, type AdviceFacts, type Lang } from '../advise'
 import { aiReady, answerAny, explain } from '../ai/models'
-import { viewBranch } from '../branch'
+import { onBranch, viewBranch } from '../branch'
 import { config } from '../config'
 import { addDays, sameDay } from '../days'
 import { health, type HealthFacts } from '../health'
@@ -21,11 +21,11 @@ export async function factsOf(req: Request, lang = 'en'): Promise<{ facts: Advic
   const m0 = today.slice(0, 8) + '01', thenTo = sameDay(today, -1), then0 = thenTo.slice(0, 8) + '01', d90 = addDays(today, -89), d30 = addDays(today, -29)
   const [o, p] = [await overallOf(req, view), await productsOf(req, { from: d30, to: today, tz }, view)]
   const cats = (from: string, to: string) => linesIn(k, sid, { from, to, tz }, view).leftJoin('items as i', 'i.id', 'x.item_id').groupByRaw('1').select(k.raw("coalesce(i.category,'Other') as name"), k.raw('sum(x.sales)::bigint as n'))
-  const heads = (from: string, to: string) => k('expenses as e').leftJoin('expense_categories as c', { 'c.shop_id': 'e.shop_id', 'c.id': 'e.category_id' }).where('e.shop_id', sid).whereBetween('e.spent_on', [from, to]).groupByRaw('1').select(k.raw("coalesce(c.name, e.category, 'Other') as name"), k.raw('sum(e.amount)::bigint as n'))
+  const heads = (from: string, to: string) => k('expenses as e').leftJoin('expense_categories as c', { 'c.shop_id': 'e.shop_id', 'c.id': 'e.category_id' }).where('e.shop_id', sid).whereBetween('e.spent_on', [from, to]).modify(onBranch(view, 'e.branch_id')).groupByRaw('1').select(k.raw("coalesce(c.name, e.category, 'Other') as name"), k.raw('sum(e.amount)::bigint as n'))
   const [cNow, cThen, hNow, hThen, three, spent, money, overdue, open, staff, before, back] = await Promise.all([
     cats(m0, today), cats(then0, thenTo), heads(m0, today), heads(then0, thenTo),
     salesIn(k, sid, { from: d90, to: today, tz }, view).first(k.raw('coalesce(sum(taxable),0)::bigint as revenue'), k.raw('coalesce(sum(profit),0)::bigint as profit')),
-    k('expenses').where({ shop_id: sid }).whereBetween('spent_on', [d90, today]).first(k.raw('coalesce(sum(amount),0)::bigint as n')),
+    k('expenses').where({ shop_id: sid }).whereBetween('spent_on', [d90, today]).modify(onBranch(view)).first(k.raw('coalesce(sum(amount),0)::bigint as n')),
     k.raw(`select (select coalesce(sum(amount),0) from payments where shop_id = :sid and kind <> 'writeoff' and received_at >= (:d::date)::timestamp at time zone :tz)::bigint as inn,
       ((select coalesce(sum(amount),0) from expenses where shop_id = :sid and spent_on >= :d) + (select coalesce(sum(amount),0) from supplier_payments where shop_id = :sid and paid_on >= :d))::bigint as out`, { sid, d: d90, tz }),
     k('bills').where({ shop_id: sid, status: 'active' }).whereRaw('total - returned > amount_paid').whereRaw('coalesce(due_date, (created_at at time zone ?)::date + 30) < ?::date', [tz, today]).first(k.raw('count(distinct customer_id)::int as n'), k.raw('coalesce(sum(total - returned - amount_paid),0)::bigint as amt')),

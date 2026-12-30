@@ -70,7 +70,7 @@ analysis.put('/analysis/settings', h(async (req, res) => {
 // Sales of the time before this app, typed in by the owner, so that the first year has something to be compared with.
 analysis.put('/analysis/history', h(async (req, res) => {
   if (!await can(req, 'manage_settings')) throw httpError(403, 'Only the shop owner can change this', 'FORBIDDEN')
-  const { months } = parse(z.object({ months: z.array(z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), sales: paise, expenses: paise })).max(36) }), req.body)
+  const { months } = parse(z.object({ months: z.array(z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), sales: paise, expenses: paise })).max(36).refine(l => new Set(l.map(x => x.month)).size === l.length, 'The same month is there twice') }), req.body)
   await req.db('monthly_history').where({ shop_id: req.auth.shopId }).del()
   const keep = months.filter(m => m.sales || m.expenses)
   if (keep.length) await req.db('monthly_history').insert(keep.map(m => ({ ...m, shop_id: req.auth.shopId })))
