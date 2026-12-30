@@ -6,7 +6,7 @@ import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { daysAgo, dmy, fromPaise, rs, toPaise, today } from '../lib/money'
-import { Bars, Btn, Card, Chip, Empty, Failed, Field, Icon, Page, Row, Section, Sheet, Spinner, Tabs, TextBtn, toast, useAction } from '../ui'
+import { Bars, Btn, Card, Chip, ChipRow, Empty, Failed, Field, Icon, Page, Row, Section, Sheet, Spinner, Tabs, TextBtn, toast, useAction } from '../ui'
 import { yearStart } from './Export'
 
 export const PART_ICONS: Record<string, string> = { growth: 'trending_up', profit: 'savings', customers: 'group', cash: 'account_balance_wallet', udhaar: 'menu_book', stock: 'inventory_2', expenses: 'payments', team: 'event_available' }
@@ -38,7 +38,7 @@ function Overall() {
       <Link to="/assistant/business" className="mt-3 flex min-h-14 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 active:bg-slate-50"><Icon n="lightbulb" className="text-brand" /><span className="flex-1 font-medium">{t('What should I do next?')}</span><Icon n="chevron_right" className="text-slate-400" /></Link></Section>}
 
     <Section title="Compare">
-      <div className="no-scrollbar mb-2 flex gap-2 overflow-x-auto">{([['day', 'Today'], ['month', 'This month'], ['year', 'This financial year']] as const).map(([k, l]) => <Chip key={k} on={key === k} onClick={() => setKey(k)}>{t(l)}</Chip>)}</div>
+      <ChipRow className="mb-2">{([['day', 'Today'], ['month', 'This month'], ['year', 'This financial year']] as const).map(([k, l]) => <Chip key={k} on={key === k} onClick={() => setKey(k)}>{t(l)}</Chip>)}</ChipRow>
       <p className="mb-2 text-[13px] text-slate-500">{t(versus)}{(pair.then.byHand || pair.now.byHand) && `. ${t('Includes figures typed in by you.')}`}</p>
       <div className="grid grid-cols-2 gap-3">
         {card('sell', 'Sales', rs(now.sales), now.sales, then.sales)}
@@ -52,7 +52,7 @@ function Overall() {
       </div></Section>
 
     <Section title="Month by month"><Card>
-      <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">{([['sales', 'Sales'], ['net', 'Net profit'], ['expenses', 'Expenses']] as const).map(([k, l]) => <Chip key={k} on={metric === k} onClick={() => setMetric(k)}>{t(l)}</Chip>)}</div>
+      <ChipRow className="mb-3">{([['sales', 'Sales'], ['net', 'Net profit'], ['expenses', 'Expenses']] as const).map(([k, l]) => <Chip key={k} on={metric === k} onClick={() => setMetric(k)}>{t(l)}</Chip>)}</ChipRow>
       <Bars key={metric} data={x.months.map((m: any) => ({ label: new Date(`${m.month}-01`).toLocaleDateString('en-IN', { month: 'short' }), name: new Date(`${m.month}-01`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + (m.byHand ? ` (${t('typed in')})` : ''), value: metric === 'net' ? m.profit - m.expenses : m[metric] }))} />
       {metric === 'net' && <p className="mt-2 text-[13px] text-slate-500">{t('A month with a loss shows as a flat bar; tap it to read the figure.')}</p>}</Card></Section>
 
@@ -94,7 +94,7 @@ function Products() {
       {p.off > 0 && can('manage_offers') && !readOnly ? (made.includes(p.id) ? <Link to="/offers" className="text-[15px] font-semibold text-green-800">{t('Offer prepared, open Offers')}</Link> : <TextBtn disabled={a.busy} className="!my-0" onClick={() => offer(p)}>{t('Prepare {n}% off offer', { n: p.off })}</TextBtn>) : !p.cost ? <p className="text-[13px] text-amber-900">{t('Add a cost price to get a discount suggestion.')}</p> : null}</div>)}</Card></Section>
   const rank = x?.[by][end] ?? []
   return <>
-    <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">{([['30', 'Last 30 days'], ['90', 'Last 90 days'], ['y', 'This financial year'], ['c', 'Custom']] as const).map(([k, l]) => <Chip key={k} on={range === k} onClick={() => setRange(k)}>{t(l)}</Chip>)}</div>
+    <ChipRow className="mb-3">{([['30', 'Last 30 days'], ['90', 'Last 90 days'], ['y', 'This financial year'], ['c', 'Custom']] as const).map(([k, l]) => <Chip key={k} on={range === k} onClick={() => setRange(k)}>{t(l)}</Chip>)}</ChipRow>
     {range === 'c' && <Card className="mb-6"><div className="-mb-4 grid grid-cols-2 gap-3"><Field label="From" type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /><Field label="To" type="date" value={to} max={today()} onChange={e => e.target.value && setTo(e.target.value)} /></div></Card>}
     {d.loading && !x && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
     {x && <>
@@ -104,8 +104,8 @@ function Products() {
       {x.categories.some((c: any) => c.profit > 0) && <Section title="Profit by category"><Card><Donut data={x.categories.map((c: any) => ({ name: c.category, value: c.profit }))} total="Profit" /></Card></Section>}
       {x.branches.length > 1 && <Section title="Sales by branch"><Card><RankBars data={x.branches.map((b: any) => ({ key: b.name, name: b.name, value: b.sales, right: rs(b.sales), sub: `${b.qty} ${t('sold')}, ${t('Profit')} ${rs(b.profit)}` }))} /></Card></Section>}
       {x.total.products > 0 && <Section title="Best and worst products"><Card>
-        <div className="no-scrollbar mb-2 flex gap-2 overflow-x-auto">{([['bySales', 'By sales'], ['byQty', 'By quantity'], ['byProfit', 'By profit']] as const).map(([k, l]) => <Chip key={k} on={by === k} onClick={() => setBy(k)}>{t(l)}</Chip>)}</div>
-        <div className="mb-2 flex gap-2"><Chip on={end === 'best'} onClick={() => setEnd('best')}>{t('Best')}</Chip><Chip on={end === 'worst'} onClick={() => setEnd('worst')}>{t('Worst')}</Chip></div>
+        <ChipRow className="mb-2">{([['bySales', 'By sales'], ['byQty', 'By quantity'], ['byProfit', 'By profit']] as const).map(([k, l]) => <Chip key={k} on={by === k} onClick={() => setBy(k)}>{t(l)}</Chip>)}</ChipRow>
+        <ChipRow className="mb-2"><Chip on={end === 'best'} onClick={() => setEnd('best')}>{t('Best')}</Chip><Chip on={end === 'worst'} onClick={() => setEnd('worst')}>{t('Worst')}</Chip></ChipRow>
         <RankBars data={rank.map((p: any) => ({ key: p.id ?? p.name, name: p.name, value: by === 'bySales' ? p.sales : by === 'byQty' ? p.qty : p.profit, right: by === 'byQty' ? String(p.qty) : rs(by === 'bySales' ? p.sales : p.profit), sub: `${p.qty} ${t('sold')}${p.margin === null ? '' : `, ${p.margin}% ${t('margin')}`}` }))} /></Card></Section>}
       {(x.rising.length > 0 || x.falling.length > 0) && <Section title="Demand: last 30 days against the 30 before"><Card className="py-0">{[...x.rising.slice(0, 10), ...x.falling.slice(0, 10)].map((p: any) => <Row key={p.id} face={<Arrow now={p.last30} then={p.before30} />} left={p.name} sub={t(p.trend === 'rising' ? 'Selling more' : 'Selling less')} right={<span className="tnum font-semibold">{p.before30} → {p.last30}</span>} />)}</Card></Section>}
       {stuck('Not selling', x.dead, 'No sale for a long time.')}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from './lib/api'
 import { useAuth } from './lib/auth'
@@ -131,8 +131,27 @@ export const Switch = ({ label, hint, ...p }: Omit<InputHTMLAttributes<HTMLInput
   <span className="relative h-7 w-12 shrink-0"><input type="checkbox" role="switch" {...p} className="peer h-7 w-12 cursor-pointer appearance-none rounded-full border-0 bg-slate-300 !bg-none checked:bg-brand focus:ring-brand disabled:opacity-50" /><span className="pointer-events-none absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white transition-transform peer-checked:translate-x-5" /></span></label> }
 /** Pick one of a few values inside a form (payment method, attendance). */
 export const Chip = ({ on, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { on?: boolean }) => <button type="button" aria-pressed={!!on} {...p} className={`h-11 shrink-0 rounded-lg border px-4 text-[15px] font-medium ${on ? 'border-brand bg-brand-soft text-brand' : 'border-slate-300 bg-white text-slate-700'}`}>{children}</button>
+/** A row that slides sideways: an arrow on the side says there is more, and the chosen one is kept in view. */
+function Slider({ children, scroller, edge, wrap = '' }: { children: ReactNode; scroller: string; edge: string; wrap?: string }) {
+  const ref = useRef<HTMLDivElement>(null), chosen = useRef<HTMLElement | null>(null), [more, setMore] = useState({ left: false, right: false })
+  const look = useCallback(() => { const el = ref.current; if (!el) return; const left = el.scrollLeft > 4, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4; setMore(m => (m.left === left && m.right === right ? m : { left, right })) }, [])
+  useEffect(() => {
+    const el = ref.current; if (!el) return
+    const on = el.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (on && on !== chosen.current) el.scrollTo?.({ left: on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2, behavior: chosen.current ? 'smooth' : 'auto' })
+    chosen.current = on
+    look()
+  })
+  useEffect(() => { const el = ref.current; if (!el || !window.ResizeObserver) return; const o = new ResizeObserver(look); o.observe(el); return () => o.disconnect() }, [look])
+  // The arrows only help a finger; a keyboard or screen reader already reaches every button.
+  const arrow = (side: 'left' | 'right') => more[side] && <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => ref.current?.scrollBy({ left: (side === 'left' ? -0.7 : 0.7) * ref.current.clientWidth, behavior: 'smooth' })}
+    className={`absolute inset-y-0 flex w-11 items-center ${side === 'left' ? 'left-0 justify-start bg-gradient-to-r' : 'right-0 justify-end bg-gradient-to-l'} ${edge}`}><Icon n={`chevron_${side}`} className="text-[22px]" /></button>
+  return <div className={`relative ${wrap}`} data-noswipe><div ref={ref} onScroll={look} className={`no-scrollbar relative flex overflow-x-auto ${scroller}`}>{children}</div>{arrow('left')}{arrow('right')}</div>
+}
+/** Chips joined into one sliding bar. */
+export const ChipRow = ({ children, className = '' }: { children: ReactNode; className?: string }) => <Slider wrap={`overflow-hidden rounded-xl border border-slate-200 bg-slate-100 ${className}`} scroller="chips gap-1 p-1" edge="from-slate-100 via-slate-100 to-transparent text-slate-600">{children}</Slider>
 /** Filter a whole screen: one row of tabs under the title, on the blue. */
-export const Tabs = ({ items, value, onChange }: { items: readonly (readonly [string, string])[]; value: string; onChange: (v: string) => void }) => { const t = useT(); return <div className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto px-4">{items.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`h-11 shrink-0 border-b-[3px] text-[15px] font-medium focus-visible:outline-white ${value === k ? 'border-white font-semibold text-white' : 'border-transparent text-white/85'}`}>{t(l)}</button>)}</div> }
+export const Tabs = ({ items, value, onChange }: { items: readonly (readonly [string, string])[]; value: string; onChange: (v: string) => void }) => { const t = useT(); return <Slider wrap="-mx-4" scroller="gap-5 px-4" edge="from-brand via-brand to-transparent text-white">{items.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`h-11 shrink-0 border-b-[3px] text-[15px] font-medium focus-visible:outline-white ${value === k ? 'border-white font-semibold text-white' : 'border-transparent text-white/85'}`}>{t(l)}</button>)}</Slider> }
 export const Search = ({ value, onChange, placeholder, children }: { value: string; onChange: (v: string) => void; placeholder: string; children?: ReactNode }) => { const t = useT(); return <div className="flex items-center rounded-lg bg-white pl-3 text-slate-900 focus-within:ring-2 focus-within:ring-brand-tint">
   <Icon n="search" className="text-[22px] text-slate-500" /><input type="search" value={value} onChange={e => onChange(e.target.value)} placeholder={t(placeholder)} aria-label={t(placeholder)} className="h-11 min-w-0 flex-1 border-0 bg-transparent px-2 placeholder:text-slate-500 focus:ring-0" />{children}</div> }
 export const IconBtn = ({ icon, label, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: string; label: string }) => { const t = useT(); return <button type="button" aria-label={t(label)} {...p} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg active:bg-slate-200 ${className}`}><Icon n={icon} /></button> }

@@ -5,7 +5,7 @@ import { put, useApi } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { dmy, rs, toPaise } from '../lib/money'
 import { actual, planned, SHEET, type Plan } from '../lib/pnl'
-import { Btn, Card, Chip, Failed, Field, Page, Section, Sheet, Spinner, TextBtn, useAction, toast } from '../ui'
+import { Btn, Card, Chip, ChipRow, Failed, Field, Page, Section, Sheet, Spinner, TextBtn, useAction, toast } from '../ui'
 import { Setup, useRange } from './Books'
 
 type Line = { key: string; label: string; amount: number; accounts?: string[]; total?: boolean; info?: boolean }
@@ -41,7 +41,7 @@ function Statement({ canEdit }: { canEdit: boolean }) {
       <div className="mb-4 grid grid-cols-2 gap-3"><Stat icon="sell" label="Revenue" value={rs(now.revenue)} /><Stat icon="savings" label="Net profit" value={rs(now.pat)} /></div>
       {x.salesWithoutCost > 0 && <p className="mb-3 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950">{t('{n} items sold in these dates have no cost price, so profit looks higher than it is.', { n: x.salesWithoutCost })} <Link to="/analysis?tab=products" className="font-semibold underline">{t('See them')}</Link></p>}
       <Section title="Profit & loss statement" right={canEdit ? <TextBtn onClick={() => setEditing(true)}>{t(hasPlan ? 'Change plan' : 'Set your plan')}</TextBtn> : undefined}>
-        <div className="mb-2 flex gap-2"><Chip on={mode === 'plan'} onClick={() => setAgainst('plan')}>{t('Against plan')}</Chip><Chip on={mode === 'before'} onClick={() => setAgainst('before')}>{t('Against earlier')}</Chip></div>
+        <ChipRow className="mb-2"><Chip on={mode === 'plan'} onClick={() => setAgainst('plan')}>{t('Against plan')}</Chip><Chip on={mode === 'before'} onClick={() => setAgainst('before')}>{t('Against earlier')}</Chip></ChipRow>
         <Card className="!px-0 !py-0"><table className="w-full text-[13px]">
           <thead className="bg-violet-100 text-left text-slate-700"><tr><th className="rounded-tl-xl py-2.5 pl-3 font-semibold">{t('P&L statement')}</th><th className="px-1 text-right font-semibold">{t(mode === 'plan' ? 'Planned' : 'Before')}</th><th className="px-1 text-right font-semibold">{t('Actual')}</th><th className="w-10 rounded-tr-xl pr-2"><span className="sr-only">{t('Change')}</span></th></tr></thead>
           <tbody>{SHEET.map(([key, label, goodDown, pct, bold]) => { const v = now[key], w = then ? then[key] : null
@@ -56,7 +56,7 @@ function Statement({ canEdit }: { canEdit: boolean }) {
         const inner = <div className="flex justify-between gap-3 py-1.5 text-[14px]">{label}<span className={`tnum ${r.total ? 'font-semibold' : ''}`}>{rs(amount(r, r.amount))}</span></div>
         return to ? <Link key={r.key} to={to} className="block text-brand">{inner}</Link> : <div key={r.key}>{inner}</div> })}</Card></Section>
 
-      <Section title="Side by side"><div className="no-scrollbar mb-2 flex gap-2 overflow-x-auto">{([['none', 'Off'], ['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Yearly'], ['branch', 'Branches']] as const).map(([v, l]) => <Chip key={v} on={by === v} onClick={() => setBy(v)}>{t(l)}</Chip>)}</div>
+      <Section title="Side by side"><ChipRow className="mb-2">{([['none', 'Off'], ['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Yearly'], ['branch', 'Branches']] as const).map(([v, l]) => <Chip key={v} on={by === v} onClick={() => setBy(v)}>{t(l)}</Chip>)}</ChipRow>
         {x.columns.length > 0 && <Card className="!px-0 !py-0"><div className="overflow-x-auto" data-noswipe><table className="w-full whitespace-nowrap text-[13px]">
           <thead className="bg-violet-100"><tr><th className="sticky left-0 bg-violet-100 py-2 pl-3 text-left">{t('Line')}</th>{x.columns.map((c: any) => <th key={c.label} className="px-2 text-right">{c.label}</th>)}</tr></thead>
           <tbody>{rows.map(r => <tr key={r.key} className={`border-t border-slate-200 ${r.total ? 'font-semibold' : ''}`}><td className="sticky left-0 bg-white py-1.5 pl-3">{t(r.label)}</td>{x.columns.map((c: any) => <td key={c.label} className="tnum px-2 text-right">{rs(amount(r, c.rows.find((z: Line) => z.key === r.key)?.amount ?? 0))}</td>)}</tr>)}</tbody></table></div></Card>}</Section></>}

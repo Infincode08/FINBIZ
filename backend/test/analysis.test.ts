@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test , vi } from 'vitest'
+import { config } from '../src/config'
 import { randomUUID } from 'node:crypto'
 import { change, indicators, overall, products, sumOf, type DayRow, type ProductRow } from '../src/analysis'
 import { sameDay, yearName, yearStart } from '../src/days'
@@ -79,5 +80,17 @@ describe('business assistant', () => {
     expect(r).toMatchObject({ share: false, canExplain: false, health: { score: null } }); expect(r.answer.say).toBeTruthy()
     await api().post('/api/advice/explain').set(H).send({ topic: 'focus' }).expect(403)
     await api().put('/api/advice/share').set(H).send({ share: true }).expect(200)
+  })
+  test('a question in any language is answered; mobile numbers do not leave', async () => {
+    const s = await newShop(), H = auth(s.token), ask = () => api().post('/api/advice/ask').set(H).send({ question: 'என் விற்பனை? 98765 43210, ९८७६५४३२१०' })
+    await ask().expect(403)
+    await api().put('/api/advice/share').set(H).send({ share: true }).expect(200)
+    const key = config.ai.groqKey, sent: string[] = []
+    try {
+      config.ai.groqKey = 'k'
+      vi.stubGlobal('fetch', async (_: string, init: { body: string }) => { sent.push(init.body); return new Response(JSON.stringify({ choices: [{ message: { content: '{"say":"பதில்"}' } }] })) })
+      expect((await ask().expect(200)).body.text).toBe('பதில்')
+    } finally { config.ai.groqKey = key; vi.unstubAllGlobals() }
+    expect(sent[0]).toContain('same language'); expect(sent[0]).toContain('[number], [number]'); expect(sent[0]).not.toMatch(/98765|९८७६५/)
   })
 })

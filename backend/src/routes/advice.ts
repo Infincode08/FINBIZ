@@ -1,8 +1,9 @@
 import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { advise, answer, QUESTIONS, totalsOnly, type AdviceFacts, type Lang } from '../advise'
-import { aiReady, explain } from '../ai/models'
+import { aiReady, answerAny, explain } from '../ai/models'
 import { viewBranch } from '../branch'
+import { config } from '../config'
 import { addDays, sameDay } from '../days'
 import { health, type HealthFacts } from '../health'
 import { can, must } from '../perm'
@@ -56,20 +57,32 @@ advice.get('/advice', h(async (req, res) => {
   const lang = parse(LANG, req.query.lang) as Lang, { facts, health } = await factsOf(req, lang)
   const topic = req.query.topic ? parse(TOPIC, req.query.topic) as Parameters<typeof answer>[1] : null
   const shop = await req.db('shops').where({ id: req.auth.shopId }).first('ai_share')
-  res.json({ health, top: advise(facts, lang).slice(0, 3), all: advise(facts, lang), ...(topic && { answer: answer(facts, topic, lang) }), questions: QUESTIONS, share: shop.ai_share, canExplain: shop.ai_share && aiReady() })
+  res.json({ health, top: advise(facts, lang).slice(0, 3), all: advise(facts, lang), ...(topic && { answer: answer(facts, topic, lang) }), questions: QUESTIONS, share: shop.ai_share, canExplain: shop.ai_share && aiReady(), canHear: shop.ai_share && aiReady() && !!config.ai.groqKey })
 }))
-/** The owner allows (or stops) totals going to an outside AI. */
+/** The owner allows (or stops) questions and totals going to an outside AI. */
 advice.put('/advice/share', h(async (req, res) => {
   if (req.auth.role !== 'owner') throw httpError(403, 'Only the shop owner can change this', 'FORBIDDEN')
   const { share } = parse(z.object({ share: z.boolean() }), req.body)
   await req.db('shops').where({ id: req.auth.shopId }).update({ ai_share: share })
   res.json({ share })
 }))
-advice.post('/advice/explain', h(async (req, res) => {
-  const b = parse(z.object({ topic: TOPIC, lang: LANG }), req.body)
+/** The shop's totals, if the owner lets them go to an outside AI and one is switched on. */
+async function outside(req: Request) {
   if (!(await req.db('shops').where({ id: req.auth.shopId }).first('ai_share')).ai_share) throw httpError(403, 'Switch on AI explanations first', 'AI_SHARE_OFF')
   if (!aiReady()) throw httpError(503, 'The assistant is not switched on yet', 'AI_OFF')
-  const { facts } = await factsOf(req), text = await explain(`${b.topic}: ${JSON.stringify(totalsOnly(facts))}`, b.lang as Lang, `shop:${req.auth.shopId}`)
+  return JSON.stringify(totalsOnly((await factsOf(req)).facts))
+}
+advice.post('/advice/explain', h(async (req, res) => {
+  const b = parse(z.object({ topic: TOPIC, lang: LANG }), req.body)
+  const text = await explain(`${b.topic}: ${await outside(req)}`, b.lang as Lang, `shop:${req.auth.shopId}`)
   if (!text) throw httpError(503, 'The AI is busy. The answer above still holds.', 'AI_BUSY')
+  res.json({ text })
+}))
+/** A typed or spoken question in any language. Long digit runs (mobile, account or card numbers) stay here. */
+advice.post('/advice/ask', h(async (req, res) => {
+  const { question } = parse(z.object({ question: z.string().trim().min(1, 'Ask a question').max(500) }), req.body)
+  const totals = await outside(req)
+  const text = await answerAny(question.replace(/\p{Nd}(?:[\s-]?\p{Nd}){7,}/gu, '[number]'), totals, `shop:${req.auth.shopId}`)
+  if (!text) throw httpError(503, 'The AI is busy. Try again in a little while.', 'AI_BUSY')
   res.json({ text })
 }))
