@@ -78,7 +78,7 @@ employees.post('/employees/:id/deactivate', h(async (req, res) => {
 // Salary payment: recorded once, and mirrored as an expense so profit reports include it.
 employees.post('/employees/:id/salary', h(async (req, res) => {
   await must(req, 'manage_employees'); await must(req, 'view_salary')
-  const b = parse(z.object({ amountPaise: paise.refine(v => v > 0, 'Amount must be more than ₹0'), period: z.string().regex(/^\d{4}-\d{2}$/), paidOn: ymd, mode: z.enum(['cash', 'upi', 'card', 'bank', 'other']).default('cash'), note: z.string().max(200).optional() }), req.body)
+  const b = parse(z.object({ amountPaise: paise.refine(v => v > 0, 'Amount must be more than ₹0'), period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), paidOn: ymd, mode: z.enum(['cash', 'upi', 'card', 'bank', 'other']).default('cash'), note: z.string().max(200).optional() }), req.body)
   const k = req.db, sid = req.auth.shopId!
   const e = await k('employees').where({ shop_id: sid, id: id(req) }).first()
   if (!e) throw httpError(404, 'Employee not found', 'NOT_FOUND')

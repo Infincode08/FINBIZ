@@ -1,5 +1,6 @@
+import { backStep } from './lib/back'
 import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
-import { Component, StrictMode, useEffect, useState, type ReactNode } from 'react'
+import { Component, StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import './index.css'
@@ -72,6 +73,19 @@ function Native() {
     })()
     return () => off?.()
   }, [nav, refresh])
+  const blocked = useRef(false); blocked.current = me?.access.level === 'blocked'
+  useEffect(() => {
+    if (!isNative) return
+    // Without this, Android's Back walks through every screen visited and then does nothing, so the app cannot be left.
+    import('@capacitor/app').then(({ App }) => App.addListener('backButton', () => {
+      const sheets = document.querySelectorAll<HTMLElement>('[role=dialog][aria-modal]')
+      const step = backStep(location.hash.slice(1).split('?')[0] || '/', history.state?.idx ?? 0, sheets.length > 0, blocked.current)
+      if (step === 'close') sheets[sheets.length - 1].parentElement!.click()
+      else if (step === 'leave') App.minimizeApp()
+      else if (step === 'back') history.back()
+      else location.replace('#/')
+    }))
+  }, [])
   useEffect(() => { if (me) startAlerts(token.get() ?? '', apiBase(), async () => (await api('/devices/push')).android, (token, platform) => post('/devices', { token, platform })).catch(e => console.warn('Alerts', e)) }, [me?.user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }

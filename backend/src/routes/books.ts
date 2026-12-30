@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { accountName, accountType, ADJUSTMENTS, balanceSheet, isAccount, ledger, NEEDS, NOT_BY_HAND, profitAndLoss, trialBalance, type AdjustmentKind, type Balances } from '../books'
 import { parseBankCsv, suggest } from '../bank'
 import { openDay } from '../books-lock'
-import { viewBranch } from '../branch'
+import { onBranch, viewBranch } from '../branch'
 import { csv } from '../csv'
 import { addDays, addMonths, monthEnd, monthsIn, sameDay, yearEnd, yearName, yearStart } from '../days'
 import { SECTIONS, stacked, type Table } from '../exports'
@@ -78,14 +78,16 @@ books.get('/books/pnl', h(async (req, res) => {
   // The same number of days just before, for the arrows. Nothing before the start of the accounts is compared.
   const days = monthsIn(r.from, r.to).length, thenFrom = r.from.endsWith('-01') ? `${addMonths(r.from.slice(0, 7), -days)}-01` : addDays(r.from, -(Date.parse(r.to) - Date.parse(r.from)) / 86400000 - 1)
   const thenTo = r.from.endsWith('-01') ? sameDay(r.to, -days) : addDays(r.from, -1)
+  // columns start where the accounts do: a very old From date must not ask for thousands of empty quarters
+  const lo = r.from < start ? start : r.from
   const main = await column('', r.from, r.to), then = thenTo >= start ? await column('', thenFrom, thenTo) : null
   let columns: Awaited<ReturnType<typeof column>>[] = []
   if (by === 'month') for (const m of monthsIn(r.from, r.to).slice(-24)) columns.push(await column(m, m + '-01' < r.from ? r.from : m + '-01', monthEnd(m) > r.to ? r.to : monthEnd(m)))
-  if (by === 'quarter') for (let q = yearStart(r.from).slice(0, 7); q + '-01' <= r.to; q = addMonths(q, 3)) { const from = q + '-01', to = monthEnd(addMonths(q, 2)); if (to >= r.from) columns.push(await column(`Q${((Number(q.slice(5)) + 8) % 12) / 3 + 1} ${yearName(from)}`, from < r.from ? r.from : from, to > r.to ? r.to : to)) }
-  if (by === 'year') for (let y = yearStart(r.from); y <= r.to; y = addDays(yearEnd(y), 1)) columns.push(await column(yearName(y), y < r.from ? r.from : y, yearEnd(y) > r.to ? r.to : yearEnd(y)))
+  if (by === 'quarter') for (let q = yearStart(lo).slice(0, 7); q + '-01' <= r.to; q = addMonths(q, 3)) { const from = q + '-01', to = monthEnd(addMonths(q, 2)); if (to >= r.from) columns.push(await column(`Q${((Number(q.slice(5)) + 8) % 12) / 3 + 1} ${yearName(from)}`, from < r.from ? r.from : from, to > r.to ? r.to : to)) }
+  if (by === 'year') for (let y = yearStart(lo); y <= r.to; y = addDays(yearEnd(y), 1)) columns.push(await column(yearName(y), y < r.from ? r.from : y, yearEnd(y) > r.to ? r.to : yearEnd(y)))
   if (by === 'branch') for (const b of await branchNames(k, sid)) columns.push(await column(b.name, r.from, r.to, b.id))
   // how much of the period's sales has no cost price, which makes profit look higher than it is
-  const costless = await k('bills as b').join('bill_lines as l', { 'l.shop_id': 'b.shop_id', 'l.bill_id': 'b.id' }).where({ 'b.shop_id': sid, 'b.status': 'active', 'l.cost_paise': 0 }).whereRaw('(b.created_at at time zone ?)::date between ?::date and ?::date', [r.tz, r.from, r.to]).first(k.raw('coalesce(sum(l.taxable_paise),0)::bigint as n'))
+  const costless = await k('bills as b').join('bill_lines as l', { 'l.shop_id': 'b.shop_id', 'l.bill_id': 'b.id' }).where({ 'b.shop_id': sid, 'b.status': 'active', 'l.cost_paise': 0 }).modify(onBranch(view, 'b.branch_id')).whereRaw('(b.created_at at time zone ?)::date between ?::date and ?::date', [r.tz, r.from, r.to]).first(k.raw('coalesce(sum(l.taxable_paise),0)::bigint as n'))
   res.json({ ...main, previous: then && { from: then.from, to: then.to, rows: then.rows, revenue: then.revenue, pat: then.pat }, columns, salesWithoutCost: costless.n, startsOn: start, today, catchingUp: more })
 }))
 
@@ -262,7 +264,7 @@ export async function budgetsOf(k: Knex, sid: number, month: string) {
 }
 books.get('/books/budgets', h(async (req, res) => {
   await see(req)
-  const month = parse(z.string().regex(/^\d{4}-\d{2}$/).default(localDate(req.auth.timezone).slice(0, 7)), req.query.month)
+  const month = parse(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).default(localDate(req.auth.timezone).slice(0, 7)), req.query.month)
   // the owner's monthly plan for the profit & loss page is kept beside the budgets, as `plan:<line>`
   const plan = await req.db('expense_budgets').where({ shop_id: req.auth.shopId }).where('category', 'like', 'plan:%')
   res.json({ month, rows: await budgetsOf(req.db, req.auth.shopId!, month), plan: Object.fromEntries(plan.map((p: { category: string; monthly_limit: number }) => [p.category.slice(5), p.monthly_limit])) })

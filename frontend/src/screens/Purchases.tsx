@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { useKept } from '../lib/kept'
 import { dmy, fromPaise, modeName, rs, toPaise, today } from '../lib/money'
-import { Btn, Card, Chip, Confirm, Empty, errMsg, ExportLink, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Switch, TextBtn, toast, useAction } from '../ui'
+import { Btn, Card, Chip, ChipRow, Confirm, Empty, errMsg, ExportLink, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Switch, TextBtn, toast, useAction } from '../ui'
 
 const tone = (s: string) => ({ received: 'green', partial: 'amber', cancelled: 'red', draft: 'slate', ordered: 'violet' } as const)[s as 'received'] ?? 'slate'
 export default function Purchases() {
@@ -53,7 +53,7 @@ function NewOrder({ open, suppliers, onClose, done }: { open: boolean; suppliers
       const r = await a.run(() => post('/purchases', { supplierId: sup ? Number(sup) : undefined, billDate: today(), gstType, interState: inter, lines: ls }), t('Order created')); if (r) { setLines([]); done() } }}>{t('Create order')}</Btn></Sheet>
 }
 
-const Modes = ({ value, onChange }: { value: string; onChange: (m: string) => void }) => { const { t } = useI18n(); return <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto">{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={value === m} onClick={() => onChange(m)}>{t(modeName(m))}</Chip>)}</div> }
+const Modes = ({ value, onChange }: { value: string; onChange: (m: string) => void }) => { const { t } = useI18n(); return <ChipRow className="mb-4">{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={value === m} onClick={() => onChange(m)}>{t(modeName(m))}</Chip>)}</ChipRow> }
 
 function Receive({ p, edit, onClose, done }: { p: any; edit: boolean; onClose: () => void; done: () => void }) {
   const { t } = useI18n(); const a = useAction()

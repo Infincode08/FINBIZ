@@ -6,7 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { useKept } from '../lib/kept'
 import { dmy, rs, toPaise, modeName } from '../lib/money'
 import { waLink } from '../lib/receipt'
-import { Btn, Card, Chip, Empty, ExportLink, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Section, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
+import { Btn, Card, Chip, ChipRow, Empty, ExportLink, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Section, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
 import { statusPill } from './Bills'
 
 export function Customers() {
@@ -57,7 +57,7 @@ export function CustomerDetail() {
       <Sheet open={pay} title="Receive payment" onClose={() => setPay(false)}>
         <p className="mb-3 text-sm text-slate-600">{t('Payment is applied to the oldest unpaid bills first.')}</p>
         <Field label="Amount (₹)" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} error={a.fields.amountPaise} />
-        <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={mode === m} onClick={() => setMode(m)}>{t(modeName(m))}</Chip>)}</div>
+        <ChipRow className="mb-3">{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={mode === m} onClick={() => setMode(m)}>{t(modeName(m))}</Chip>)}</ChipRow>
         <Btn busy={a.busy} className="w-full" onClick={async () => { const v = toPaise(amt); if (!v) return toast(t('Enter a valid amount'), true); const r = await a.run(() => post(`/customers/${id}/payments`, { amountPaise: v, mode }), t('Payment saved')); if (r) { setPay(false); d.reload() } }}>{t('Save payment')}</Btn></Sheet>
       {edit && <CustomerSheet open c={c} onClose={() => setEdit(false)} done={() => { setEdit(false); d.reload() }} />}
     </Page>)

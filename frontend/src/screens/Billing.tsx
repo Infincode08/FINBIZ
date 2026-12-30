@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { isNative, listen, scanCode } from '../lib/native'
 import { fromPaise, rs, toPaise, today, modeName } from '../lib/money'
-import { Btn, Card, Chip, Empty, errMsg, Face, Field, HeadBtn, Icon, IconBtn, Page, Search, Sheet, Spinner, Sum, Switch, Tabs, toast, useAction } from '../ui'
+import { Btn, Card, Chip, ChipRow, Empty, errMsg, Face, Field, HeadBtn, Icon, IconBtn, Page, Search, Sheet, Spinner, Sum, Switch, Tabs, toast, useAction } from '../ui'
 
 type Line = { itemId?: number; name: string; price: number; qty: number; stock?: number; discount: number }
 type Cart = { lines: Line[]; customerName: string; customerMobile: string; coupon: string; offerId?: number; discount: string; payMode: string; paid: string; dueDate: string; notes: string; interState: boolean }
@@ -126,14 +126,14 @@ export default function Billing() {
           <Field label="Customer name" value={cart.customerName} onChange={e => patch({ customerName: e.target.value })} />
         </div>
         {liveOffers.length > 0 && <><h3 className="mb-2 font-semibold">{t('Offers')}</h3>
-          <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">{liveOffers.map((o: any) => <Chip key={o.id} on={cart.offerId === o.id} onClick={() => patch({ offerId: cart.offerId === o.id ? undefined : o.id, coupon: '' })}>{o.name}</Chip>)}</div>
+          <ChipRow className="mb-4">{liveOffers.map((o: any) => <Chip key={o.id} on={cart.offerId === o.id} onClick={() => patch({ offerId: cart.offerId === o.id ? undefined : o.id, coupon: '' })}>{o.name}</Chip>)}</ChipRow>
           {preview?.couponDiscount > 0 && <p className="-mt-2 mb-4 text-[15px] font-medium text-green-800">{t('Offer saves {v}', { v: rs(preview.couponDiscount) })}</p>}</>}
         <details className="mb-5 border-y border-slate-200" open={!!(cart.coupon || cart.discount || cart.interState) || undefined}><summary className="flex h-12 cursor-pointer list-none items-center justify-between text-[15px] font-medium">{t('Discount, coupon or other state')}<Icon n="expand_more" className="text-slate-500" /></summary>
           <div className="grid grid-cols-2 gap-x-3 pt-1"><Field label="Extra discount (₹)" inputMode="decimal" value={cart.discount} onChange={e => patch({ discount: e.target.value })} /><Field label="Coupon code" value={cart.coupon} onChange={e => patch({ coupon: e.target.value.toUpperCase(), offerId: undefined })} /></div>
           <Switch label="Customer is in another state (IGST)" checked={cart.interState} onChange={e => patch({ interState: e.target.checked })} /></details>
 
         <h3 className="mb-2 font-semibold">{t('Payment')}</h3>
-        <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">{MODES.map(m => <Chip key={m} on={cart.payMode === m} onClick={() => patch({ payMode: m })}>{t(modeName(m))}</Chip>)}</div>
+        <ChipRow className="mb-4">{MODES.map(m => <Chip key={m} on={cart.payMode === m} onClick={() => patch({ payMode: m })}>{t(modeName(m))}</Chip>)}</ChipRow>
         <Field label="Amount received (₹)" inputMode="decimal" placeholder={fromPaise(total)} value={cart.paid} onChange={e => patch({ paid: e.target.value })} hint={due > 0 ? undefined : 'Leave empty if paid in full'} />
         {due > 0 && <><p className="-mt-2 mb-4 flex justify-between rounded-lg bg-amber-100 px-3 py-2 text-[15px] font-medium text-amber-950"><span>{t('Goes to udhaar')}</span><span className="tnum">{rs(due)}</span></p>
           <Field label="Due date" type="date" min={today()} value={cart.dueDate} onChange={e => patch({ dueDate: e.target.value })} /></>}

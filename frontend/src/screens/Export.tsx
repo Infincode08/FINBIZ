@@ -5,7 +5,7 @@ import { download } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { daysAgo, today } from '../lib/money'
-import { Btn, Card, Chip, Empty, errMsg, Field, Icon, Page, Section, toast } from '../ui'
+import { Btn, Card, Chip, ChipRow, Empty, errMsg, Field, Icon, Page, Section, toast } from '../ui'
 
 const MODULE: Record<string, string> = { billing: 'Bills', inventory: 'Stock', customers: 'Customers', purchases: 'Purchases & suppliers', expenses: 'Expenses', employees: 'Employees', offers: 'Offers & coupons' }
 /** Financial year: April to March. */
@@ -21,7 +21,7 @@ export default function Export() {
   const ranges = [['Today', today()], ['This month', today().slice(0, 8) + '01'], ['Last 90 days', daysAgo(89)], ['This financial year', yearStart()], ['All time', '2020-01-01']] as const
   return (
     <Page title={t('Export')} back="/more" nav={false}>
-      <Card className="mb-6"><div className="mb-3 flex flex-wrap gap-2">{ranges.map(([l, f]) => <Chip key={l} on={from === f && to === today()} onClick={() => { setFrom(f); setTo(today()) }}>{t(l)}</Chip>)}</div>
+      <Card className="mb-6"><ChipRow className="mb-3">{ranges.map(([l, f]) => <Chip key={l} on={from === f && to === today()} onClick={() => { setFrom(f); setTo(today()) }}>{t(l)}</Chip>)}</ChipRow>
         <div className="-mb-4 grid grid-cols-2 gap-3"><Field label="From" type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /><Field label="To" type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} /></div></Card>
       {!only && <Section title="Everything in one file"><Card><p className="mb-3 text-[15px] text-slate-600">{t('One CSV with every module below, each under its own heading. It opens in Excel and Google Sheets.')}</p>
         <Btn className="w-full" busy={busy === 'all'} disabled={!!busy} onClick={() => get('all')}><Icon n="download" />{t('Download all modules')}</Btn>

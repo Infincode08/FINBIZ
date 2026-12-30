@@ -7,7 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { dmy, fromPaise, modeName, rs, toPaise, today } from '../lib/money'
 import { saveFile } from '../lib/native'
 import { tablesPdf } from '../lib/tablesPdf'
-import { Btn, Card, Chip, Confirm, Empty, errMsg, Failed, Field, Icon, Pill, Row, Section, Select, Sheet, Spinner, Sum, TextBtn, toast, useAction } from '../ui'
+import { Btn, Card, Chip, ChipRow, Confirm, Empty, errMsg, Failed, Field, Icon, Pill, Row, Section, Select, Sheet, Spinner, Sum, TextBtn, toast, useAction } from '../ui'
 import { useRange } from './Books'
 
 const MODES = ['cash', 'upi', 'card', 'bank', 'other']
@@ -19,7 +19,7 @@ export function Accountant({ tab, books }: { tab: string; books: Books }) {
   const [sub, setSub] = useState(sp.get('account') ? 'ledger' : '')
   const items = tab === 'records' ? [['journal', 'Journal'], ['ledger', 'Ledger'], ['trial', 'Trial balance'], ['adjust', 'Adjustments']] : [['gst', 'GST'], ['pack', 'CA pack'], ['bank', 'Bank matching'], ['budgets', 'Budgets'], ['unusual', 'Unusual'], ['years', 'Year closing']]
   const at = items.some(i => i[0] === sub) ? sub : items[0][0]
-  return <><div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto">{items.map(([k, l]) => <Chip key={k} on={at === k} onClick={() => setSub(k)}>{t(l)}</Chip>)}</div>
+  return <><ChipRow className="mb-4">{items.map(([k, l]) => <Chip key={k} on={at === k} onClick={() => setSub(k)}>{t(l)}</Chip>)}</ChipRow>
     {at === 'journal' ? <Journal /> : at === 'ledger' ? <Ledger books={books} /> : at === 'trial' ? <Trial /> : at === 'adjust' ? <Adjustments books={books} /> : at === 'gst' ? <Gst /> : at === 'pack' ? <Pack /> : at === 'bank' ? <Bank canEdit={books.canEdit} /> : at === 'budgets' ? <Budgets canEdit={books.canEdit} /> : at === 'unusual' ? <Unusual /> : <Years canEdit={books.canEdit} />}</>
 }
 const Loading = ({ d }: { d: { loading: boolean; data?: unknown; error?: any; reload: () => void } }) => <>{d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}</>

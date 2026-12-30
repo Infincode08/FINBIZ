@@ -7,7 +7,7 @@ import { daysAgo, dmy, hm, rs, toPaise, today, modeName } from '../lib/money'
 import { isNative, printBytes, savedPrinter, share, whatsappFile } from '../lib/native'
 import { billPdf } from '../lib/labels'
 import { escpos, receiptText, waLink } from '../lib/receipt'
-import { Btn, Card, Chip, Confirm, Empty, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Sheet, Spinner, Sum, Switch, Tabs, toast, useAction, errMsg } from '../ui'
+import { Btn, Card, Chip, ChipRow, Confirm, Empty, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Sheet, Spinner, Sum, Switch, Tabs, toast, useAction, errMsg } from '../ui'
 
 const range = (k: string) => { const t = today(); if (k === 'today') return `&from=${t}&to=${t}`; if (k === 'week') return `&from=${daysAgo(6)}&to=${t}`; return '' }
 export const statusPill = (b: any, t: (s: string) => string) => b.status === 'cancelled' ? <Pill>{t('Cancelled')}</Pill> : b.payment_status === 'paid' ? <Pill tone="green">{t('Paid')}</Pill> : <Pill tone={b.payment_status === 'partial' ? 'amber' : 'red'}>{b.payment_status === 'partial' ? t('Partly paid') : t('Unpaid')}</Pill>
@@ -67,7 +67,7 @@ export function BillDetail() {
       {back && <ReturnSheet id={id!} lines={returnable} onClose={() => setBack(false)} done={() => { setBack(false); d.reload() }} />}
       <Sheet open={pay} title="Receive payment" onClose={() => setPay(false)}>
         <Field label="Amount (₹)" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} error={a.fields.amountPaise} />
-        <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={mode === m} onClick={() => setMode(m)}>{t(modeName(m))}</Chip>)}</div>
+        <ChipRow className="mb-3">{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={mode === m} onClick={() => setMode(m)}>{t(modeName(m))}</Chip>)}</ChipRow>
         <Btn busy={a.busy} className="w-full" onClick={async () => { const v = toPaise(amt); if (!v) return toast(t('Enter a valid amount'), true); const r = await a.run(() => post(`/bills/${id}/payments`, { amountPaise: v, mode }), t('Payment saved')); if (r) { setPay(false); d.reload() } }}>{t('Save payment')}</Btn></Sheet>
       <Confirm open={cancel} title="Cancel this bill?" text="Stock goes back and money received is recorded as a refund. The bill stays in your history." ok="Cancel bill" danger onClose={() => setCancel(false)}
         children={<input value={why} onChange={e => setWhy(e.target.value)} placeholder={t('Reason for cancelling')} aria-label={t('Reason for cancelling')} className="mb-4 h-12 w-full rounded-lg border-slate-300" />} onOk={async () => { if (why.trim().length < 3) return toast(t('Write a reason'), true); const r = await a.run(() => post(`/bills/${id}/cancel`, { reason: why }), t('Bill cancelled')); if (r) { setCancel(false); d.reload(); nav(`/bills/${id}`, { replace: true }) } }} />
@@ -91,5 +91,5 @@ function ReturnSheet({ id, lines, onClose, done }: { id: string; lines: any[]; o
     <Field label="Reason" value={why} onChange={e => setWhy(e.target.value)} />
     <Switch label="Put the goods back in stock" hint="Turn off if they are damaged." checked={restock} onChange={e => setRestock(e.target.checked)} />
     <p className="mb-1 mt-3 text-sm font-medium text-slate-700">{t('If money is given back, how?')}</p>
-    <div className="no-scrollbar flex gap-2 overflow-x-auto">{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={mode === m} onClick={() => setMode(m)}>{t(modeName(m))}</Chip>)}</div></Sheet>
+    <ChipRow>{['cash', 'upi', 'card', 'bank'].map(m => <Chip key={m} on={mode === m} onClick={() => setMode(m)}>{t(modeName(m))}</Chip>)}</ChipRow></Sheet>
 }

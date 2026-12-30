@@ -33,7 +33,10 @@ export async function listen(lang: 'en' | 'hi'): Promise<string | null> {
   const SpeechRecognition = (await ears()).SpeechRecognition
   return (await SpeechRecognition.start({ language: tag(lang), maxResults: 1, popup: true, partialResults: false })).matches?.[0] ?? null
 }
-const tag = (lang: 'en' | 'hi') => (lang === 'hi' ? 'hi-IN' : 'en-IN')
+const tag = (lang: string) => (lang === 'hi' ? 'hi-IN' : lang === 'en' ? 'en-IN' : lang)
+const SCRIPTS: [RegExp, string][] = [[/[\u0900-\u0963\u0966-\u097F]/, 'hi'], [/[\u0980-\u09FF]/, 'bn-IN'], [/[\u0A00-\u0A7F]/, 'pa-IN'], [/[\u0A80-\u0AFF]/, 'gu-IN'], [/[\u0B00-\u0B7F]/, 'or-IN'], [/[\u0B80-\u0BFF]/, 'ta-IN'], [/[\u0C00-\u0C7F]/, 'te-IN'], [/[\u0C80-\u0CFF]/, 'kn-IN'], [/[\u0D00-\u0D7F]/, 'ml-IN'], [/[\u0600-\u06FF]/, 'ur-IN']]
+/** The voice for a piece of text, told by its script. shortcut: another language in English letters gets the English voice. */
+export const voiceFor = (text: string) => SCRIPTS.find(([r]) => r.test(text))?.[1] ?? 'en'
 /** The speech plugin (its module, not the plugin: see `tts`), once the phone allows it. */
 async function ears() {
   const m = await import('@capacitor-community/speech-recognition')
@@ -129,10 +132,10 @@ export async function openEar(lang: 'en' | 'hi', on: { words(text: string): void
 export const spoken = (text: string, lang: 'en' | 'hi') => text.replace(/(-?)₹([\d,]+(?:\.\d+)?)/g, (_, minus, n) => `${minus && (lang === 'hi' ? 'माइनस ' : 'minus ')}${n.replace(/,/g, '')} ${lang === 'hi' ? 'रुपये' : 'rupees'}`).replace(/(\d),(?=\d)/g, '$1').replace(/([.।?])?\n+/g, (_, end) => `${end ?? '.'} `)
 const tts = () => import('@capacitor-community/text-to-speech') // the module, not the plugin: a promise that resolves to a plugin calls its "then"
 /** Reads an answer aloud and resolves when it is finished; after `hush` it never does. */
-export async function speak(text: string, lang: 'en' | 'hi') {
+export async function speak(text: string, lang: string) {
   const { TextToSpeech: T } = await tts()
   if (isNative && !(await T.isLanguageSupported({ lang: tag(lang) })).supported) throw new ApiError(0, 'This phone has no voice for this language. Install it to hear answers.', 'NO_VOICE')
-  await T.speak({ text: spoken(text, lang), lang: tag(lang) })
+  await T.speak({ text: lang === 'en' || lang === 'hi' ? spoken(text, lang) : text, lang: tag(lang) })
 }
 export const hush = () => tts().then(m => m.TextToSpeech.stop()).catch(() => {})
 export const installVoice = () => tts().then(m => m.TextToSpeech.openInstall())

@@ -97,7 +97,7 @@ ai.post('/ai/hear', roles(), raw({ type: ['audio/webm', 'audio/mp4', 'audio/ogg'
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw httpError(400, 'Could not hear anything. Try again.', 'NO_AUDIO')
   const today = localDate(req.auth.timezone)
   if (!(await take(capKey(req, 'hear'), today, daily('hear')))) throw httpError(429, 'Better listening is used up for today. Speak again or type.', 'AI_LIMIT')
-  const text = await hear(req.body, req.headers['content-type']!, req.query.lang === 'en' ? 'en' : 'hi')
+  const text = await hear(req.body, req.headers['content-type']!, req.query.lang === 'en' || req.query.lang === 'auto' ? req.query.lang : 'hi')
   if (text === null) { await giveBack(capKey(req, 'hear'), today); throw httpError(503, 'Better listening is busy. Speak again or type.', 'AI_BUSY') }
   if (!text) throw httpError(422, 'Could not hear anything. Try again.', 'NO_SPEECH')
   res.json({ text: text.slice(0, 500) })

@@ -3,7 +3,7 @@ import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { BRANCH_KEY } from '../lib/token'
-import { Btn, Card, Chip, Failed, Field, HeadBtn, IconBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, toast, useAction } from '../ui'
+import { Btn, Card, Chip, ChipRow, Failed, Field, HeadBtn, IconBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, toast, useAction } from '../ui'
 
 export default function Branches() {
   const { t } = useI18n(); const { me, can, readOnly } = useAuth()
@@ -15,7 +15,7 @@ export default function Branches() {
   return <Page title={t('Branches')} back="/more" right={owner ? <HeadBtn icon="add" label="Add branch" onClick={() => setEdit({ name: '', address: '' })} /> : null}>
     {d.loading && !x && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
     {x && <>
-      <Section title="This phone works in"><div className="flex flex-wrap gap-2">{all.filter((b: any) => b.active).map((b: any) => <Chip key={b.id ?? 0} on={x.here === b.id} onClick={() => !x.pinned && work(b.id)}>{b.name}</Chip>)}</div>
+      <Section title="This phone works in"><ChipRow>{all.filter((b: any) => b.active).map((b: any) => <Chip key={b.id ?? 0} on={x.here === b.id} onClick={() => !x.pinned && work(b.id)}>{b.name}</Chip>)}</ChipRow>
         <p className="mt-2 text-[13px] text-slate-500">{t(x.pinned ? 'The owner has tied you to this branch.' : 'Bills, expenses and stock entered on this phone belong to this branch.')}</p></Section>
       <Section title="Branches"><Card className="py-0">{all.map((b: any) => <Row key={b.id ?? 0} left={b.name} sub={b.address} onClick={owner ? () => setEdit(b) : undefined} right={b.active ? undefined : <Pill>{t('Closed')}</Pill>} />)}</Card></Section>
       {can('edit_stock') && !readOnly && all.length > 1 && <Btn className="w-full" onClick={() => setMove(true)}>{t('Move stock between branches')}</Btn>}

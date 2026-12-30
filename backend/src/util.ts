@@ -38,7 +38,9 @@ export const parse = <T extends z.ZodType>(schema: T, data: unknown): z.infer<T>
 export const mobile = z.string().transform(s => s.replace(/\D/g, '').slice(-10)).pipe(z.string().regex(/^[6-9]\d{9}$/, 'Mobile number must have 10 digits'))
 export const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(254))
 export const paise = z.number().int().min(0).max(1e13)
-export const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
+/** A date that is really on the calendar: 30 February would otherwise reach the database and fail there. */
+const realDay = (d: string) => { const t = new Date(d + 'T00:00:00Z'); return !Number.isNaN(+t) && t.toISOString().startsWith(d) }
+export const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').refine(realDay, 'That date does not exist')
 export const id = (req: Request, name = 'id') => parse(z.coerce.number().int().positive().max(2147483647), req.params[name])
 export const page = (q: Request['query']) => {
   const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 200), offset = Math.max(Number(q.offset) || 0, 0)
@@ -54,7 +56,7 @@ export const localDate = (tz: string, d = new Date()) => new Intl.DateTimeFormat
 export function range(q: Request['query'], tz: string) {
   const today = localDate(tz)
   const from = String(q.from || today), to = String(q.to || today)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw httpError(400, 'Dates must be YYYY-MM-DD')
+  if (!ymd.safeParse(from).success || !ymd.safeParse(to).success) throw httpError(400, 'Dates must be YYYY-MM-DD')
   if (from > to) throw httpError(400, 'From date is after To date')
   return { from, to, tz }
 }

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { post, useApi } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { daysAgo, toPaise, today } from '../lib/money'
-import { Btn, Card, Chip, Empty, Failed, Field, Icon, Page, Section, Spinner, Sum, Tabs, useAction, toast } from '../ui'
+import { Btn, Card, Chip, ChipRow, Empty, Failed, Field, Icon, Page, Section, Spinner, Sum, Tabs, useAction, toast } from '../ui'
 import { Accountant } from './BooksMore'
 import { yearStart } from './Export'
 
@@ -23,7 +23,7 @@ export function useRange(init = 'm') {
 }
 function RangePick({ k, setK, from, to, setFrom, setTo }: { k: string; setK: (v: string) => void; from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {
   const { t } = useI18n()
-  return <><div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">{([['m', 'This month'], ['p', 'Last month'], ['q', 'This quarter'], ['y', 'This financial year'], ['c', 'Custom']] as const).map(([v, l]) => <Chip key={v} on={k === v} onClick={() => setK(v)}>{t(l)}</Chip>)}</div>
+  return <><ChipRow className="mb-3">{([['m', 'This month'], ['p', 'Last month'], ['q', 'This quarter'], ['y', 'This financial year'], ['c', 'Custom']] as const).map(([v, l]) => <Chip key={v} on={k === v} onClick={() => setK(v)}>{t(l)}</Chip>)}</ChipRow>
     {k === 'c' && <Card className="mb-4"><div className="-mb-4 grid grid-cols-2 gap-3"><Field label="From" type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /><Field label="To" type="date" value={to} max={today()} onChange={e => e.target.value && setTo(e.target.value)} /></div></Card>}</>
 }
 
@@ -64,7 +64,7 @@ function Balance() {
   const block = (title: string, rows: Line[], total: number) => <Section title={title}><Card>{rows.map(r => r.accounts ? <Link key={r.key} to={`/books?tab=records&account=${r.accounts[0]}&from=${yearStart(on)}&to=${on}`} className="block"><Sum l={r.label} v={r.amount} /></Link> : <Sum key={r.key} l={r.label} v={r.amount} />)}<Sum l="Total" v={total} bold rule /></Card></Section>
   return <>
     <Card className="mb-4"><div className="-mb-4"><Field label="As on" type="date" value={on} max={today()} onChange={e => e.target.value && setOn(e.target.value)} /></div></Card>
-    <div className="mb-3 flex gap-2"><Chip on={on === today()} onClick={() => setOn(today())}>{t('Today')}</Chip><Chip onClick={() => setOn(daysAgo(Number(today().slice(8))))}>{t('End of last month')}</Chip></div>
+    <ChipRow className="mb-3"><Chip on={on === today()} onClick={() => setOn(today())}>{t('Today')}</Chip><Chip onClick={() => setOn(daysAgo(Number(today().slice(8))))}>{t('End of last month')}</Chip></ChipRow>
     {d.loading && !x && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
     {x && <>
       {block('What the shop has', x.assets, x.totalAssets)}

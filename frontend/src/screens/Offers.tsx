@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { useKept } from '../lib/kept'
 import { rs, toPaise } from '../lib/money'
-import { Btn, Card, Chip, Empty, ExportLink, Failed, Field, HeadBtn, IconBtn, Page, Pill, Row, Select, Sheet, Search, Spinner, useAction } from '../ui'
+import { Btn, Card, Chip, ChipRow, Empty, ExportLink, Failed, Field, HeadBtn, IconBtn, Page, Pill, Row, Select, Sheet, Search, Spinner, useAction } from '../ui'
 
 export default function Offers() {
   const { t } = useI18n(); const { can, readOnly } = useAuth()
@@ -40,7 +40,7 @@ function NewOffer({ open, onClose, done }: { open: boolean; onClose: () => void;
     <Select label="Type" value={f.type} onChange={set('type')}><option value="pct">{t('Percent off')}</option><option value="flat">{t('Flat amount off')}</option><option value="bxgy">{t('Buy X get Y free')}</option></Select>
     {f.type === 'bxgy' ? <div className="grid grid-cols-2 gap-x-3"><Field label="Buy" inputMode="numeric" value={f.buyQty} onChange={set('buyQty')} error={a.fields.buyQty} /><Field label="Get free" inputMode="numeric" value={f.getQty} onChange={set('getQty')} /></div> : <Field label={f.type === 'pct' ? 'Percent (1-100)' : 'Amount (₹)'} inputMode="decimal" value={f.value} onChange={set('value')} error={a.fields.value} />}
     <p className="mb-2 text-[15px] font-medium">{t('Applies to')}</p>
-    <div className="mb-3 flex gap-2"><Chip on={!only} onClick={() => setOnly(false)}>{t('All products')}</Chip><Chip on={only} onClick={() => setOnly(true)}>{t('Chosen products')}</Chip></div>
+    <ChipRow className="mb-3"><Chip on={!only} onClick={() => setOnly(false)}>{t('All products')}</Chip><Chip on={only} onClick={() => setOnly(true)}>{t('Chosen products')}</Chip></ChipRow>
     {only && <div className="mb-4">
       {picked.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{picked.map(x => <Chip key={x.id} on onClick={() => toggle(x)}>{x.name} ✕</Chip>)}</div>}
       <Search value={q} onChange={setQ} placeholder="Search products" />
