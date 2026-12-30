@@ -179,7 +179,7 @@ function gst(c: Ctx) {
     ...c.db.bills.filter((b: Any) => b.bill.status === 'cancelled' && inR(c.ymd(b.bill.cancelled_at))).map((b: Any) => doc(b.bill, b.lines, -1)),
     ...c.db.returns.filter((r: Any) => inR(c.ymd(r.created_at))).map((r: Any) => doc(r, r.lines, -1)),
   ])
-  const total = (rows: Any[]) => { const r = rows.filter(g => inR(g.day)), t = (k: string) => sum(r, g => g[k]), itc = (k: string) => sum(r, g => (g.itc ? g[k] : 0)); return { taxable: t('taxable'), cgst: t('cgst'), sgst: t('sgst'), igst: t('igst'), total: t('total'), itc_cgst: itc('cgst'), itc_sgst: itc('sgst'), itc_igst: itc('igst') } }
+  const total = (rows: Any[]) => { const r = rows.filter(g => inR(g.day)), t = (k: string) => sum(r, g => g[k]), itc = (k: string) => sum(r, g => (g.itc ? g[k] : 0)); return { taxable: t('taxable'), cgst: t('cgst'), sgst: t('sgst'), igst: t('igst'), total: t('total'), itc: true, itc_cgst: itc('cgst'), itc_sgst: itc('sgst'), itc_igst: itc('igst') } }
   const bought = total(c.db.purchases.flatMap((p: Any) => p.got)), returned = total(c.db.purchases.flatMap((p: Any) => p.sent ?? []))
   const output = { cgst: sales.total.cgst, sgst: sales.total.sgst, igst: sales.total.igst }, itc = { cgst: bought.itc_cgst - returned.itc_cgst, sgst: bought.itc_sgst - returned.itc_sgst, igst: bought.itc_igst - returned.itc_igst }
   const result = setOff(output, itc)
