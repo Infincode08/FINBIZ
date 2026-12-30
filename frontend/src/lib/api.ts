@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { demoApi, demoFile, isDemo } from './demo'
 import { saveFile } from './native'
-import { token } from './token'
+import { BRANCH_KEY, token } from './token'
 
 export { token }
 
@@ -30,6 +30,8 @@ export async function api<T = any>(path: string, o: Opts = {}): Promise<T> {
   const headers: Record<string, string> = {}
   const t = token.get()
   if (t) headers.Authorization = `Bearer ${t}`
+  const branch = localStorage.getItem(BRANCH_KEY)
+  if (branch) headers['X-Branch'] = branch
   let body: BodyInit | undefined
   if (o.raw) { body = o.raw; headers['Content-Type'] = o.contentType ?? 'application/octet-stream' }
   else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['Content-Type'] = 'application/json' }
@@ -56,7 +58,7 @@ export const del = <T = any>(p: string) => api<T>(p, { method: 'DELETE' })
 export async function download(path: string, name: string) {
   if (isDemo()) return saveFile(name.replace(/\.gz$/, ''), demoFile(path)) // demo backups are plain JSON
   let res: Response
-  try { res = await fetch(apiBase() + '/api' + path, { headers: { Authorization: `Bearer ${token.get()}` } }) }
+  try { res = await fetch(apiBase() + '/api' + path, { headers: { Authorization: `Bearer ${token.get()}`, ...(localStorage.getItem(BRANCH_KEY) && { 'X-Branch': localStorage.getItem(BRANCH_KEY)! }) } }) }
   catch { throw new ApiError(0, 'No internet connection. Check your network and try again.', 'NETWORK') }
   if (!res.ok) throw new ApiError(res.status, 'Download failed')
   await saveFile(name, await res.blob())

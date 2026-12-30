@@ -14,7 +14,7 @@ export const advice = Router()
 const LANG = z.enum(['en', 'hi', 'hinglish']).default('en')
 const TOPIC = z.enum(QUESTIONS.map(q => q[0]) as [string, ...string[]])
 
-export async function factsOf(req: Request): Promise<{ facts: AdviceFacts; health: ReturnType<typeof health> }> {
+export async function factsOf(req: Request, lang = 'en'): Promise<{ facts: AdviceFacts; health: ReturnType<typeof health> }> {
   await must(req, 'view_reports'); await must(req, 'see_profit')
   const k = req.db, sid = req.auth.shopId!, tz = req.auth.timezone, today = localDate(tz), view = await viewBranch(req)
   const m0 = today.slice(0, 8) + '01', thenTo = sameDay(today, -1), then0 = thenTo.slice(0, 8) + '01', d90 = addDays(today, -89), d30 = addDays(today, -29)
@@ -49,11 +49,11 @@ export async function factsOf(req: Request): Promise<{ facts: AdviceFacts; healt
     money: { in: money.rows[0].inn, out: money.rows[0].out }, udhaar: { open: Math.max(0, open.n), overdue: overdue.amt },
     stock: { value: o.stock.now, idle: p.dead.stuck + p.slow.stuck }, staff: { days: staff.days, present: staff.present },
   }
-  return { facts, health: health(hf) }
+  return { facts, health: health(hf, lang) }
 }
 
 advice.get('/advice', h(async (req, res) => {
-  const lang = parse(LANG, req.query.lang) as Lang, { facts, health } = await factsOf(req)
+  const lang = parse(LANG, req.query.lang) as Lang, { facts, health } = await factsOf(req, lang)
   const topic = req.query.topic ? parse(TOPIC, req.query.topic) as Parameters<typeof answer>[1] : null
   const shop = await req.db('shops').where({ id: req.auth.shopId }).first('ai_share')
   res.json({ health, top: advise(facts, lang).slice(0, 3), all: advise(facts, lang), ...(topic && { answer: answer(facts, topic, lang) }), questions: QUESTIONS, share: shop.ai_share, canExplain: shop.ai_share && aiReady() })

@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { rs } from '../lib/money'
 import { useKept } from '../lib/kept'
 import { Btn, Card, Chip, Empty, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Switch, TextBtn, toast, useAction, errMsg } from '../ui'
+import { BranchSelect } from './Branches'
 
 const PERMS = ['create_bill', 'edit_price', 'discount_above_10', 'cancel_bill', 'see_profit', 'edit_stock', 'manage_customers', 'record_payment', 'manage_expenses', 'manage_purchases', 'manage_offers', 'manage_employees', 'view_salary', 'view_reports', 'export_data', 'manage_settings']
 const LABEL: Record<string, string> = { create_bill: 'Create bills', edit_price: 'Change prices in a bill', discount_above_10: 'Discount above 10%', cancel_bill: 'Cancel bills', see_profit: 'See profit and cost', edit_stock: 'Edit stock and products', manage_customers: 'Manage customers', record_payment: 'Receive udhaar payments', manage_expenses: 'Manage expenses', manage_purchases: 'Manage purchases', manage_offers: 'Manage offers', manage_employees: 'Manage employees', view_salary: 'See salaries', view_reports: 'View reports', export_data: 'Export data', manage_settings: 'Change shop settings' }
@@ -31,6 +32,7 @@ export default function Team() {
       {d.data && <Section title="People who can sign in"><Card className="py-0">{d.data.members.map((m: any) => <Row key={m.id} left={m.name} sub={m.role === 'owner' ? m.email : `${t(m.role[0].toUpperCase() + m.role.slice(1))}, ${m.email}`} right={m.role === 'owner' ? <Pill>{t('Owner')}</Pill> : <TextBtn disabled={readOnly} onClick={() => put(`/team/${m.id}`, { active: !m.active }).then(d.reload).catch(e => toast(errMsg(e), true))}>{m.active ? t('Turn off') : t('Turn on')}</TextBtn>} />)}</Card></Section>}
       <Section title="What each role can do"><div className="mb-3 flex gap-2">{(['manager', 'cashier', 'staff'] as const).map(r => <Chip key={r} on={role === r} onClick={() => setRole(r)}>{t(r[0].toUpperCase() + r.slice(1))}</Chip>)}</div>
         <Card className="py-0">{PERMS.map(p => <Switch key={p} label={LABEL[p]} disabled={readOnly} checked={allowed(role, p)} onChange={e => flip(p, e.target.checked)} />)}</Card></Section>
+      {d.data?.members.filter((m: any) => m.role !== 'owner').map((m: any) => <BranchSelect key={m.id} label={`${t('Works in')}: ${m.name}`} value={m.branch_id ?? null} onChange={branchId => put(`/team/${m.id}`, { branchId }).then(d.reload).catch(e => toast(errMsg(e), true))} />)}
       <Invite open={add} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload() }} a={a} />
     </Page>)
 }

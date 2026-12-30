@@ -10,6 +10,11 @@ import { I18nProvider, useT } from './lib/i18n'
 import { isNative, startAlerts } from './lib/native'
 import { Account, Automation, Backups, Help, Notifications, Printer } from './screens/Account'
 import Assistant from './screens/Assistant'
+import Analysis from './screens/Analysis'
+import Books from './screens/Books'
+import Branches from './screens/Branches'
+import Business from './screens/Business'
+import History from './screens/History'
 import { Forgot, Login, Register, Verify } from './screens/Auth'
 import { BillDetail, Bills } from './screens/Bills'
 import Billing from './screens/Billing'
@@ -105,11 +110,12 @@ createRoot(document.getElementById('root')!).render(
       <Routes>
         <Route path="/login" element={<Public><Login /></Public>} /><Route path="/register" element={<Public><Register /></Public>} />
         <Route path="/verify" element={<Public><Verify /></Public>} /><Route path="/forgot" element={<Public><Forgot /></Public>} />
-        <Route path="/" element={priv(<Home />)} /><Route path="/assistant" element={priv(<Assistant />)} /><Route path="/billing" element={priv(<Billing />)} />
+        <Route path="/" element={priv(<Home />)} /><Route path="/assistant" element={priv(<Assistant />)} /><Route path="/assistant/business" element={priv(<Business />)} /><Route path="/billing" element={priv(<Billing />)} />
         <Route path="/bills" element={priv(<Bills />)} /><Route path="/bills/:id" element={priv(<BillDetail />)} />
         <Route path="/stock" element={priv(<Stock />)} /><Route path="/stock/new" element={priv(<ItemForm key="new" />)} /><Route path="/stock/import" element={priv(<ImportCsv />)} /><Route path="/stock/labels" element={priv(<Labels />)} /><Route path="/stock/:id" element={priv(<ItemForm />)} />
         <Route path="/customers" element={priv(<Customers />)} /><Route path="/customers/:id" element={priv(<CustomerDetail />)} />
         <Route path="/expenses" element={priv(<Expenses />)} /><Route path="/reports" element={priv(<Reports />)} />
+        <Route path="/analysis" element={priv(<Analysis />)} /><Route path="/books" element={priv(<Books />)} /><Route path="/branches" element={priv(<Branches />)} /><Route path="/history" element={priv(<History />)} />
         <Route path="/purchases" element={priv(<Purchases />)} /><Route path="/employees" element={priv(<Employees />)} /><Route path="/attendance" element={priv(<Attendance />)} /><Route path="/export" element={priv(<Export />)} /><Route path="/offers" element={priv(<Offers />)} />
         <Route path="/more" element={priv(<More />)} /><Route path="/settings" element={priv(<Settings />)} /><Route path="/team" element={priv(<Team />)} />
         <Route path="/subscription" element={priv(<Subscription />)} /><Route path="/notifications" element={priv(<Notifications />)} />

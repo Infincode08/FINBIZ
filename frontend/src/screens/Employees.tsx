@@ -7,6 +7,7 @@ import { dmy, fromPaise, rs, toPaise, today, modeName } from '../lib/money'
 import { useNavigate } from 'react-router-dom'
 import { MonthCard } from './Attendance'
 import { Btn, Card, Empty, ExportLink, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Section, Select, Sheet, Spinner, toast, useAction } from '../ui'
+import { BranchSelect } from './Branches'
 
 export default function Employees() {
   const { t } = useI18n(); const { can, readOnly } = useAuth(); const nav = useNavigate()
@@ -24,16 +25,17 @@ export default function Employees() {
 
 function EmpForm({ open, onClose, done, e: old }: { open: boolean; onClose: () => void; done: () => void; e?: any }) {
   const { t } = useI18n(); const a = useAction(), pay = useAuth().can('view_salary')
-  const [f, setF, clear] = useKept(old ? null : 'employee', { name: old?.name ?? '', mobile: old?.mobile ?? '', role: old?.role ?? 'staff', salary: old?.salary_paise ? fromPaise(old.salary_paise) : '', salaryType: old?.salary_type ?? 'monthly', joiningDate: old?.joining_date ?? '' })
+  const [f, setF, clear] = useKept(old ? null : 'employee', { name: old?.name ?? '', mobile: old?.mobile ?? '', role: old?.role ?? 'staff', salary: old?.salary_paise ? fromPaise(old.salary_paise) : '', salaryType: old?.salary_type ?? 'monthly', joiningDate: old?.joining_date ?? '', branchId: (old?.branch_id ?? null) as number | null })
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
   const save = async () => {
     const salaryPaise = toPaise(f.salary || '0'); if (salaryPaise === null) return toast(t('Enter a valid amount'), true)
-    const body = { name: f.name, mobile: f.mobile || undefined, role: f.role, salaryType: f.salaryType, salaryPaise, joiningDate: f.joiningDate || undefined, ...(old && { address: old.address ?? undefined, notes: old.notes ?? undefined, status: old.status }) }
+    const body = { name: f.name, mobile: f.mobile || undefined, role: f.role, salaryType: f.salaryType, salaryPaise, joiningDate: f.joiningDate || undefined, branchId: f.branchId, ...(old && { address: old.address ?? undefined, notes: old.notes ?? undefined, status: old.status }) }
     if (await a.run(() => old ? put(`/employees/${old.id}`, body) : post('/employees', body), t('Saved'))) { clear(); done() }
   }
   return <Sheet open={open} title={old ? 'Edit employee' : 'Add employee'} onClose={onClose}><Field label="Name" value={f.name} onChange={set('name')} error={a.fields.name} /><Field label="Mobile" type="tel" inputMode="numeric" maxLength={10} value={f.mobile} onChange={set('mobile')} error={a.fields.mobile} />
     <div className="grid grid-cols-2 gap-x-3"><Select label="Role" value={f.role} onChange={set('role')}>{['manager', 'cashier', 'salesperson', 'helper', 'delivery', 'accountant', 'staff'].map(r => <option key={r} value={r}>{t(r)}</option>)}</Select><Field label="Joining date" type="date" max={today()} value={f.joiningDate} onChange={set('joiningDate')} /></div>
     {(pay || !old) && <div className="grid grid-cols-2 gap-x-3"><Select label="Salary type" value={f.salaryType} onChange={set('salaryType')}>{['monthly', 'daily', 'hourly'].map(r => <option key={r} value={r}>{t(r)}</option>)}</Select><Field label="Salary (₹)" inputMode="decimal" value={f.salary} onChange={set('salary')} hint={({ monthly: 'For one month', daily: 'For one day', hourly: 'For one hour' } as Record<string, string>)[f.salaryType]} /></div>}
+    <BranchSelect label="Branch" value={f.branchId} onChange={branchId => setF({ ...f, branchId })} />
     <Btn busy={a.busy} className="w-full" onClick={save}>{t('Save')}</Btn></Sheet>
 }
 

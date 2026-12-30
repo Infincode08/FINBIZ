@@ -7,7 +7,7 @@ import { useKept } from '../lib/kept'
 import { fromPaise, rs, toPaise } from '../lib/money'
 import { escposLabels, labelsPdf, type Label } from '../lib/labels'
 import { isNative, listen, printBytes, saveFile, savedPrinter, scanCode } from '../lib/native'
-import { Btn, Card, Confirm, Empty, errMsg, ExportLink, Face, Failed, Field, GstOff, HeadBtn, Icon, IconBtn, Page, Pill, Row, Search, Section, Select, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
+import { Btn, Card, Confirm, Empty, errMsg, ExportLink, Face, Failed, Field, GstOff, HeadBtn, Icon, IconBtn, Page, Pill, Row, Search, Section, Select, Sheet, Spinner, Sum, Tabs, toast, useAction } from '../ui'
 
 export function Stock() {
   const { t, lang } = useI18n(); const nav = useNavigate(); const { can, readOnly } = useAuth()
@@ -75,6 +75,7 @@ export function ItemForm() {
             <div className="-mb-4"><Field label="HSN code" inputMode="numeric" value={f.hsn ?? ''} onChange={set('hsn')} error={a.fields.hsn} /></div></Card></Section>
           <Section title="Stock and supplier"><Card>
             <div className={two}>{isNew && <Field label="Opening stock" inputMode="numeric" value={f.initialStock ?? ''} onChange={set('initialStock')} />}<Field label="Low stock alert at" inputMode="numeric" value={f.lowStockAt ?? ''} onChange={set('lowStockAt')} /></div>
+            {!isNew && i?.branches && <div className="mb-3">{i.branches.map((b: any) => <Sum key={b.id ?? 0} l={b.name} v={String(b.qty)} />)}</div>}
             <div className="-mb-4"><Select label="Supplier" value={f.supplierId ?? ''} onChange={set('supplierId')}><option value="">{t('None')}</option>{sup.data?.suppliers?.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></div></Card></Section>
           <Section title="Codes"><Card><div className={`${two} -mb-4`}><Field label="SKU" value={f.sku ?? ''} onChange={set('sku')} error={a.fields.sku} /><Field label="Barcode" value={f.barcode ?? ''} onChange={set('barcode')} /></div></Card></Section>
         </fieldset>
@@ -120,11 +121,12 @@ export function Labels() {
 const Tick = ({ label, sub, on, set }: { label: string; sub?: string; on: boolean; set: (v: boolean) => void }) => <label className="flex min-h-12 items-center gap-3 border-b border-slate-200 py-2 last:border-0"><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} className="h-5 w-5 rounded border-slate-400 text-brand" /><span className="min-w-0 flex-1 truncate">{label}</span>{sub && <span className="tnum text-sm text-slate-500">{sub}</span>}</label>
 
 function AdjustSheet({ open, id, onClose, done }: { open: boolean; id?: string; onClose: () => void; done: () => void }) {
-  const { t } = useI18n(); const [n, setN] = useState(''), [note, setNote] = useState(''); const a = useAction()
+  const { t } = useI18n(); const [n, setN] = useState(''), [note, setNote] = useState(''), [kind, setKind] = useState('adjust'); const a = useAction()
   return <Sheet open={open} title="Adjust stock" onClose={onClose}>
+    <Select label="Why is the stock changing?" value={kind} onChange={e => setKind(e.target.value)}>{([['adjust', 'Correction'], ['count', 'Counted the stock'], ['damage', 'Damaged or expired'], ['theft', 'Stolen or missing'], ['own_use', 'Used by the shop or family'], ['added', 'Added without a purchase']] as const).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Select>
     <Field label="Change (use − to reduce)" inputMode="numeric" value={n} onChange={e => setN(e.target.value)} hint="Example: 10 adds ten, -3 removes three" error={a.fields.change} />
-    <Field label="Reason" value={note} onChange={e => setNote(e.target.value)} error={a.fields.note} />
-    <Btn busy={a.busy} className="w-full" onClick={async () => { const c = Number(n.replace('−', '-')); if (!Number.isInteger(c) || !c) return toast(t('Enter a whole number'), true); const r = await a.run(() => post(`/items/${id}/adjust`, { change: c, note }), t('Stock updated')); if (r) { setN(''); setNote(''); done() } }}>{t('Save')}</Btn></Sheet>
+    <Field label="Note" value={note} onChange={e => setNote(e.target.value)} error={a.fields.note} />
+    <Btn busy={a.busy} className="w-full" onClick={async () => { const c = Number(n.replace('−', '-')); if (!Number.isInteger(c) || !c) return toast(t('Enter a whole number'), true); const r = await a.run(() => post(`/items/${id}/adjust`, { change: c, note: note.trim() || t('Stock change'), kind }), t('Stock updated')); if (r) { setN(''); setNote(''); done() } }}>{t('Save')}</Btn></Sheet>
 }
 
 // ---- CSV import: pick file → map columns → preview (nothing saved) → confirm ----
