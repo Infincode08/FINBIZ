@@ -6,8 +6,10 @@ import { billNo, calcTotals } from '../../../backend/src/bill' // the server's o
 import { csv, rupees } from '../../../backend/src/csv'
 import { monthSheet, offDay, type Rules } from '../../../backend/src/attendance'
 import { SECTIONS, stacked, table } from '../../../backend/src/exports'
+import { headKind } from '../../../backend/src/heads'
 import tpl from './demo-data.json'
 import { ApiError } from './api'
+import { moreApi, owed, paySupplier, receiveValue, upgrade, type Ctx } from './demo-more'
 import { today } from './money'
 
 const FLAG = 'inf.demo', STORE = 'inf.demo.db'
@@ -15,9 +17,10 @@ export const isDemo = () => localStorage.getItem(FLAG) === '1'
 export const setDemo = (on: boolean) => (on ? localStorage.setItem(FLAG, '1') : localStorage.removeItem(FLAG))
 
 type Any = Record<string, any>
-type DB = { seq: number; shopName: string; shop: Any; prefs: Any; rules: Record<string, boolean>; perms: Record<string, boolean>; purchases: Any[]; salaries: Any[]; attendance: Any[]; attRules: Rules & { reminderHour: number | null }; attLog: Any[]; backup: Any | null; items: Any[]; customers: Any[]; bills: Any[]; ledger: Any[]; expenses: Any[]; categories: Any[]; employees: Any[]; offers: Any[]; suppliers: Any[]; moves: Any[] }
-const fresh = (): DB => ({ seq: 0, shopName: 'My Shop', shop: {}, prefs: {}, rules: {}, perms: {}, purchases: [], salaries: [], attendance: [], attRules: { weeklyOff: null, paidLeaves: 0, holidays: [], reminderHour: 11 }, attLog: [], backup: null, items: [], customers: [], bills: [], ledger: [], expenses: [], categories: [], employees: [], offers: [], suppliers: [], moves: [] })
+type DB = { seq: number; shopName: string; shop: Any; prefs: Any; rules: Record<string, boolean>; perms: Record<string, boolean>; purchases: Any[]; returns: Any[]; supplierPayments: Any[]; adjustments: Any[]; books: Any | null; history: Any[]; limits: Any; budgets: Any; salaries: Any[]; attendance: Any[]; attRules: Rules & { reminderHour: number | null }; attLog: Any[]; backup: Any | null; items: Any[]; customers: Any[]; bills: Any[]; ledger: Any[]; expenses: Any[]; categories: Any[]; employees: Any[]; offers: Any[]; suppliers: Any[]; moves: Any[] }
+const fresh = (): DB => ({ seq: 0, shopName: 'My Shop', shop: {}, prefs: {}, rules: {}, perms: {}, purchases: [], returns: [], supplierPayments: [], adjustments: [], books: null, history: [], limits: {}, budgets: {}, salaries: [], attendance: [], attRules: { weeklyOff: null, paidLeaves: 0, holidays: [], reminderHour: 11 }, attLog: [], backup: null, items: [], customers: [], bills: [], ledger: [], expenses: [], categories: [], employees: [], offers: [], suppliers: [], moves: [] })
 let db: DB = (() => { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(STORE) ?? '{}') } } catch { return fresh() } })()
+upgrade(db)
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(db)) } catch { throw new ApiError(507, 'The demo is full. Erase demo data in More to start again.', 'DEMO_FULL') } }
 export const resetDemo = () => { db = fresh(); save() }
 const nid = () => ++db.seq
@@ -34,7 +37,7 @@ const shopRow = (): Any => ({ ...T('/shop').shop, owner_name: 'Demo Owner', emai
 const nextNo = () => { const s = shopRow(); return billNo(s.bill_prefix ?? '', s.next_bill_seq) }
 const label = (i: Any) => ({ itemId: i.id, name: i.name, sku: i.sku, pricePaise: i.price_paise, payload: `INFQ1|${i.qr_code}|${i.name.replace(/\|/g, ' ').slice(0, 40)}|${i.sku ?? ''}|${Math.round(i.price_paise / 100)}` })
 const poView = (p: Any): Any => { const s = db.suppliers.find(x => x.id === p.supplier_id); return { ...p, supplier_name: s?.name ?? null, supplier_mobile: s?.mobile ?? null } }
-const supplierView = (s: Any) => { const ps = db.purchases.filter(p => p.supplier_id === s.id); return { ...s, owed: sum(ps.filter(p => ['received', 'partial'].includes(p.status)), p => p.total - p.paid), last_purchase: ps.map(p => p.bill_date).sort().at(-1) ?? null } }
+const supplierView = (s: Any) => { const ps = db.purchases.filter(p => p.supplier_id === s.id); return { ...s, owed: owed(db, s.id), last_purchase: ps.map(p => p.bill_date).sort().at(-1) ?? null } }
 const itemView = (i: Any): Any => ({ ...i, supplier_name: db.suppliers.find(s => s.id === i.supplier_id)?.name ?? null })
 const itemSummary = () => { const l = db.items.filter(i => i.active); return { count: l.length, stock_value: sum(l, i => i.stock * i.cost_paise), low: l.filter(i => i.stock > 0 && i.stock <= i.low_stock_at).length, out: l.filter(i => i.stock <= 0).length } }
 const balance = (cid: number) => sum(db.ledger.filter(l => l.customer_id === cid), l => l.amount)
@@ -69,14 +72,14 @@ function customerPayment(cid: number, amount: number, mode: string, note = 'Paym
   let left = amount // pay the oldest unpaid bills first
   for (const b of db.bills.filter(x => x.bill.customer_id === cid && x.bill.status === 'active' && x.bill.payment_status !== 'paid')) {
     if (left <= 0) break
-    const pay = Math.min(left, b.bill.total - b.bill.amount_paid); left -= pay; b.bill.amount_paid += pay
-    b.bill.payment_status = b.bill.amount_paid >= b.bill.total ? 'paid' : 'partial'
+    const pay = Math.min(left, b.bill.total - b.bill.returned - b.bill.amount_paid); left -= pay; b.bill.amount_paid += pay
+    b.bill.payment_status = b.bill.amount_paid >= b.bill.total - b.bill.returned ? 'paid' : 'partial'
     b.payments.push({ id: nid(), shop_id: 1, customer_id: cid, bill_id: b.bill.id, amount: pay, mode, kind: 'udhaar', reference: null, note: null, created_by: 1, received_at: nowIso() })
   }
 }
-function stockMove(it: Any, change: number, reason: string, ref?: number, note?: string, refType = 'bill') {
+function stockMove(it: Any, change: number, reason: string, ref?: number, note?: string, refType = 'bill', value = change * it.cost_paise) {
   it.stock += change; it.updated_at = nowIso()
-  db.moves.push({ id: nid(), shop_id: 1, item_id: it.id, change, stock_after: it.stock, reason, ref_type: ref ? refType : null, ref_id: ref ?? null, note: note ?? null, created_by: 1, created_at: nowIso() })
+  db.moves.push({ id: nid(), shop_id: 1, item_id: it.id, change, stock_after: it.stock, value, reason, ref_type: ref ? refType : null, ref_id: ref ?? null, note: note ?? null, created_by: 1, created_at: nowIso() })
 }
 
 function createBill(body: Any) {
@@ -89,8 +92,8 @@ function createBill(body: Any) {
   const id = nid(), no = nextNo()
   const bill = { id, shop_id: 1, bill_no: no, customer_id: cust?.id ?? null, customer_name: cust?.name ?? null, customer_mobile: cust?.mobile ?? null, pay_mode: body.payMode ?? 'cash', status: 'active', inter_state: !!body.interState, token_no: null,
     offer_id: p.offerId, subtotal: x.sub, discount: x.disc, taxable: x.taxable, cgst: x.cgst, sgst: x.sgst, igst: x.igst, round_off: x.roundOff, total: x.total, cost: x.cost, profit: x.profit, created_by: 1, cancel_reason: null, cancelled_at: null,
-    created_at: nowIso(), updated_at: nowIso(), idempotency_key: body.idempotencyKey, customer_whatsapp: null, amount_paid: paid, payment_status: due === 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid', due_date: body.dueDate ?? null, notes: body.notes ?? null }
-  const lines = p.lines.map((l, i) => ({ id: id * 100 + i, bill_id: id, item_id: l.itemId, name: l.name, hsn: l.hsn, gst_rate: l.gst, qty: l.qty, price_paise: l.price, cost_paise: l.cost, shop_id: 1, discount_paise: l.disc, taxable_paise: x.lineTaxable[i] }))
+    created_at: nowIso(), updated_at: nowIso(), idempotency_key: body.idempotencyKey, customer_whatsapp: null, amount_paid: paid, returned: 0, payment_status: due === 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid', due_date: body.dueDate ?? null, notes: body.notes ?? null }
+  const lines = p.lines.map((l, i) => ({ id: id * 100 + i, bill_id: id, item_id: l.itemId, name: l.name, hsn: l.hsn, gst_rate: l.gst, qty: l.qty, price_paise: l.price, cost_paise: l.cost, returned_qty: 0, shop_id: 1, discount_paise: l.disc, taxable_paise: x.lineTaxable[i] }))
   const payments = paid > 0 ? [{ id: nid(), shop_id: 1, customer_id: cust?.id ?? null, bill_id: id, amount: paid, mode: bill.pay_mode, kind: 'bill', reference: null, note: null, created_by: 1, received_at: nowIso() }] : []
   db.bills.push({ bill, lines, payments })
   p.lines.forEach(l => l.it && stockMove(l.it, -l.qty, 'sale', id))
@@ -163,16 +166,22 @@ function importItems(body: Any) {
 // ---- purchase orders ----
 const OPEN = ['draft', 'ordered', 'partial']
 function makeOrder(b: Any) {
-  const id = nid(), lines = (b.lines as Any[]).map(l => { const it = db.items.find(i => i.id === l.itemId); if (!it) throw bad('Some products were not found'); return { id: nid(), itemId: l.itemId, name: it.name, qty: l.qty, received: 0, cost: l.costPaise } })
-  const p = { id, shop_id: 1, supplier_id: b.supplierId ?? null, status: b.status ?? 'ordered', bill_date: b.billDate, total: sum(lines, l => l.qty * l.cost), paid: 0, po_no: `PO-${String(id).padStart(5, '0')}`, created_at: nowIso(), lines, receipts: [] as string[] }
+  const id = nid(), lines = (b.lines as Any[]).map(l => { const it = db.items.find(i => i.id === l.itemId); if (!it) throw bad('Some products were not found'); return { id: nid(), itemId: l.itemId, name: it.name, qty: l.qty, received: 0, returned: 0, cost: l.costPaise, gst: l.gstRate ?? 0 } })
+  const p = { id, shop_id: 1, supplier_id: b.supplierId ?? null, status: b.status ?? 'ordered', bill_date: b.billDate, total: sum(lines, l => l.qty * l.cost), paid: 0, gst_type: b.gstType ?? 'none', inter_state: !!b.interState, received_total: 0, returned: 0, got: [] as Any[], po_no: `PO-${String(id).padStart(5, '0')}`, created_at: nowIso(), lines, receipts: [] as string[] }
   db.purchases.push(p); return p
 }
 function receive(p: Any, b: Any) {
   if (p.receipts.includes(b.idempotencyKey)) return { purchase: p, duplicate: true }
   if (!OPEN.includes(p.status)) throw new ApiError(409, p.status === 'received' ? 'This order is already fully received' : 'This order is cancelled', 'BAD_STATUS')
   const got = (b.lines as Any[]).map(r => { const l = p.lines.find((x: Any) => x.id === r.lineId); if (!l) throw bad('Line does not belong to this order'); if (l.received + r.qty > l.qty) throw new ApiError(409, `${l.name}: only ${l.qty - l.received} left to receive`, 'OVER_RECEIVE'); return { l, qty: r.qty } })
-  for (const { l, qty } of got) { l.received += qty; const it = db.items.find(i => i.id === l.itemId); if (it) { stockMove(it, qty, 'purchase', p.id, undefined, 'purchase'); it.cost_paise = l.cost } }
-  p.receipts.push(b.idempotencyKey); p.status = p.lines.every((l: Any) => l.received >= l.qty) ? 'received' : 'partial'; p.paid = Math.min(p.total, p.paid + (b.paidPaise ?? 0))
+  for (const { l, qty, m } of receiveValue(ctx(), p, got, b.receivedOn ?? today())) {
+    l.received += qty; const it = db.items.find(i => i.id === l.itemId); if (!it) continue
+    const had = Math.max(0, it.stock) // cost price is the weighted average of what is in stock and what came in
+    it.cost_paise = had + qty ? Math.round((had * it.cost_paise + qty * m.unit) / (had + qty)) : m.unit
+    stockMove(it, qty, 'purchase', p.id, undefined, 'purchase', qty * m.unit)
+  }
+  p.receipts.push(b.idempotencyKey); p.status = p.lines.every((l: Any) => l.received >= l.qty) ? 'received' : 'partial'
+  if (b.paidPaise > 0) { paySupplier(ctx(), p.supplier_id, p.id, { amountPaise: b.paidPaise, mode: b.mode, paidOn: b.receivedOn }); p.paid += b.paidPaise }
   return { purchase: p }
 }
 
@@ -228,10 +237,16 @@ export function demoFile(path: string): Blob {
   throw notInDemo()
 }
 
+const ctx = (q = new URLSearchParams()): Ctx => ({
+  db, q, today: today(), ymd, nid, nowIso, shop: shopRow, move: stockMove, bad, missing: notFound, notInDemo, refuse: (s, m, code) => new ApiError(s, m, code),
+})
+
 export async function demoApi(method: string, path: string, body: Any = {}): Promise<any> {
   await new Promise(r => setTimeout(r, 80))
   const [p, qs = ''] = path.split('?'), q = new URLSearchParams(qs), seg = p.split('/').filter(Boolean), id = Number(seg[1]), find = (l: Any[]) => l.find(x => x.id === id)
   const out = async () => {
+    const more = moreApi(ctx(q), method, seg, body)
+    if (more !== undefined) return more
     if (method === 'GET') {
       switch (true) {
         case p === '/app-config': return { testMode: false }
@@ -248,7 +263,7 @@ export async function demoApi(method: string, path: string, body: Any = {}): Pro
         case p === '/customers': { const s = q.get('q')?.toLowerCase(), seg2 = q.get('segment'); let l = db.customers.map(custView); if (s) l = l.filter(c => c.name.toLowerCase().includes(s) || c.mobile.includes(s)); if (seg2 === 'due' || seg2 === 'overdue') l = l.filter(c => c.balance > 0); if (seg2 === 'new') l = l.filter(c => c.visits <= 1); return { customers: l, totals: { customers: db.customers.length, udhaar: sum(db.customers.map(custView), c => Math.max(0, c.balance)) }, total: l.length } }
         case seg[0] === 'customers' && !!id: { const c = find(db.customers); if (!c) throw notFound(); return { customer: custView(c), ledger: ledgerRows(id), bills: db.bills.filter(b => b.bill.customer_id === id).map(b => ({ ...b.bill, item_count: b.lines.length })).reverse() } }
         case p === '/bills': { const from = q.get('from'), to = q.get('to'), s = q.get('q')?.toLowerCase(), ps = q.get('payStatus'); const l = db.bills.filter(b => inRange(b.bill.created_at, from, to) && (!ps || b.bill.payment_status === ps) && (!s || [b.bill.bill_no, b.bill.customer_name, b.bill.customer_mobile].some(v => v?.toLowerCase().includes(s)))).map(b => ({ ...b.bill, item_count: b.lines.length })).reverse(); const a = l.filter(b => b.status === 'active'); return { bills: l, summary: { count: a.length, total: sum(a, b => b.total), profit: sum(a, b => b.profit), outstanding: sum(a, b => b.total - b.amount_paid) } } }
-        case seg[0] === 'bills' && !!id: { const b = find(db.bills.map(x => x.bill)); if (!b) throw notFound(); const x = db.bills.find(y => y.bill.id === id)!; return { bill: x.bill, lines: x.lines, payments: x.payments, shop: shopRow() } }
+        case seg[0] === 'bills' && !!id: { const b = find(db.bills.map(x => x.bill)); if (!b) throw notFound(); const x = db.bills.find(y => y.bill.id === id)!; return { bill: x.bill, lines: x.lines, payments: x.payments, returns: db.returns.filter(r => r.bill_id === id), shop: shopRow() } }
         case p === '/expenses': return expenses(q)
         case p === '/expense-categories': return { categories: db.categories }
         case p === '/employees': return { employees: db.employees, active: db.employees.filter(e => e.status === 'active').length }
@@ -270,13 +285,13 @@ export async function demoApi(method: string, path: string, body: Any = {}): Pro
     }
     if (p === '/bills/preview') { const x = price(body); return { totals: x.totals, couponDiscount: x.coupon, offerId: x.offerId } }
     if (p === '/bills') return createBill(body)
-    if (seg[0] === 'bills' && seg[2] === 'payments') { const b = db.bills.find(x => x.bill.id === id); if (!b) throw notFound(); const a = Math.min(body.amountPaise, b.bill.total - b.bill.amount_paid); if (a <= 0) throw bad('Nothing is due on this bill'); b.bill.amount_paid += a; b.bill.payment_status = b.bill.amount_paid >= b.bill.total ? 'paid' : 'partial'; b.payments.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, bill_id: id, amount: a, mode: body.mode, kind: 'udhaar', reference: body.reference ?? null, note: null, created_by: 1, received_at: nowIso() }); if (b.bill.customer_id) db.ledger.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, amount: -a, bill_id: id, mode: body.mode, note: 'Payment received', created_at: nowIso(), due_date: null, payment_id: null }); return { ok: true } }
-    if (seg[0] === 'bills' && seg[2] === 'cancel') { const b = db.bills.find(x => x.bill.id === id); if (!b) throw notFound(); if (b.bill.status === 'cancelled') return { ok: true }; b.bill.status = 'cancelled'; b.bill.cancel_reason = body.reason; b.bill.cancelled_at = nowIso(); b.lines.forEach((l: Any) => { const it = db.items.find(i => i.id === l.item_id); if (it) stockMove(it, l.qty, 'cancel', id) }); const owed = b.bill.total - b.bill.amount_paid; if (owed > 0 && b.bill.customer_id) db.ledger.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, amount: -owed, bill_id: id, mode: 'bill', note: `Bill ${b.bill.bill_no} cancelled`, created_at: nowIso(), due_date: null, payment_id: null }); if (b.bill.amount_paid > 0) b.payments.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, bill_id: id, amount: -b.bill.amount_paid, mode: 'other', kind: 'refund', reference: null, note: null, created_by: 1, received_at: nowIso() }); return { ok: true } }
+    if (seg[0] === 'bills' && seg[2] === 'payments') { const b = db.bills.find(x => x.bill.id === id); if (!b) throw notFound(); const a = Math.min(body.amountPaise, b.bill.total - b.bill.returned - b.bill.amount_paid); if (a <= 0) throw bad('Nothing is due on this bill'); b.bill.amount_paid += a; b.bill.payment_status = b.bill.amount_paid >= b.bill.total ? 'paid' : 'partial'; b.payments.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, bill_id: id, amount: a, mode: body.mode, kind: 'udhaar', reference: body.reference ?? null, note: null, created_by: 1, received_at: nowIso() }); if (b.bill.customer_id) db.ledger.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, amount: -a, bill_id: id, mode: body.mode, note: 'Payment received', created_at: nowIso(), due_date: null, payment_id: null }); return { ok: true } }
+    if (seg[0] === 'bills' && seg[2] === 'cancel') { const b = db.bills.find(x => x.bill.id === id); if (!b) throw notFound(); if (b.bill.status === 'cancelled') return { ok: true }; if (b.bill.returned) throw new ApiError(409, 'Some items of this bill were already returned. Return the other items instead of cancelling.', 'HAS_RETURNS'); b.bill.status = 'cancelled'; b.bill.cancel_reason = body.reason; b.bill.cancelled_at = nowIso(); b.lines.forEach((l: Any) => { const it = db.items.find(i => i.id === l.item_id); if (it) stockMove(it, l.qty, 'cancel', id) }); const owed = b.bill.total - b.bill.amount_paid; if (owed > 0 && b.bill.customer_id) db.ledger.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, amount: -owed, bill_id: id, mode: 'bill', note: `Bill ${b.bill.bill_no} cancelled`, created_at: nowIso(), due_date: null, payment_id: null }); if (b.bill.amount_paid > 0) b.payments.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, bill_id: id, amount: -b.bill.amount_paid, mode: 'other', kind: 'refund', reference: null, note: null, created_by: 1, received_at: nowIso() }); return { ok: true } }
     if (p === '/items' && method === 'POST') { const it = itemFrom(body); it.stock = 0; db.items.push(it); if (body.initialStock > 0) stockMove(it, body.initialStock, 'initial'); return { item: itemView(it) } }
     if (p === '/items/import') return importItems(body)
     if (p === '/qr/labels') return { labels: db.items.filter(i => i.active && body.itemIds.includes(i.id)).map(label) }
     if (seg[0] === 'items' && id && method === 'PUT') { const it = find(db.items); if (!it) throw notFound(); Object.assign(it, itemFrom(body, it)); return { item: itemView(it) } }
-    if (seg[0] === 'items' && id && seg[2] === 'adjust') { const it = find(db.items); if (!it) throw notFound(); if (it.stock + body.change < 0) throw bad('Stock cannot go below zero', 'change'); stockMove(it, body.change, 'adjust', undefined, body.note); return { item: itemView(it) } }
+    if (seg[0] === 'items' && id && seg[2] === 'adjust') { const it = find(db.items); if (!it) throw notFound(); if (it.stock + body.change < 0) throw bad('Stock cannot go below zero', 'change'); stockMove(it, body.change, body.kind ?? 'adjust', undefined, body.note); return { item: itemView(it) } }
     if (seg[0] === 'items' && id && method === 'DELETE') { const it = find(db.items); if (it) it.active = false; return undefined }
     if (p === '/customers' && method === 'POST') { if (!body.name?.trim()) throw bad('Enter the name', 'name'); const c = { id: nid(), shop_id: 1, name: body.name.trim(), mobile: body.mobile ?? '', whatsapp: body.whatsapp || null, email: body.email || null, address: body.address || null, birthday: body.birthday ?? null, anniversary: body.anniversary ?? null, loyalty_points: 0, udhaar_reminders: true, whatsapp_opt_in: false, created_at: nowIso(), updated_at: nowIso() }; db.customers.push(c); return { customer: custView(c) } }
     if (seg[0] === 'customers' && id && method === 'PUT') { const c = find(db.customers); if (!c) throw notFound(); Object.assign(c, { name: body.name ?? c.name, mobile: body.mobile ?? c.mobile, address: body.address ?? c.address }); return { customer: custView(c) } }
@@ -284,7 +299,7 @@ export async function demoApi(method: string, path: string, body: Any = {}): Pro
     if (seg[0] === 'customers' && id && method === 'DELETE') { db.customers = db.customers.filter(c => c.id !== id); return undefined }
     if (p === '/expenses' && method === 'POST') { let cat = db.categories.find(c => c.id === body.categoryId || c.name.toLowerCase() === body.categoryName?.toLowerCase()); if (!cat && body.categoryName) { cat = { id: nid(), shop_id: 1, name: body.categoryName, created_at: nowIso() }; db.categories.push(cat) } const e = { id: nid(), shop_id: 1, category: 'custom', title: body.title, amount: body.amountPaise, mode: body.mode ?? 'cash', spent_on: body.spentOn, receipt_url: null, recurring_id: null, created_at: nowIso(), category_id: cat?.id ?? null, notes: body.notes ?? null, attachment_file_id: null, salary_payment_id: null, created_by: 1, category_name: cat?.name ?? 'General' }; db.expenses.push(e); return { expense: e } }
     if (seg[0] === 'expenses' && id && method === 'DELETE') { db.expenses = db.expenses.filter(e => e.id !== id); return undefined }
-    if (p === '/expense-categories' && method === 'POST') { const c = { id: nid(), shop_id: 1, name: body.name, created_at: nowIso() }; db.categories.push(c); return { category: c } }
+    if (p === '/expense-categories' && method === 'POST') { let c = db.categories.find(x => x.name.toLowerCase() === body.name.toLowerCase()); if (!c) { c = { id: nid(), shop_id: 1, name: body.name, kind: body.kind ?? headKind(body.name), created_at: nowIso() }; db.categories.push(c) } return { category: c } }
     if (p === '/suppliers' && method === 'POST') { const s = { id: nid(), shop_id: 1, name: body.name, mobile: body.mobile ?? null, address: body.address ?? null, created_at: nowIso() }; db.suppliers.push(s); return { supplier: s } }
     if (p === '/purchases') return { purchase: makeOrder(body) }
     if (p === '/purchases/drafts') {
