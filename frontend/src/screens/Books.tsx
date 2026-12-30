@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Arrow, Stat } from '../charts'
 import { post, useApi } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { daysAgo, dmy, rs, toPaise, today } from '../lib/money'
-import { Btn, Card, Chip, Empty, Failed, Field, Icon, Page, Section, Spinner, Sum, Tabs, TextBtn, useAction, toast } from '../ui'
+import { daysAgo, toPaise, today } from '../lib/money'
+import { Btn, Card, Chip, Empty, Failed, Field, Icon, Page, Section, Spinner, Sum, Tabs, useAction, toast } from '../ui'
 import { Accountant } from './BooksMore'
 import { yearStart } from './Export'
 
@@ -30,18 +29,18 @@ function RangePick({ k, setK, from, to, setFrom, setTo }: { k: string; setK: (v:
 
 export default function Books() {
   const { t } = useI18n(); const [sp, setSp] = useSearchParams()
-  const tab = sp.get('tab') ?? 'pnl', d = useApi('/books')
+  const tab = sp.get('tab') ?? 'balance', d = useApi('/books')
   const b = d.data
-  return <Page title={t('Accounts')} back="/more" tools={b?.open ? <Tabs value={tab} onChange={v => setSp({ tab: v }, { replace: true })} items={[['pnl', 'Profit & loss'], ['balance', 'Balance sheet'], ['records', 'Records'], ['ca', 'GST & CA']]} /> : undefined}>
+  return <Page title={t('Accounts')} back="/more" tools={b?.open ? <Tabs value={tab} onChange={v => setSp({ tab: v }, { replace: true })} items={[['balance', 'Balance sheet'], ['records', 'Records'], ['ca', 'GST & CA']]} /> : undefined}>
     {d.loading && !b && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
     {b && !b.open && <Setup canEdit={b.canEdit} done={d.reload} />}
     {b?.catchingUp && <p className="mb-3 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950">{t('The accounts are still being written from your older records. Open this screen again in a moment.')}</p>}
-    {b?.open && (tab === 'pnl' ? <Pnl /> : tab === 'balance' ? <Balance /> : <Accountant tab={tab} books={b} />)}
+    {b?.open && (tab === 'balance' ? <Balance /> : <Accountant tab={tab} books={b} />)}
   </Page>
 }
 
 const OPENING = [['cash', 'Cash in hand'], ['bank', 'Money in the bank'], ['other', 'Other money (UPI wallet and so on)'], ['fixedAssets', 'Machines, furniture, vehicles'], ['loans', 'Loans still to repay'], ['gstCredit', 'GST credit carried forward'], ['gstDue', 'GST still to pay']] as const
-function Setup({ canEdit, done }: { canEdit: boolean; done: () => void }) {
+export function Setup({ canEdit, done }: { canEdit: boolean; done: () => void }) {
   const { t } = useI18n(); const a = useAction()
   const [month, setMonth] = useState(today().slice(0, 7)), [f, setF] = useState<Record<string, string>>({})
   const known = useApi(`/books/known?startsOn=${month}-01`)
@@ -56,43 +55,6 @@ function Setup({ canEdit, done }: { canEdit: boolean; done: () => void }) {
     {known.data && <><Sum l="Stock on that day (from your records)" v={known.data.stock} /><Sum l="Udhaar from customers" v={known.data.customers} /><Sum l="Owed to suppliers" v={known.data.suppliers} /></>}</Card>
     <Card>{OPENING.map(([k, l]) => <Field key={k} label={l} inputMode="decimal" placeholder="0" value={f[k] ?? ''} onChange={e => setF({ ...f, [k]: e.target.value })} />)}
       <Btn busy={a.busy} className="w-full" onClick={save}>{t('Set up accounts')}</Btn></Card></>
-}
-
-const SIMPLE = ['revenue', 'opening', '5000', 'closing', 'cogs', 'gross', 'ebitda', 'pat']
-const GOOD_DOWN = (l: Line) => l.key !== 'revenue' && l.key !== 'gross' && l.key !== 'ebitda' && l.key !== 'ebit' && l.key !== 'pbt' && l.key !== 'pat' && l.key !== 'closing' && l.key !== '4000' && l.key !== '4100' && l.key !== '4200'
-
-function Pnl() {
-  const { t } = useI18n()
-  const { range, pick } = useRange(), [by, setBy] = useState('none'), [full, setFull] = useState(false)
-  const d = useApi(`/books/pnl?from=${range[0]}&to=${range[1]}&by=${by}`)
-  const x = d.data
-  // Costs are negative in the statement; the table shows their size, so "up" means more was spent.
-  const rows: Line[] = x ? (full ? x.rows : x.rows.filter((r: Line) => SIMPLE.includes(r.key) || r.key.startsWith('exp:'))) : []
-  const before = new Map<string, number>((x?.previous?.rows ?? []).map((r: Line) => [r.key, r.amount]))
-  const shown = (r: Line, v: number) => (r.total || !GOOD_DOWN(r) ? v : -v)
-  const link = (r: Line) => (r.accounts?.length === 1 ? `/books?tab=records&account=${r.accounts[0]}&from=${range[0]}&to=${range[1]}` : null)
-  return <>{pick}
-    {d.loading && !x && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
-    {x && <>
-      <div className="mb-4 grid grid-cols-2 gap-3"><Stat icon="sell" label="Net revenue" value={rs(x.revenue)} /><Stat icon="shopping_cart" label="Gross profit" value={rs(x.gross)}><p className="text-[13px] text-slate-500">{x.grossMargin ?? '–'}% {t('margin')}</p></Stat>
-        <Stat icon="savings" label="Net profit" value={rs(x.pat)}><p className="text-[13px] text-slate-500">{x.netMargin ?? '–'}% {t('margin')}</p></Stat><Stat icon="account_balance" label="EBITDA" value={rs(x.ebitda)} /></div>
-      {x.salesWithoutCost > 0 && <p className="mb-3 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950">{t('{n} items sold in these dates have no cost price, so profit looks higher than it is.', { n: x.salesWithoutCost })} <Link to="/analysis?tab=products" className="font-semibold underline">{t('See them')}</Link></p>}
-      <Section title="Profit & loss statement" right={<TextBtn onClick={() => setFull(!full)}>{t(full ? 'Simple view' : 'Accountant view')}</TextBtn>}>
-        <Card className="!px-0 !py-0"><table className="w-full text-[14px]">
-          <thead className="bg-violet-100 text-left text-[13px] text-slate-700"><tr><th className="rounded-tl-xl py-2 pl-3 font-semibold">{t('Line')}</th><th className="px-1 text-right font-semibold">{t('Before')}</th><th className="px-1 text-right font-semibold">{t('Now')}</th><th className="w-10 rounded-tr-xl pr-2"><span className="sr-only">{t('Change')}</span></th></tr></thead>
-          <tbody>{rows.map(r => { const now = shown(r, r.amount), then = x.previous ? shown(r, before.get(r.key) ?? 0) : null, to = link(r)
-            return <tr key={r.key} className={`border-t border-slate-200 ${r.total ? 'bg-slate-50 font-semibold' : ''} ${r.info ? 'italic text-slate-500' : ''}`}>
-              <td className={`py-2 pl-3 ${r.total || r.info ? '' : 'pl-5'}`}>{to ? <Link to={to} className="text-brand underline-offset-2 active:underline">{t(r.label)}</Link> : t(r.label)}</td>
-              <td className="tnum px-1 text-right text-slate-500">{then === null ? '–' : rs(then)}</td><td className="tnum px-1 text-right">{rs(now)}</td>
-              <td className="pr-2 text-right">{then !== null && !r.info && <Arrow now={now} then={then} goodDown={!r.total && GOOD_DOWN(r)} />}</td></tr> })}</tbody>
-        </table></Card>
-        <p className="mt-2 text-[13px] text-slate-500">{x.previous ? `${t('Before')}: ${dmy(x.previous.from)} – ${dmy(x.previous.to)}` : t('Nothing to compare with before the accounts started.')}</p></Section>
-
-      <Section title="Side by side"><div className="no-scrollbar mb-2 flex gap-2 overflow-x-auto">{([['none', 'Off'], ['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Yearly'], ['branch', 'Branches']] as const).map(([v, l]) => <Chip key={v} on={by === v} onClick={() => setBy(v)}>{t(l)}</Chip>)}</div>
-        {x.columns.length > 0 && <Card className="!px-0 !py-0"><div className="overflow-x-auto" data-noswipe><table className="w-full whitespace-nowrap text-[13px]">
-          <thead className="bg-violet-100"><tr><th className="sticky left-0 bg-violet-100 py-2 pl-3 text-left">{t('Line')}</th>{x.columns.map((c: any) => <th key={c.label} className="px-2 text-right">{c.label}</th>)}</tr></thead>
-          <tbody>{rows.map(r => <tr key={r.key} className={`border-t border-slate-200 ${r.total ? 'font-semibold' : ''}`}><td className="sticky left-0 bg-white py-1.5 pl-3">{t(r.label)}</td>{x.columns.map((c: any) => <td key={c.label} className="tnum px-2 text-right">{rs(shown(r, c.rows.find((z: Line) => z.key === r.key)?.amount ?? 0))}</td>)}</tr>)}</tbody></table></div></Card>}</Section></>}
-  </>
 }
 
 function Balance() {

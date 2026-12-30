@@ -196,7 +196,7 @@ function books(c: Ctx, method: string, seg: string[], body: Any): unknown {
   if (what === 'budgets') {
     if (method === 'PUT') { for (const b of body.budgets) { const k = b.name.toLowerCase(); if (b.limit) c.db.budgets[k] = b.limit; else delete c.db.budgets[k] } return { ok: true } }
     const month = c.q.get('month') ?? c.today.slice(0, 7), names = [...new Set([...heads.filter(h => h.kind !== 'tax').map(h => h.name), ...c.db.expenses.map((e: Any) => e.category_name)])] as string[]
-    return { month, rows: names.map(name => ({ name, limit: c.db.budgets[name.toLowerCase()] ?? 0, spent: sum(c.db.expenses.filter((e: Any) => e.category_name === name && e.spent_on.startsWith(month)), (e: Any) => e.amount) })).sort((a, b) => b.spent - a.spent) }
+    return { month, plan: Object.fromEntries(Object.entries(c.db.budgets).filter(([k]) => k.startsWith('plan:')).map(([k, v]) => [k.slice(5), v])), rows: names.map(name => ({ name, limit: c.db.budgets[name.toLowerCase()] ?? 0, spent: sum(c.db.expenses.filter((e: Any) => e.category_name === name && e.spent_on.startsWith(month)), (e: Any) => e.amount) })).sort((a, b) => b.spent - a.spent) }
   }
   if (what === 'unusual') {
     const month = c.today.slice(0, 7), since = `${addMonths(month, -3)}-01`, ex = c.db.expenses.filter((e: Any) => e.spent_on >= since)

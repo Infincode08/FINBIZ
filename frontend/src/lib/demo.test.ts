@@ -105,5 +105,7 @@ test('books, returns, supplier account and analysis work in the demo, and the bo
   expect((await api('GET', '/analysis/overall')).pairs).toHaveLength(3)
   expect((await api('GET', `/analysis/products?from=${start}&to=${today}`)).total.products).toBeGreaterThan(0)
   expect((await api('GET', '/advice?lang=hi&topic=focus')).health.parts).toHaveLength(8)
+  await api('PUT', '/books/budgets', { budgets: [{ name: 'plan:revenue', limit: 500 }] })
+  expect((await api('GET', '/books/budgets')).plan).toEqual({ revenue: 500 })
   await api('GET', '/books/unusual'); await api('GET', '/books/gst'); await api('GET', '/books/budgets'); await api('GET', '/books/journal')
 })

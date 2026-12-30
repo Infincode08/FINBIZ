@@ -18,7 +18,7 @@ export default function More() {
   // Grouped by the job being done, most used first.
   const money = can('view_reports') && can('see_profit') && on('reports')
   const groups: [string, Item[]][] = [
-    ['Business', [['/analysis', 'monitoring', 'Analysis', money], ['/books', 'menu_book', 'Accounts, P&L and GST', money], ['/assistant/business', 'lightbulb', 'Business assistant', money]]],
+    ['Business', [['/analysis', 'monitoring', 'Analysis', money], ['/pnl', 'finance', 'Profit & loss', money], ['/books', 'menu_book', 'Accounts and GST', money], ['/assistant/business', 'lightbulb', 'Business assistant', money]]],
     ['Sales', [['/bills', 'receipt_long', 'Bills history', true], ['/reports', 'bar_chart', 'Reports', can('view_reports') && on('reports')], ['/offers', 'sell', 'Offers & coupons', can('manage_offers') && on('offers')]]],
     ['Buying and spending', [['/purchases', 'local_shipping', 'Purchases & suppliers', can('manage_purchases') && on('purchases')], ['/expenses', 'payments', 'Expenses', can('manage_expenses') && on('expenses')]]],
     ['Staff', [['/attendance', 'event_available', 'Attendance', can('manage_employees') && on('employees')], ['/employees', 'badge', 'Employees & salary', can('manage_employees') && on('employees')], ['/team', 'admin_panel_settings', 'Team & permissions', me?.role === 'owner'], ['/history', 'history', 'Edit history', me?.role === 'owner']]],
