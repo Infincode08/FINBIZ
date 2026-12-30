@@ -267,6 +267,12 @@ const run: Record<Step['tool'], (s: Step, c: Ctx) => Promise<Answer>> = {
   },
   // What to buy next, from what really sold: 30 days of sales against what is left on the shelf.
   async advice(s, c) {
+    // Questions about the whole business are answered by the business assistant's own figures.
+    const topic = ({ why_sales: 'why_sales', why_costs: 'why_costs', improve: 'improve', grow: 'profit', focus: 'focus' } as Record<string, string>)[s.filter ?? '']
+    if (topic) {
+      const a = (await c.get(`/advice?topic=${topic}&lang=${c.lang}`)).answer
+      return { say: a.say, card: { title: 'What to do', link: '/assistant/business', stats: [], rows: a.actions.map((x: any) => ({ title: x.title, sub: x.text, link: x.action.to })) } }
+    }
     const today = localDate(c.tz), x = await c.get(`/reports?from=${plus(today, -29)}&to=${today}&top=500`), items: any[] = []
     for (let page = 0; page < 5; page++) { const r = await c.get(`/items?limit=200&offset=${page * 200}`); items.push(...r.items); if (items.length >= r.total) break } // shortcut: advice covers the first 1,000 products
     const stock = new Map(items.map(i => [i.name, i])), sold = (x.topItems as any[]).filter(i => i.qty > 0)

@@ -52,7 +52,7 @@ purchases: orders to suppliers. who: a supplier. filter: open, all. Give a perio
 suppliers: list with what the shop owes them.
 offers: filter: active, all.
 employees: staff list with salary. filter: present, absent (today), salary_due.
-advice: from this shop's own sales and stock. filter: buy (what to order next, best seller, best earner), profit (which products earn most), slow (what is not selling), loss (sold below cost).
+advice: from this shop's own sales and stock. filter: buy (what to order next, best seller, best earner), profit (which products earn most), slow (what is not selling), loss (sold below cost), why_sales (why sales or revenue fell or rose), why_costs (why expenses are rising), improve (which areas need improvement), grow (how to increase profit), focus (what to focus on first).
 whatsapp: messages sent. tokens: today's queue. qr: QR label of an item (who). backups: last backup.
 period: today, yesterday, this_week, last_week, this_month, last_month, last_7_days, last_30_days, this_year, or dates with from and to (YYYY-MM-DD). "yesterday" can only be the past. A month name means the latest one that has started.
 Today is ${today}.${focus ? ` LAST stands for the ${focus} of the previous answer; use it for he, she, it, this.` : ''}
@@ -76,16 +76,16 @@ const call = async (url: string, headers: Record<string, string>, body: object) 
 const PROVIDERS = {
   groq: {
     key: () => config.ai.groqKey, models: () => config.ai.groqModels, daily: () => config.ai.groqDaily,
-    ask: async (model: string, sys: string, q: string) => (await call('https://api.groq.com/openai/v1/chat/completions', { Authorization: `Bearer ${config.ai.groqKey}` }, {
+    ask: async (model: string, sys: string, q: string, schema: object = SCHEMA) => (await call('https://api.groq.com/openai/v1/chat/completions', { Authorization: `Bearer ${config.ai.groqKey}` }, {
       model, temperature: 0, max_completion_tokens: 800, messages: [{ role: 'system', content: sys }, { role: 'user', content: q }],
-      response_format: { type: 'json_schema', json_schema: { name: 'plan', strict: true, schema: SCHEMA } }, ...(model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
+      response_format: { type: 'json_schema', json_schema: { name: 'plan', strict: true, schema } }, ...(model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
     })).choices?.[0]?.message?.content as string,
   },
   gemini: {
     key: () => config.ai.geminiKey, models: () => config.ai.geminiModels, daily: () => config.ai.geminiDaily,
-    ask: async (model: string, sys: string, q: string) => ((await call(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { 'x-goog-api-key': config.ai.geminiKey! }, {
+    ask: async (model: string, sys: string, q: string, schema: object = SCHEMA) => ((await call(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { 'x-goog-api-key': config.ai.geminiKey! }, {
       systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: q }] }],
-      generationConfig: { responseMimeType: 'application/json', responseJsonSchema: SCHEMA, maxOutputTokens: 800 },
+      generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: 800 },
     })).candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('') as string,
   },
 }
@@ -102,6 +102,20 @@ export async function hear(audio: Buffer, type: string, lang: 'hi' | 'en') {
   } catch (e) { console.warn(`AI ${config.ai.hearModel} failed:`, (e as Error).message); return null }
 }
 export const aiReady = () => Object.values(PROVIDERS).some(p => p.key())
+
+/** A few sentences about figures the app already worked out. `totals` holds no names. Each shop gets ten a day. */
+export async function explain(totals: string, lang: Lang, key: string) {
+  if (!(await take(`ai:explain:${key}`, localDate('Asia/Kolkata'), 10))) return null
+  const day = localDate('America/Los_Angeles'), schema = { type: 'object', additionalProperties: false, required: ['say'], properties: { say: { type: 'string' } } }
+  const sys = `A shopkeeper asked a question about the shop. You get the question's topic and totals in rupees. Reply with JSON {"say": string}: 3 or 4 short sentences in ${SPEAK[lang]} explaining what the totals mean and one or two practical things to do. Use only the figures given; never invent a figure, a product or a customer.`
+  for (const name of ['groq', 'gemini'] as const) {
+    const p = PROVIDERS[name], model = p.key() ? p.models()[0] : undefined
+    if (!model || !(await take(`ai:model:${model}`, day, p.daily()))) continue
+    try { return z.object({ say: z.string().min(1).max(1500) }).parse(JSON.parse(await p.ask(model, sys, totals, schema))).say }
+    catch (e) { console.warn(`AI ${model} failed:`, (e as Error).message) }
+  }
+  return null
+}
 
 /** Tries each model of the chosen provider, then the other provider's. Null when nobody could answer. */
 export async function plan(masked: string, today: string, focus: string | undefined, lang: Lang, first: 'groq' | 'gemini' = config.ai.textProvider) {

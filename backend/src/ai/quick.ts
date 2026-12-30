@@ -67,6 +67,11 @@ function exact(m: Masked, focus?: Focus): Step[] | null {
   const about = (main: string, ...extra: string[]) => rest.has(main) && only(main, ...extra)
   // Advice comes from this shop's own sales and stock. "Which item should I take, what sells most, what earns most" is all one question.
   const goods = ['stock', 'item', 'left'], sells = ['best', 'more', 'sales', 'profit', 'business', 'month', 'week', 'today', ...goods]
+  // Questions about the whole business: why something changed, and what to do first.
+  const talk = ['why', 'month', 'week', 'today', 'business', 'happening', 'increasing']
+  if (said.has('why') && rest.has('sales') && only('sales', 'less', 'more', ...talk)) return step('advice', { filter: 'why_sales' })
+  if (said.has('why') && rest.has('expense') && only('expense', 'more', 'less', ...talk)) return step('advice', { filter: 'why_costs' })
+  if (rest.has('focus') && only('focus', 'business', 'first', 'advice', 'today', 'month')) return step('advice', { filter: 'focus' })
   if (said.has('not') && asksWho && about('sales', 'not', 'month', ...goods)) return step('advice', { filter: 'slow' })
   if (about('slow', 'sales', ...goods) && rest.size > 1) return step('advice', { filter: 'slow' })
   if (!said.has('not') && ['toorder', 'buy', 'grow', 'advice', 'purchase'].some(w => rest.has(w)) && only('toorder', 'buy', 'grow', 'advice', 'purchase', 'low', 'finished', ...sells)

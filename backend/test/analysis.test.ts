@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { change, indicators, overall, products, sumOf, type DayRow, type ProductRow } from '../src/analysis'
 import { sameDay, yearName, yearStart } from '../src/days'
+import { advise, answer, totalsOnly, type AdviceFacts } from '../src/advise'
 import { api, auth, closeDb, newShop, resetDb } from './helpers'
 beforeAll(resetDb); afterAll(closeDb)
 
@@ -59,4 +60,24 @@ test('through the server: real figures, owner limits, typed history, another sho
   expect(p).toMatchObject({ limits: { deadDays: 45 }, total: { sales: 30000, profit: 12000, qty: 3 }, categories: [{ category: 'Stationery', qty: 3 }] })
   const other = (await api().get('/api/analysis/products').set(auth(t.token)).expect(200)).body
   expect(other.total.products).toBe(0); expect((await api().get('/api/analysis/overall').set(auth(t.token))).body.hand).toEqual([])
+})
+
+describe('business assistant', () => {
+  const x = { sales: 0, bills: 0, expenses: 0, revenue: 0, profit: 0 }
+  const facts: AdviceFacts = { now: { ...x, sales: 80000, bills: 8, expenses: 30000 }, then: { ...x, sales: 100000, bills: 10, expenses: 10000 }, categories: [{ name: 'Pens', now: 1000, then: 21000 }], heads: [{ name: 'Rent', now: 25000, then: 5000 }], belowCost: { count: 0, loss: 0 }, dead: { count: 2, stuck: 90000 }, slow: { count: 0, stuck: 0 }, overdue: { customers: 1, amount: 50000 }, noCost: { count: 0, sales: 0 }, running: { count: 1, name: 'Pen', monthly: 5000 } }
+  test('ranked by money, with the reason found and the top three to do', () => {
+    expect(advise(facts, 'en').map(a => a.id)).toEqual(['dead', 'udhaar', 'expense_up', 'category_down', 'reorder'])
+    expect(answer(facts, 'why_sales', 'en').say).toContain('number of bills fell, from 10 to 8')
+    expect(answer(facts, 'why_costs', 'en').say).toContain('Rent ₹200')
+    expect(answer(facts, 'focus', 'hinglish').actions).toHaveLength(3)
+    expect(advise(facts, 'en').find(a => a.id === 'reorder')!.text).toBe('Pen runs out within 15 days. It earns about ₹50 a month.')
+    expect(JSON.stringify(totalsOnly(facts))).not.toMatch(/Pen|Rent/)
+  })
+  test('through the server, and only the owner lets totals go outside', async () => {
+    const s = await newShop(), H = auth(s.token)
+    const r = (await api().get('/api/advice?topic=focus&lang=hi').set(H).expect(200)).body
+    expect(r).toMatchObject({ share: false, canExplain: false, health: { score: null } }); expect(r.answer.say).toBeTruthy()
+    await api().post('/api/advice/explain').set(H).send({ topic: 'focus' }).expect(403)
+    await api().put('/api/advice/share').set(H).send({ share: true }).expect(200)
+  })
 })
