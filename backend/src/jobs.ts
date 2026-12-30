@@ -5,6 +5,7 @@ import { sendMail } from './mail'
 import { createBackup } from './backup'
 import { rs } from './bill'
 import { localDate } from './util'
+import { offDay } from './attendance'
 import { notifyShop } from './notify'
 import { latestRelease, type Release } from './release'
 import type { Knex } from 'knex'
@@ -123,6 +124,18 @@ export async function dailyJobs(now = new Date()) {
         if (id) {
           const od = await k('bills').where({ shop_id: s.id, status: 'active' }).whereRaw('total > amount_paid').whereRaw("coalesce(due_date, (created_at at time zone ?)::date + 30) < ?::date", [s.timezone, day]).first(k.raw('count(distinct customer_id)::int as n'), k.raw('coalesce(sum(total - amount_paid),0)::bigint as amt'))
           await finish(k, id, 'done', { customers: od.n, push: od.n ? await notify(k, s.id, 'udhaar', 'Udhaar overdue', `${od.n} customer${od.n > 1 ? 's owe' : ' owes'} ${rs(od.amt)} past the due date.`) : 'none' })
+        }
+      }
+      const att = live && await k('automation_rules').where({ shop_id: s.id, key: 'attendance', enabled: true }).first('config')
+      if (att && h >= (att.config.hour ?? 11)) {
+        const id = await claim(k, 'attendance', s.id, day)
+        if (id) {
+          const rules = await k('shops').where({ id: s.id }).first('weekly_off'), holidays = await k('holidays').where({ shop_id: s.id, day }).select('day', 'name')
+          // Only shops that use attendance (marked in the last 30 days) are reminded, and never on their day off.
+          const used = await k('attendance').where({ shop_id: s.id }).where('day', '>', k.raw('?::date - 30', [day])).first('id')
+          const left = used && !offDay(day, { weeklyOff: rules.weekly_off, paidLeaves: 0, holidays })
+            ? await k('employees as e').where({ 'e.shop_id': s.id, 'e.status': 'active' }).where(b => b.whereNull('e.joining_date').orWhere('e.joining_date', '<=', day)).whereNotExists(k('attendance as a').whereRaw('a.shop_id = e.shop_id and a.employee_id = e.id').where('a.day', day)).first(k.raw('count(*)::int as n')) : { n: 0 }
+          await finish(k, id, 'done', { unmarked: left.n, push: left.n ? await notify(k, s.id, 'attendance', 'Attendance not marked', `Today's attendance is not marked for ${left.n} employee${left.n > 1 ? 's' : ''}.`) : 'none' })
         }
       }
       if (h >= 23 && (await ruleOn(k, s.id, 'backup'))) {

@@ -6,7 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { useKept } from '../lib/kept'
 import { dmy, rs, toPaise, modeName } from '../lib/money'
 import { waLink } from '../lib/receipt'
-import { Btn, Card, Chip, Empty, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Section, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
+import { Btn, Card, Chip, Empty, ExportLink, Face, Failed, Field, HeadBtn, Icon, Page, Pill, Row, Search, Section, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
 import { statusPill } from './Bills'
 
 export function Customers() {
@@ -20,6 +20,7 @@ export function Customers() {
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
       {d.data && <>
         <div className="mb-3 flex items-baseline justify-between text-[15px] text-slate-600"><span>{d.data.totals.customers} {t('customers')}</span><span>{t('Total udhaar')} <b className={`tnum text-xl font-semibold ${d.data.totals.udhaar > 0 ? 'text-red-700' : 'text-slate-900'}`}>{rs(d.data.totals.udhaar)}</b></span></div>
+        {d.data.totals.customers > 0 && <ExportLink m="customers" />}
         <Card className="py-0">{d.data.customers.length === 0 ? <Empty icon="group" text="No customers here yet. They are added when you bill with a mobile number." /> : d.data.customers.map((c: any) => <Row key={c.id} face={<Face name={c.name} />} onClick={() => nav(`/customers/${c.id}`)} left={c.name} sub={c.mobile === c.name ? undefined : c.mobile} right={c.balance > 0 ? <><div className="tnum font-semibold text-red-700">{rs(c.balance)}</div><span className="text-[13px] text-slate-500">{t('udhaar')}</span></> : <Pill>{c.visits} {t('visits')}</Pill>} />)}</Card></>}
       <CustomerSheet open={add} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload() }} />
     </Page>)

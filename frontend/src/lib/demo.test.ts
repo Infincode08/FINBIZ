@@ -71,3 +71,13 @@ test('labels: the payload matches the server format, the printer gets the right 
   expect(pdf.slice(Number(pdf.match(/startxref\n(\d+)/)![1])).startsWith('xref')).toBe(true)
   expect(labels.wrap('Basmati rice 5 kg', 12, s => s.length)).toEqual(['Basmati rice', '5 kg'])
 })
+
+test('attendance: marks, history, salary working and the export files follow the server', async () => {
+  const { employee: e } = await api('POST', '/employees', { name: 'Ravi', salaryPaise: 1500000 })
+  await api('PUT', '/attendance', { day: '2026-11-02', marks: [{ employeeId: e.id, status: 'present' }] })
+  await api('PUT', '/attendance', { day: '2026-11-02', marks: [{ employeeId: e.id, status: 'absent' }] })
+  const d = await api('GET', `/employees/${e.id}?month=2026-11`)
+  expect(d.sheet).toMatchObject({ absent: 1, due: 1450000 }); expect(d.changes).toMatchObject([{ from: { status: 'present' }, to: { status: 'absent' } }])
+  expect(await file('/export/attendance.csv?from=2026-11-01&to=2026-11-30').text()).toContain('2026-11-02,Ravi,absent')
+  expect(await file('/export/all.csv').text()).toContain('ITEMS SOLD')
+})

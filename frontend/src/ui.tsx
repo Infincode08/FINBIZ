@@ -157,6 +157,8 @@ export const Face = ({ name, square }: { name?: string | null; square?: boolean 
   const words = (name ?? '').split(/\s+/).filter(w => /^\p{L}/u.test(w)), key = [...(name ?? '')].reduce((n, c) => n + c.codePointAt(0)!, 0)
   return <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center text-[15px] font-semibold uppercase ${square ? 'rounded-lg' : 'rounded-full'} ${words.length ? TINTS[key % TINTS.length] : 'bg-slate-100 text-slate-500'}`}>{words.length ? words.slice(0, 2).map(w => [...w][0]).join('') : <Icon n={square ? 'inventory_2' : 'person'} className="text-[22px]" />}</span>
 }
+/** Opens the export page for one module (or one file) with these dates filled in. */
+export const ExportLink = ({ m, from, to }: { m: string; from?: string; to?: string }) => { const t = useT(), { can } = useAuth(); return can('export_data') ? <div className="mb-2 flex justify-end"><Link to={`/export?m=${m}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`} className="flex h-9 items-center gap-1 text-[15px] font-semibold text-brand active:underline"><Icon n="download" className="text-[20px]" />{t('Export CSV')}</Link></div> : null }
 /** A menu or shortcut icon on its pale blue tile. */
 export const Tile = ({ n }: { n: string }) => <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"><Icon n={n} className="text-[22px]" /></span>
 export const Row = ({ face, left, sub, right, onClick }: { face?: ReactNode; left: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: () => void }) => {

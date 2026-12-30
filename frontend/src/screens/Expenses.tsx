@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { del, download, post, useApi } from '../lib/api'
+import { del, post, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { useKept } from '../lib/kept'
 import { dmy, rs, toPaise, today, modeName } from '../lib/money'
-import { Bars, Btn, Card, Confirm, Empty, errMsg, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Tabs, TextBtn, toast, useAction } from '../ui'
+import { Bars, Btn, Card, Confirm, Empty, errMsg, ExportLink, Failed, Field, HeadBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
 
 const monthStart = () => today().slice(0, 8) + '01'
 
@@ -25,7 +25,7 @@ export default function Expenses() {
           <select value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')} className="h-11 max-w-[50%] rounded-lg border-slate-300 bg-white pr-9"><option value="">{t('All categories')}</option>{cats.data?.categories?.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         {!cat && d.data.byCategory.length > 1 && <Section title="By category"><Card>{d.data.byCategory.map((c: any) => <div key={c.category} className="mb-3 last:mb-0"><div className="flex justify-between text-[15px]"><span>{c.category}</span><span className="tnum font-medium">{rs(c.total)}</span></div>
           <div className="mt-1 h-1.5 rounded-r bg-slate-100"><div className="h-1.5 rounded-r bg-brand" style={{ width: `${(Number(c.total) / Math.max(1, Number(d.data.total))) * 100}%` }} /></div></div>)}</Card></Section>}
-        <Section title="Entries" right={can('export_data') && d.data.entries.length > 0 ? <TextBtn onClick={() => download(`/expenses/export.csv?from=${from}&to=${today()}`, 'expenses.csv').catch(e => toast(errMsg(e), true))}>{t('Export CSV')}</TextBtn> : undefined}>
+        <Section title="Entries" right={d.data.entries.length > 0 ? <ExportLink m="expenses" from={from} to={today()} /> : undefined}>
           <Card className="py-0">{d.data.entries.length === 0 ? <Empty icon="payments" text="No expenses in this period." /> : d.data.entries.map((e: any) => <Row key={e.id} onClick={edit && !e.salary_payment_id ? () => setRm(e) : undefined} left={e.title} sub={`${e.category_name}, ${dmy(e.spent_on)}`} right={<><div className="tnum font-semibold">{rs(e.amount)}</div><Pill>{t(modeName(e.mode))}</Pill></>} />)}</Card></Section>
         {d.data.byMonth.length > 1 && <Section title="Last 6 months"><Card><Bars data={d.data.byMonth.map((m: any) => ({ label: new Date(m.month + '-01').toLocaleDateString('en-IN', { month: 'short' }), value: Number(m.total) }))} /></Card></Section>}</>}
       <AddExpense open={add} cats={cats.data?.categories ?? []} onClose={() => setAdd(false)} done={() => { setAdd(false); d.reload(); cats.reload() }} />

@@ -7,7 +7,7 @@ import { useKept } from '../lib/kept'
 import { fromPaise, rs, toPaise } from '../lib/money'
 import { escposLabels, labelsPdf, type Label } from '../lib/labels'
 import { isNative, listen, printBytes, saveFile, savedPrinter, scanCode } from '../lib/native'
-import { Btn, Card, Confirm, Empty, errMsg, Face, Failed, Field, GstOff, HeadBtn, Icon, IconBtn, Page, Pill, Row, Search, Section, Select, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
+import { Btn, Card, Confirm, Empty, errMsg, ExportLink, Face, Failed, Field, GstOff, HeadBtn, Icon, IconBtn, Page, Pill, Row, Search, Section, Select, Sheet, Spinner, Tabs, toast, useAction } from '../ui'
 
 export function Stock() {
   const { t, lang } = useI18n(); const nav = useNavigate(); const { can, readOnly } = useAuth()
@@ -24,6 +24,7 @@ export function Stock() {
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
       {d.data && <>
         <div className="mb-3 flex items-baseline justify-between text-[15px] text-slate-600"><span>{s.count} {t('products')}</span>{s.stock_value !== undefined && <span>{t('Stock value at cost')} <b className="tnum font-semibold text-slate-900">{rs(s.stock_value)}</b></span>}</div>
+        {s.count > 0 && <ExportLink m="inventory" />}
         <Card className="py-0">{d.data.items.length === 0 ? <Empty icon="inventory_2" text="No products here yet." action={edit ? <Btn onClick={() => nav('/stock/new')}>{t('Add product')}</Btn> : undefined} /> :
           d.data.items.map((i: any) => <Row key={i.id} face={<Face square name={i.name} />} onClick={() => nav(`/stock/${i.id}`)} left={i.name} sub={[i.sku, i.category].filter(Boolean).join(', ') || undefined} right={<><div className="tnum font-semibold">{rs(i.price_paise)}</div>{i.stock <= 0 ? <Pill tone="red">{t('Out of stock')}</Pill> : i.stock <= i.low_stock_at ? <Pill tone="amber">{i.stock} {t('left')}</Pill> : <Pill>{i.stock} {t('in stock')}</Pill>}</>} />)}</Card>
         {edit && <div className="mt-4">{s.count > 0 && <button onClick={() => nav('/stock/labels')} className="flex h-12 items-center gap-2 text-[15px] font-semibold text-brand"><Icon n="qr_code_2" />{t('Print QR labels')}</button>}

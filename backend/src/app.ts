@@ -16,6 +16,7 @@ import { expenses } from './routes/expenses'
 import { purchases } from './routes/purchases'
 import { offers } from './routes/offers'
 import { employees } from './routes/employees'
+import { exportsRouter } from './routes/exports'
 import { team } from './routes/team'
 import { misc } from './routes/misc'
 import { subscription } from './routes/subscription'
@@ -78,7 +79,7 @@ app.post('/api/internal/tick', (req, res, next) => {
   if (!config.cronSecret || req.headers['x-cron-secret'] !== config.cronSecret) return res.sendStatus(404)
   tick().then(() => res.json({ ok: true }), next)
 })
-app.use('/api', requireAuth, requireShop, me, shop, items, bills, customers, reports, expenses, purchases, offers, employees, team, misc, subscription, whatsapp, backups, ai)
+app.use('/api', requireAuth, requireShop, me, shop, items, bills, customers, reports, expenses, purchases, offers, employees, exportsRouter, team, misc, subscription, whatsapp, backups, ai)
 
 app.use('/api', (_req, res) => { res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' }) })
 app.use((err: Error & { status?: number; code?: string; extra?: object }, req: Request, res: Response, _next: NextFunction) => {

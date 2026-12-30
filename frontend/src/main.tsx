@@ -15,6 +15,8 @@ import { BillDetail, Bills } from './screens/Bills'
 import Billing from './screens/Billing'
 import { CustomerDetail, Customers } from './screens/Customers'
 import Employees from './screens/Employees'
+import Attendance from './screens/Attendance'
+import Export from './screens/Export'
 import Expenses from './screens/Expenses'
 import Home from './screens/Home'
 import More from './screens/More'
@@ -108,7 +110,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/stock" element={priv(<Stock />)} /><Route path="/stock/new" element={priv(<ItemForm key="new" />)} /><Route path="/stock/import" element={priv(<ImportCsv />)} /><Route path="/stock/labels" element={priv(<Labels />)} /><Route path="/stock/:id" element={priv(<ItemForm />)} />
         <Route path="/customers" element={priv(<Customers />)} /><Route path="/customers/:id" element={priv(<CustomerDetail />)} />
         <Route path="/expenses" element={priv(<Expenses />)} /><Route path="/reports" element={priv(<Reports />)} />
-        <Route path="/purchases" element={priv(<Purchases />)} /><Route path="/employees" element={priv(<Employees />)} /><Route path="/offers" element={priv(<Offers />)} />
+        <Route path="/purchases" element={priv(<Purchases />)} /><Route path="/employees" element={priv(<Employees />)} /><Route path="/attendance" element={priv(<Attendance />)} /><Route path="/export" element={priv(<Export />)} /><Route path="/offers" element={priv(<Offers />)} />
         <Route path="/more" element={priv(<More />)} /><Route path="/settings" element={priv(<Settings />)} /><Route path="/team" element={priv(<Team />)} />
         <Route path="/subscription" element={priv(<Subscription />)} /><Route path="/notifications" element={priv(<Notifications />)} />
         <Route path="/printer" element={priv(<Printer />)} /><Route path="/backups" element={priv(<Backups />)} /><Route path="/automation" element={priv(<Automation />)} />

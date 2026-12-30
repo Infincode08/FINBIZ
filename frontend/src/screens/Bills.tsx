@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { download, post, useApi } from '../lib/api'
+import { post, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { daysAgo, dmy, hm, rs, toPaise, today, modeName } from '../lib/money'
@@ -17,7 +17,7 @@ export function Bills() {
   const [r, setR] = useState('today'), [q, setQ] = useState(''), [ps, setPs] = useState('')
   const d = useApi(`/bills?limit=100${range(r)}${q ? `&q=${encodeURIComponent(q)}` : ''}${ps ? `&payStatus=${ps}` : ''}`)
   return (
-    <Page title={t('Bills')} back="/" right={can('export_data') ? <HeadBtn icon="download" label="Export" onClick={() => download('/reports/sales.csv', 'sales.csv').catch(e => toast(errMsg(e), true))} /> : null}
+    <Page title={t('Bills')} back="/" right={can('export_data') ? <HeadBtn icon="download" label="Export" onClick={() => nav(`/export?m=billing${range(r)}`)} /> : null}
       tools={<div className="pt-3"><Search value={q} onChange={setQ} placeholder="Search bill no, name or mobile" /><Tabs value={r} onChange={setR} items={[['today', 'Today'], ['week', 'Last 7 days'], ['all', 'All']]} /></div>}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
       {d.data && <><div className="mb-3 flex items-end justify-between gap-3"><div><p className="tnum text-2xl font-semibold leading-tight">{rs(d.data.summary.total)}</p><p className="text-sm text-slate-600">{d.data.summary.count} {t('bills')}{Number(d.data.summary.outstanding) > 0 && <>, <span className="tnum font-medium text-red-700">{rs(d.data.summary.outstanding)} {t('due')}</span></>}</p></div>

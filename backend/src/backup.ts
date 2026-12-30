@@ -6,7 +6,7 @@ import { getObject, putObject } from './storage'
 
 // Per-shop logical backup: every tenant table as JSON, gzipped, stored privately. Order matters for restore (foreign keys).
 export const BACKUP_TABLES = ['suppliers', 'expense_categories', 'items', 'customers', 'offers', 'bills', 'bill_lines', 'payments', 'khata_entries', 'tokens', 'purchases', 'purchase_lines', 'purchase_receipts',
-  'expenses', 'recurring_expenses', 'expense_budgets', 'employees', 'salary_payments', 'attendance', 'stock_movements', 'automation_rules'] as const
+  'expenses', 'recurring_expenses', 'expense_budgets', 'employees', 'salary_payments', 'attendance', 'holidays', 'stock_movements', 'automation_rules'] as const
 
 export async function createBackup(shopId: number, kind: 'scheduled' | 'manual', userId?: number) {
   return sys(async k => {

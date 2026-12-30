@@ -1,7 +1,9 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { can, must } from '../perm'
+import { audit } from '../guard'
 import { ensureCategory } from '../categories'
+import { monthSheet, offDay, type Rules } from '../attendance'
 import { h, httpError, id, like, localDate, mobile, paise, parse, ymd } from '../util'
 
 export const employees = Router()
@@ -36,13 +38,16 @@ employees.get('/employees/:id', h(async (req, res) => {
   await must(req, 'manage_employees')
   const e = await req.db('employees').where({ shop_id: req.auth.shopId, id: id(req) }).first()
   if (!e) throw httpError(404, 'Employee not found', 'NOT_FOUND')
-  const month = localDate(req.auth.timezone).slice(0, 7)
-  const [payments, attendance] = await Promise.all([
-    req.db('salary_payments').where({ shop_id: req.auth.shopId, employee_id: e.id }).orderBy('paid_on', 'desc').orderBy('id', 'desc').limit(100),
-    req.db('attendance').where({ shop_id: req.auth.shopId, employee_id: e.id }).whereRaw("to_char(day, 'YYYY-MM') = ?", [month]).orderBy('day'),
+  const month = monthOf(req), sid = req.auth.shopId!
+  const [payments, attendance, rules, changes, paid] = await Promise.all([
+    req.db('salary_payments').where({ shop_id: sid, employee_id: e.id }).orderBy('paid_on', 'desc').orderBy('id', 'desc').limit(100),
+    req.db('attendance').where({ shop_id: sid, employee_id: e.id }).whereBetween('day', monthEnds(month)).orderBy('day'),
+    rulesOf(req),
+    req.db('audit_logs as a').leftJoin('users as u', 'u.id', 'a.actor_id').where({ 'a.shop_id': sid, 'a.action': 'attendance.change', 'a.target_id': String(e.id) }).orderBy('a.id', 'desc').limit(20).select('a.meta', 'a.created_at', 'u.name as by'),
+    req.db('salary_payments').where({ shop_id: sid, employee_id: e.id, period: month }).first(req.db.raw('coalesce(sum(amount),0)::bigint as n')),
   ])
-  const see = await can(req, 'view_salary')
-  res.json({ employee: hideSalary(see, e), payments: see ? payments : [], attendance, month })
+  const see = await can(req, 'view_salary'), { due, ...totals } = monthSheet(e, month, attendance, rules, localDate(req.auth.timezone))
+  res.json({ employee: hideSalary(see, e), payments: see ? payments : [], attendance, month, rules, changes: changes.map(c => ({ ...c.meta, by: c.by, at: c.created_at })), sheet: { ...totals, ...(see && { due, paid: paid.n }) } })
 }))
 employees.put('/employees/:id', h(async (req, res) => {
   await must(req, 'manage_employees')
@@ -80,11 +85,85 @@ employees.delete('/employees/:id/salary/:pid', h(async (req, res) => {
   res.status(204).end()
 }))
 
+// ---------- attendance ----------
+const monthOf = (req: Request) => {
+  const m = String(req.query.month || localDate(req.auth.timezone).slice(0, 7))
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(m)) throw httpError(400, 'Month must be YYYY-MM')
+  return m
+}
+const monthEnds = (m: string): [string, string] => [`${m}-01`, new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).toISOString().slice(0, 10)]
+async function rulesOf(req: Request): Promise<Rules> {
+  const [s, holidays] = await Promise.all([req.db('shops').where({ id: req.auth.shopId }).first('weekly_off', 'paid_leaves'), req.db('holidays').where({ shop_id: req.auth.shopId }).orderBy('day').select('day', 'name')])
+  return { weeklyOff: s.weekly_off, paidLeaves: s.paid_leaves, holidays }
+}
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:MM').nullable()
+const markBody = z.object({ status: z.enum(['present', 'absent', 'half_day', 'leave']), inTime: time.optional(), outTime: time.optional() })
+
+/** Marks one day. A changed mark is written to the activity log with what it was before. */
+async function mark(req: Request, day: string, marks: (z.infer<typeof markBody> & { employeeId: number })[]) {
+  const k = req.db, sid = req.auth.shopId!, ids = marks.map(m => m.employeeId)
+  if (day > localDate(req.auth.timezone)) throw httpError(400, 'This day has not come yet', 'FUTURE_DAY')
+  if ((await k('employees').where({ shop_id: sid }).whereIn('id', ids).select('id')).length !== new Set(ids).size) throw httpError(404, 'Employee not found', 'NOT_FOUND')
+  const old = new Map((await k('attendance').where({ shop_id: sid, day }).whereIn('employee_id', ids).forUpdate()).map(a => [a.employee_id, a]))
+  for (const m of marks) {
+    const was = old.get(m.employeeId), works = m.status === 'present' || m.status === 'half_day'
+    const row = { status: m.status, in_time: works ? m.inTime === undefined ? was?.in_time ?? null : m.inTime : null, out_time: works ? m.outTime === undefined ? was?.out_time ?? null : m.outTime : null }
+    if (was && was.status === row.status && was.in_time === row.in_time && was.out_time === row.out_time) continue
+    await k('attendance').insert({ shop_id: sid, employee_id: m.employeeId, day, ...row, marked_by: req.auth.userId, updated_at: k.fn.now() }).onConflict(['shop_id', 'employee_id', 'day']).merge()
+    if (was) await audit(k, { type: 'user', id: req.auth.userId }, 'attendance.change', { shopId: sid, targetType: 'employee', targetId: m.employeeId, meta: { day, from: { status: was.status, in: was.in_time, out: was.out_time }, to: { status: row.status, in: row.in_time, out: row.out_time } } })
+  }
+}
 employees.put('/employees/:id/attendance', h(async (req, res) => {
   await must(req, 'manage_employees')
-  const b = parse(z.object({ day: ymd, status: z.enum(['present', 'absent', 'half_day', 'leave']) }), req.body)
-  if (!(await req.db('employees').where({ shop_id: req.auth.shopId, id: id(req) }).first('id'))) throw httpError(404, 'Employee not found', 'NOT_FOUND')
-  await req.db('attendance').insert({ shop_id: req.auth.shopId, employee_id: id(req), ...b }).onConflict(['shop_id', 'employee_id', 'day']).merge()
+  const { day, ...m } = parse(markBody.extend({ day: ymd }), req.body)
+  await mark(req, day, [{ ...m, employeeId: id(req) }])
+  res.json({ ok: true })
+}))
+employees.get('/attendance', h(async (req, res) => {
+  await must(req, 'manage_employees')
+  const day = req.query.day ? parse(ymd, req.query.day) : localDate(req.auth.timezone), sid = req.auth.shopId
+  const [rows, rules] = await Promise.all([
+    // someone who has left still shows on the days they were marked
+    req.db('employees as e').leftJoin('attendance as a', j => j.on('a.shop_id', 'e.shop_id').andOn('a.employee_id', 'e.id').andOnVal('a.day', day))
+      .where('e.shop_id', sid).where(b => b.where('e.status', 'active').orWhereNotNull('a.id')).where(b => b.whereNull('e.joining_date').orWhere('e.joining_date', '<=', day).orWhereNotNull('a.id'))
+      .orderByRaw('lower(e.name)').select('e.id', 'e.name', 'e.role', 'a.status', 'a.in_time', 'a.out_time'),
+    rulesOf(req),
+  ])
+  res.json({ day, today: localDate(req.auth.timezone), off: offDay(day, rules), employees: rows })
+}))
+employees.put('/attendance', h(async (req, res) => {
+  await must(req, 'manage_employees')
+  const b = parse(z.object({ day: ymd, marks: z.array(markBody.extend({ employeeId: z.number().int().positive() })).min(1).max(500) }), req.body)
+  await mark(req, b.day, b.marks)
+  res.json({ ok: true })
+}))
+employees.get('/attendance/month', h(async (req, res) => {
+  await must(req, 'manage_employees')
+  const k = req.db, sid = req.auth.shopId, month = monthOf(req), today = localDate(req.auth.timezone)
+  const [emps, marks, paid, rules, see] = await Promise.all([
+    k('employees').where({ shop_id: sid }).orderByRaw('lower(name)'), k('attendance').where({ shop_id: sid }).whereBetween('day', monthEnds(month)),
+    k('salary_payments').where({ shop_id: sid, period: month }).groupBy('employee_id').select('employee_id', k.raw('sum(amount)::bigint as n')), rulesOf(req), can(req, 'view_salary')])
+  const by = Object.groupBy(marks, m => m.employee_id)
+  res.json({ month, employees: emps.filter(e => e.status === 'active' || by[e.id]).map(e => {
+    const { due, ...totals } = monthSheet(e, month, by[e.id] ?? [], rules, today)
+    return { id: e.id, name: e.name, role: e.role, ...totals, ...(see && { due, paid: paid.find(p => p.employee_id === e.id)?.n ?? 0 }) }
+  }) })
+}))
+employees.get('/attendance/rules', h(async (req, res) => {
+  await must(req, 'manage_employees')
+  const r = await req.db('automation_rules').where({ shop_id: req.auth.shopId, key: 'attendance' }).first()
+  res.json({ ...await rulesOf(req), reminderHour: r?.enabled ? r.config.hour ?? 11 : null })
+}))
+employees.put('/attendance/rules', h(async (req, res) => {
+  await must(req, 'manage_settings')
+  const b = parse(z.object({ weeklyOff: z.number().int().min(0).max(6).nullable(), paidLeaves: z.number().int().min(0).max(31), reminderHour: z.number().int().min(0).max(23).nullable(),
+    holidays: z.array(z.object({ day: ymd, name: z.string().trim().min(1, 'Enter the holiday name').max(60) })).max(200).refine(l => new Set(l.map(x => x.day)).size === l.length, 'The same day is there twice') }), req.body)
+  const k = req.db, sid = req.auth.shopId!
+  await k('shops').where({ id: sid }).update({ weekly_off: b.weeklyOff, paid_leaves: b.paidLeaves })
+  await k('holidays').where({ shop_id: sid }).del()
+  if (b.holidays.length) await k('holidays').insert(b.holidays.map(x => ({ ...x, shop_id: sid })))
+  await k('automation_rules').insert({ shop_id: sid, key: 'attendance', schedule: `daily ${String(b.reminderHour ?? 11).padStart(2, '0')}:00`, enabled: b.reminderHour !== null, config: JSON.stringify({ hour: b.reminderHour ?? 11 }) }).onConflict(['shop_id', 'key']).merge()
+  await audit(k, { type: 'user', id: req.auth.userId }, 'attendance.rules', { shopId: sid, meta: b })
   res.json({ ok: true })
 }))
 

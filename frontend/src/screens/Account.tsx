@@ -61,7 +61,7 @@ export function Backups() {
   const { t } = useI18n(); const d = useApi('/backups'); const a = useAction()
   const dl = async (id: number) => { try { await download(`/backups/${id}/download`, `infincode-backup-${id}.json.gz`) } catch (e) { toast(errMsg(e), true) } }
   return (
-    <Page title={t('Backup & export')} back="/more" nav={false}>
+    <Page title={t('Backup')} back="/more" nav={false}>
       <p className="mb-4 text-[15px] text-slate-600">{t('A backup is a full copy of your shop data. One is made every night. You can download it any time, even after your subscription ends.')}</p>
       <Btn busy={a.busy} className="mb-4 w-full" onClick={async () => { const r = await a.run(() => post('/backups'), t('Backup created')); if (r) d.reload() }}><Icon n="backup" />{t('Back up now')}</Btn>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
@@ -72,7 +72,7 @@ export function Backups() {
 
 export function Automation() {
   const { t } = useI18n(); const d = useApi('/automation')
-  const names: Record<string, string> = { sales_summary: 'Sales summary (every 3 hours)', low_stock: 'Low stock alert (9 am)', udhaar_reminder: 'Udhaar overdue reminder (10 am)', recurring_expenses: 'Add recurring expenses (6 am)', backup: 'Nightly backup' }
+  const names: Record<string, string> = { sales_summary: 'Sales summary (every 3 hours)', low_stock: 'Low stock alert (9 am)', udhaar_reminder: 'Udhaar overdue reminder (10 am)', attendance: 'Attendance reminder', recurring_expenses: 'Add recurring expenses (6 am)', backup: 'Nightly backup' }
   return (
     <Page title={t('Automation & alerts')} back="/more" nav={false}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}

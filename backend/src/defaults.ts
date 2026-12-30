@@ -4,5 +4,6 @@ export const DEFAULT_RULES = [
   { key: 'low_stock', schedule: 'daily 09:00', enabled: true, config: {} },
   { key: 'udhaar_reminder', schedule: 'daily 10:00', enabled: true, config: { overdueOnly: true } },
   { key: 'recurring_expenses', schedule: 'daily 06:00', enabled: true, config: {} },
+  { key: 'attendance', schedule: 'daily 11:00', enabled: true, config: { hour: 11 } },
   { key: 'backup', schedule: 'daily 23:30', enabled: true, config: {} },
 ]

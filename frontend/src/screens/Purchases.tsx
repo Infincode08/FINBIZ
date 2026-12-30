@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { useKept } from '../lib/kept'
 import { dmy, rs, toPaise, today } from '../lib/money'
-import { Btn, Card, Empty, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, TextBtn, toast, useAction } from '../ui'
+import { Btn, Card, Empty, ExportLink, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, TextBtn, toast, useAction } from '../ui'
 
 const tone = (s: string) => ({ received: 'green', partial: 'amber', cancelled: 'red', draft: 'slate', ordered: 'violet' } as const)[s as 'received'] ?? 'slate'
 export default function Purchases() {
@@ -16,6 +16,7 @@ export default function Purchases() {
   return (
     <Page title={t('Purchases')} back="/more" right={edit ? <HeadBtn icon="add" label="New order" onClick={() => setMake(true)} /> : null}>
       {d.loading && !d.data && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
+      {d.data?.purchases.length > 0 && <ExportLink m="purchases" />}
       {d.data && <Section title="Orders"><Card className="py-0">{d.data.purchases.length === 0 ? <Empty icon="local_shipping" text="No purchase orders yet." /> : d.data.purchases.map((p: any) => <Row key={p.id} onClick={() => setRecv(p)} left={p.supplier_name ?? t('No supplier')} sub={`${p.po_no ?? 'PO'}, ${dmy(p.bill_date)}, ${p.lines.length} ${t('products')}`} right={<><div className="tnum font-semibold">{rs(p.total)}</div><Pill tone={tone(p.status)}><span className="capitalize">{t(p.status)}</span></Pill></>} />)}</Card>
         {edit && <button disabled={a.busy} className="mt-2 flex h-12 items-center gap-2 text-left text-[15px] font-semibold text-brand disabled:opacity-50" onClick={async () => { const r = await a.run(() => post('/purchases/drafts')); if (r) { toast(t('{n} draft orders created for low-stock items', { n: r.drafts.length })); d.reload() } }}><Icon n="playlist_add" />{t('Draft orders for low stock')}</button>}</Section>}
       <Section title="Suppliers" right={edit ? <TextBtn onClick={() => setSheet(true)}>{t('Add supplier')}</TextBtn> : undefined}><Card className="py-0">{sup.data?.suppliers.length ? sup.data.suppliers.map((s: any) => <Row key={s.id} left={s.name} sub={s.mobile} right={s.owed > 0 ? <><div className="tnum font-semibold text-amber-800">{rs(s.owed)}</div><Pill>{t('You owe')}</Pill></> : undefined} />) : <Empty icon="handshake" text="No suppliers yet." />}</Card></Section>

@@ -19,8 +19,8 @@ export default function More() {
   const groups: [string, Item[]][] = [
     ['Sales', [['/bills', 'receipt_long', 'Bills history', true], ['/reports', 'bar_chart', 'Reports', can('view_reports') && on('reports')], ['/offers', 'sell', 'Offers & coupons', can('manage_offers') && on('offers')]]],
     ['Buying and spending', [['/purchases', 'local_shipping', 'Purchases & suppliers', can('manage_purchases') && on('purchases')], ['/expenses', 'payments', 'Expenses', can('manage_expenses') && on('expenses')]]],
-    ['Staff', [['/employees', 'badge', 'Employees & salary', can('manage_employees') && on('employees')], ['/team', 'admin_panel_settings', 'Team & permissions', me?.role === 'owner']]],
-    ['Shop setup', [['/settings', 'storefront', 'Shop settings & GST', can('manage_settings')], ['/printer', 'print', 'Bluetooth printer', true], ['/automation', 'schedule', 'Automation & alerts', can('manage_settings')], ['/backups', 'cloud_download', 'Backup & export', can('export_data') && on('backups')]]],
+    ['Staff', [['/attendance', 'event_available', 'Attendance', can('manage_employees') && on('employees')], ['/employees', 'badge', 'Employees & salary', can('manage_employees') && on('employees')], ['/team', 'admin_panel_settings', 'Team & permissions', me?.role === 'owner']]],
+    ['Shop setup', [['/settings', 'storefront', 'Shop settings & GST', can('manage_settings')], ['/printer', 'print', 'Bluetooth printer', true], ['/automation', 'schedule', 'Automation & alerts', can('manage_settings')], ['/export', 'download', 'Export to CSV', can('export_data')], ['/backups', 'cloud_download', 'Backup', can('export_data') && on('backups')]]],
   ]
   const line = ([to, ic, l, , note]: Item) => <button key={to} onClick={() => nav(to)} className={`${LINE} active:bg-slate-50`}><Tile n={ic} /><span className="flex-1">{t(l)}</span>{note && <span className="text-sm text-slate-500">{note}</span>}<Icon n="chevron_right" className="-mr-1 text-[22px] text-slate-400" /></button>
   return (
