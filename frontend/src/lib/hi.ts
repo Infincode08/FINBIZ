@@ -560,4 +560,12 @@ export const hi: Record<string, string> = {
   'note': 'टिप्पणी',
   'stock': 'स्टॉक',
   'spent on': 'खर्च की तारीख',
+  'Sales by GST rate': 'GST दर के हिसाब से बिक्री',
+  'Sales by HSN': 'HSN के हिसाब से बिक्री',
+  'Taxable value': 'कर योग्य राशि',
+  'Total GST': 'कुल GST',
+  'Not given': 'नहीं दिया',
+  'Returned to suppliers': 'सप्लायर को लौटाया',
+  'Input tax credit': 'इनपुट टैक्स क्रेडिट',
+  'To pay': 'देना है',
 }
