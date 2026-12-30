@@ -45,6 +45,8 @@ export async function up(knex: Knex) {
     end $$`)
   for (const t of ['journal_entries', 'journal_lines']) await knex.raw(`create trigger journal_locked before update or delete on ${t} for each row execute function journal_locked()`)
 
+  await knex.schema.alterTable('stock_movements', t => { t.bigInteger('entry_id') }) // the journal entry that carries it; bills and returns carry their own stock
+  await knex.raw("create index stock_movements_unposted on stock_movements (shop_id) where entry_id is null and coalesce(ref_type, '') not in ('bill', 'return')")
   await knex.schema.createTable('adjustments', t => {
     t.increments('id'); base(t)
     t.string('kind').notNullable(); t.date('day').notNullable(); t.bigInteger('amount').notNullable()
@@ -68,5 +70,6 @@ export async function up(knex: Knex) {
 }
 export async function down(knex: Knex) {
   for (const t of ['year_closings', 'bank_lines', 'adjustments', 'journal_lines', 'journal_entries', 'books']) await knex.schema.dropTable(t)
+  await knex.raw('drop index stock_movements_unposted'); await knex.schema.alterTable('stock_movements', t => { t.dropColumn('entry_id') })
   await knex.raw('drop function journal_balanced()'); await knex.raw('drop function journal_locked()')
 }

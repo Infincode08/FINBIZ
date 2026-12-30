@@ -3,6 +3,7 @@ import { sys } from './db'
 import { sendPush, pushConfigured } from './push'
 import { sendMail } from './mail'
 import { createBackup } from './backup'
+import { sync } from './journal'
 import { rs } from './bill'
 import { localDate } from './util'
 import { offDay } from './attendance'
@@ -92,6 +93,17 @@ export async function expiryReminders(now = new Date()) {
     }
     return sent
   })
+}
+
+/** Brings the accounting books of every shop up to date once a day, each shop on its own: one that fails does not hold back the rest. */
+export async function nightlyBooks(now = new Date()) {
+  const shops = await sys(k => k('books as b').join('shops as s', 's.id', 'b.shop_id').where('s.status', 'active').select('s.id', 's.timezone'))
+  for (const s of shops) {
+    const id = await sys(k => claim(k, 'books', s.id, localDate(s.timezone, now)))
+    if (!id) continue
+    try { while (await sys(k => sync(k, s.id, s.timezone))); await sys(k => finish(k, id, 'done', {})) }
+    catch (e) { console.error('books of shop', s.id, e); await sys(k => finish(k, id, 'failed', { error: String((e as Error).message).slice(0, 300) })) }
+  }
 }
 
 export async function dailyJobs(now = new Date()) {
@@ -184,7 +196,7 @@ export async function appUpdates(now = new Date(), release?: Release | null) {
 
 export async function tick(now = new Date()) {
   await appUpdates(now).catch(e => console.error('app update alert failed', e))
-  await pushPending(); await salesSummary(now); await expiryReminders(now); await dailyJobs(now)
+  await pushPending(); await salesSummary(now); await expiryReminders(now); await dailyJobs(now); await nightlyBooks(now)
 }
 let timer: NodeJS.Timeout | undefined
 export function startScheduler() {

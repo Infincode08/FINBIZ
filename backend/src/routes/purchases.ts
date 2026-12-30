@@ -76,7 +76,7 @@ purchases.post('/purchases/:id/receive', h(async (req, res) => {
     if (r.costPaise !== undefined) l.cost_paise = r.costPaise
     const m = lineMath(r.qty, l.cost_paise, l.gst_rate, p.gst_type, claim)
     taxable += m.taxable; tax += m.tax
-    if (l.item_id) await moveStock(k, { shopId: sid, itemId: l.item_id, change: r.qty, unitCost: m.unit, reason: 'purchase', refType: 'purchase', refId: p.id, userId: req.auth.userId, branchId: p.branch_id })
+    if (l.item_id) await moveStock(k, { shopId: sid, itemId: l.item_id, change: r.qty, unitCost: m.unit, reason: 'purchase', refType: 'purchase', refId: p.id, day: b.receivedOn, userId: req.auth.userId, branchId: p.branch_id })
   }
   const got = taxable + tax
   await k('purchase_receipts').insert({ shop_id: sid, purchase_id: p.id, idempotency_key: b.idempotencyKey, lines: JSON.stringify(b.lines), received_on: b.receivedOn, taxable, ...splitGst(tax, p.inter_state), total: got, itc: claim, branch_id: p.branch_id, created_by: req.auth.userId })
@@ -134,7 +134,7 @@ purchases.post('/purchases/:id/return', h(async (req, res) => {
     if (!l.item_id) continue
     const s = await k('items as i').where({ 'i.shop_id': sid, 'i.id': l.item_id }).first(k.raw(`${stockIn(p.branch_id, any)} as qty`))
     if (s.qty < x.qty) throw httpError(409, `Only ${s.qty} of ${l.name} in stock`, 'INSUFFICIENT_STOCK')
-    await moveStock(k, { shopId: sid, itemId: l.item_id, change: -x.qty, reason: 'purchase_return', refType: 'purchase', refId: p.id, note: b.note, userId: req.auth.userId, branchId: p.branch_id })
+    await moveStock(k, { shopId: sid, itemId: l.item_id, change: -x.qty, reason: 'purchase_return', refType: 'purchase', refId: p.id, day: b.day, note: b.note, userId: req.auth.userId, branchId: p.branch_id })
   }
   const total = taxable + tax
   if (b.refundPaise > p.paid) throw httpError(409, 'The supplier cannot return more than you paid', 'OVERPAYMENT')

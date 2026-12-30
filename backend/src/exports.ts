@@ -4,7 +4,7 @@ import { minutes } from './attendance'
 
 // What every export file holds. Pure, so the offline demo writes exactly the same files as the server.
 type Row = Record<string, any>
-type Cell = string | number | null | undefined
+export type Cell = string | number | null | undefined
 /** heading, value, and the permission someone needs to see that column */
 type Col = [string, (r: Row) => Cell, Permission?]
 export type Section = { key: string; module: Module; title: string; perm?: Permission; cols: Col[] }

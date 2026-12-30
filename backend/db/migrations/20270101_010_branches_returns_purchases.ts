@@ -92,7 +92,7 @@ export async function up(knex: Knex) {
   })
 
   // ---------- what each stock change was worth at cost ----------
-  await knex.schema.alterTable('stock_movements', t => { t.bigInteger('value').notNullable().defaultTo(0) })
+  await knex.schema.alterTable('stock_movements', t => { t.bigInteger('value').notNullable().defaultTo(0); t.date('day') }) // day: when the goods moved, if that was not the day it was entered
   await fillPast(knex)
   await knex.raw('create index stock_movements_ref on stock_movements (shop_id, ref_type, ref_id)')
   await knex.raw('create index stock_movements_day on stock_movements (shop_id, created_at)')
@@ -109,7 +109,7 @@ export async function down(knex: Knex) {
   for (const t of ['monthly_history', 'supplier_payments', 'purchase_returns', 'bill_return_lines', 'bill_returns', 'branch_stock']) await knex.schema.dropTable(t)
   await knex.schema.alterTable('expense_categories', t => { t.dropColumn('kind') })
   await knex.raw('drop index stock_movements_ref'); await knex.raw('drop index stock_movements_day')
-  await knex.schema.alterTable('stock_movements', t => { t.dropColumns('value', 'branch_id') })
+  await knex.schema.alterTable('stock_movements', t => { t.dropColumns('value', 'day', 'branch_id') })
   await knex.schema.alterTable('purchase_receipts', t => { t.dropColumns('received_on', 'taxable', 'cgst', 'sgst', 'igst', 'total', 'itc', 'branch_id') })
   await knex.schema.alterTable('purchase_lines', t => { t.dropColumns('gst_rate', 'returned_qty') })
   await knex.schema.alterTable('purchases', t => { t.dropColumns('gst_type', 'inter_state', 'received_total', 'returned', 'branch_id') })
