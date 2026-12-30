@@ -109,7 +109,7 @@ function Balance() {
       {block('What the shop owes', x.owed, x.totalOwed)}
       {block("Owner's share", x.equity, x.totalEquity)}
       <p className={`mb-3 flex items-center gap-2 rounded-lg p-3 text-[15px] font-medium ${x.equal ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}><Icon n={x.equal ? 'check_circle' : 'error'} />{t(x.equal ? 'Balanced: what you have equals what you owe plus your share.' : 'The balance sheet does not balance. Please tell your CA.')}</p>
-      {(x.checks.stock || x.checks.customers || x.checks.suppliers) && <Card className="mb-4"><p className="mb-1 text-[15px] font-medium text-amber-900">{t('Differences from your stock and udhaar records')}</p>
+      {!!(x.checks.stock || x.checks.customers || x.checks.suppliers) && <Card className="mb-4"><p className="mb-1 text-[15px] font-medium text-amber-900">{t('Differences from your stock and udhaar records')}</p>
         {([['Stock', x.checks.stock], ['Udhaar from customers', x.checks.customers], ['Owed to suppliers', x.checks.suppliers]] as const).filter(c => c[1]).map(([l, v]) => <Sum key={l} l={l} v={typeof v === 'number' ? v : String(JSON.stringify(v))} />)}</Card>}</>}
   </>
 }
