@@ -263,7 +263,9 @@ export async function budgetsOf(k: Knex, sid: number, month: string) {
 books.get('/books/budgets', h(async (req, res) => {
   await see(req)
   const month = parse(z.string().regex(/^\d{4}-\d{2}$/).default(localDate(req.auth.timezone).slice(0, 7)), req.query.month)
-  res.json({ month, rows: await budgetsOf(req.db, req.auth.shopId!, month) })
+  // the owner's monthly plan for the profit & loss page is kept beside the budgets, as `plan:<line>`
+  const plan = await req.db('expense_budgets').where({ shop_id: req.auth.shopId }).where('category', 'like', 'plan:%')
+  res.json({ month, rows: await budgetsOf(req.db, req.auth.shopId!, month), plan: Object.fromEntries(plan.map((p: { category: string; monthly_limit: number }) => [p.category.slice(5), p.monthly_limit])) })
 }))
 books.put('/books/budgets', h(async (req, res) => {
   await keep(req)

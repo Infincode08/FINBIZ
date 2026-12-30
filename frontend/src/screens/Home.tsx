@@ -16,7 +16,7 @@ export default function Home() {
   const x = d.data, trend = x?.insights.find((i: any) => i.kind === 'trend')
   const date = new Date().toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
   const links = ([['/bills', 'receipt_long', 'Bills', true], ['/stock/new', 'add_box', 'Add item', can('edit_stock')], ['/purchases', 'local_shipping', 'Purchases', can('manage_purchases') && on('purchases')], ['/expenses', 'payments', 'Expenses', can('manage_expenses') && on('expenses')],
-    ['/reports', 'bar_chart', 'Reports', can('view_reports') && on('reports')], ['/analysis', 'monitoring', 'Analysis', can('view_reports') && can('see_profit') && on('reports')], ['/books', 'menu_book', 'Accounts', can('view_reports') && can('see_profit') && on('reports')], ['/offers', 'sell', 'Offers', can('manage_offers') && on('offers')], ['/employees', 'badge', 'Employees', can('manage_employees') && on('employees')], ['/printer', 'print', 'Printer', true]] as const).filter(a => a[3])
+    ['/reports', 'bar_chart', 'Reports', can('view_reports') && on('reports')], ['/analysis', 'monitoring', 'Analysis', can('view_reports') && can('see_profit') && on('reports')], ['/pnl', 'finance', 'Profit & loss', can('view_reports') && can('see_profit') && on('reports')], ['/books', 'menu_book', 'Accounts', can('view_reports') && can('see_profit') && on('reports')], ['/offers', 'sell', 'Offers', can('manage_offers') && on('offers')], ['/employees', 'badge', 'Employees', can('manage_employees') && on('employees')], ['/printer', 'print', 'Printer', true]] as const).filter(a => a[3])
   return (
     <Page hero title={me?.shop.name ?? 'INFINCODE'} right={bell}>
       {d.loading && !x && <Spinner />}

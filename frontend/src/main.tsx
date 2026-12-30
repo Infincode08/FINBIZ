@@ -26,6 +26,8 @@ import Expenses from './screens/Expenses'
 import Home from './screens/Home'
 import More from './screens/More'
 import Offers from './screens/Offers'
+import ProfitLoss from './screens/Pnl'
+import Splash from './Splash'
 import Purchases from './screens/Purchases'
 import Reports from './screens/Reports'
 import Settings from './screens/Settings'
@@ -106,7 +108,7 @@ const priv = (el: ReactNode) => <Private>{el}</Private>
 createRoot(document.getElementById('root')!).render(
   <StrictMode><Boundary>
     <I18nProvider><AuthProvider><HashRouter>
-      <Native /><Toaster /><UpdatePrompt />
+      <Splash /><Native /><Toaster /><UpdatePrompt />
       <Routes>
         <Route path="/login" element={<Public><Login /></Public>} /><Route path="/register" element={<Public><Register /></Public>} />
         <Route path="/verify" element={<Public><Verify /></Public>} /><Route path="/forgot" element={<Public><Forgot /></Public>} />
@@ -115,7 +117,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/stock" element={priv(<Stock />)} /><Route path="/stock/new" element={priv(<ItemForm key="new" />)} /><Route path="/stock/import" element={priv(<ImportCsv />)} /><Route path="/stock/labels" element={priv(<Labels />)} /><Route path="/stock/:id" element={priv(<ItemForm />)} />
         <Route path="/customers" element={priv(<Customers />)} /><Route path="/customers/:id" element={priv(<CustomerDetail />)} />
         <Route path="/expenses" element={priv(<Expenses />)} /><Route path="/reports" element={priv(<Reports />)} />
-        <Route path="/analysis" element={priv(<Analysis />)} /><Route path="/books" element={priv(<Books />)} /><Route path="/branches" element={priv(<Branches />)} /><Route path="/history" element={priv(<History />)} />
+        <Route path="/analysis" element={priv(<Analysis />)} /><Route path="/books" element={priv(<Books />)} /><Route path="/pnl" element={priv(<ProfitLoss />)} /><Route path="/branches" element={priv(<Branches />)} /><Route path="/history" element={priv(<History />)} />
         <Route path="/purchases" element={priv(<Purchases />)} /><Route path="/employees" element={priv(<Employees />)} /><Route path="/attendance" element={priv(<Attendance />)} /><Route path="/export" element={priv(<Export />)} /><Route path="/offers" element={priv(<Offers />)} />
         <Route path="/more" element={priv(<More />)} /><Route path="/settings" element={priv(<Settings />)} /><Route path="/team" element={priv(<Team />)} />
         <Route path="/subscription" element={priv(<Subscription />)} /><Route path="/notifications" element={priv(<Notifications />)} />
