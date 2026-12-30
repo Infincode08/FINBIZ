@@ -50,5 +50,19 @@ erDiagram
   platform_admins ||--o{ admin_sessions : ""
   platform_admins ||--o{ payment_requests : "reviews"
   platform_admins ||--o{ subscription_events : "acts"
+  shops ||--o{ branches : "extra locations"
+  branches ||--o{ branch_stock : ""
+  items ||--o{ branch_stock : ""
+  bills ||--o{ bill_returns : "goods taken back"
+  bill_returns ||--|{ bill_return_lines : contains
+  purchases ||--o{ purchase_returns : "sent back"
+  suppliers ||--o{ supplier_payments : ""
+  shops ||--o| books : "accounts opening"
+  shops ||--o{ journal_entries : "double entry"
+  journal_entries ||--|{ journal_lines : "debit = credit"
+  shops ||--o{ adjustments : "accountant entries"
+  shops ||--o{ bank_lines : "statement matching"
+  shops ||--o{ year_closings : ""
+  shops ||--o{ monthly_history : "figures from before the app"
 ```
 Money is stored as integer paise. Dates are `timestamptz`; the shop's timezone decides "today" and subscription expiry.

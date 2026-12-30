@@ -28,7 +28,7 @@ async function needTeamPlan(req: import('express').Request) {
 team.get('/team', roles(), h(async (req, res) => {
   await needTeamPlan(req)
   res.json({ members: await req.db('shop_members as m').join('users as u', 'u.id', 'm.user_id').where('m.shop_id', req.auth.shopId)
-    .select('u.id', 'u.name', 'u.email', 'u.mobile', 'u.status', 'm.role', 'm.active').orderByRaw("case m.role when 'owner' then 0 when 'manager' then 1 else 2 end") })
+    .select('u.id', 'u.name', 'u.email', 'u.mobile', 'u.status', 'm.role', 'm.active', 'm.branch_id').orderByRaw("case m.role when 'owner' then 0 when 'manager' then 1 else 2 end") })
 }))
 
 team.post('/team', roles(), h(async (req, res) => {
@@ -50,9 +50,11 @@ team.post('/team', roles(), h(async (req, res) => {
 
 team.put('/team/:id', roles(), h(async (req, res) => {
   await needTeamPlan(req)
-  const b = parse(z.object({ role: z.enum(['manager', 'cashier', 'staff']).optional(), active: z.boolean().optional() }), req.body), uid = id(req)
+  const b = parse(z.object({ role: z.enum(['manager', 'cashier', 'staff']).optional(), active: z.boolean().optional(), branchId: z.number().int().positive().nullable().optional() }), req.body), uid = id(req)
   if (uid === req.auth.userId) throw httpError(400, 'You cannot change your own access')
-  const [m] = await req.db('shop_members').where({ shop_id: req.auth.shopId, user_id: uid }).whereNot({ role: 'owner' }).update({ ...b }).returning('*')
+  const { branchId, ...rest } = b
+  if (branchId && !await req.db('branches').where({ shop_id: req.auth.shopId, id: branchId, active: true }).first('id')) throw httpError(400, 'Branch not found')
+  const [m] = await req.db('shop_members').where({ shop_id: req.auth.shopId, user_id: uid }).whereNot({ role: 'owner' }).update({ ...rest, ...(branchId !== undefined && { branch_id: branchId }) }).returning('*')
   if (!m) throw httpError(404, 'Team member not found', 'NOT_FOUND')
   if (b.active === false) await sys(k => k('sessions').where({ user_id: uid }).whereNull('revoked_at').update({ revoked_at: k.fn.now() })) // locked out at once
   await audit(req.db, { type: 'user', id: req.auth.userId }, 'team.update', { shopId: req.auth.shopId, targetType: 'user', targetId: uid, meta: b })

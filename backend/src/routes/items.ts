@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { must, can } from '../perm'
 import { moveStock, newQrCode } from '../stock'
 import { audit } from '../guard'
+import { branchOf, hasBranches, myStock, stockIn } from '../branch'
 import { h, httpError, id, like, page, paise, parse } from '../util'
 
 export const items = Router()
@@ -30,6 +31,11 @@ const withMargin = <T extends { price_paise: number; cost_paise: number }>(it: T
   return showCost ? out : { ...out, cost_paise: undefined, profit_paise: undefined, margin_pct: undefined }
 }
 
+/** A cost corrected by hand changes what the stock on the shelf is worth: kept as a movement of 0 pieces. */
+async function newCost(req: Parameters<typeof must>[0], was: { id: number; stock: number; cost_paise: number }, cost?: number) {
+  if (cost !== undefined && cost !== was.cost_paise && was.stock) await moveStock(req.db, { shopId: req.auth.shopId!, itemId: was.id, change: 0, setCost: cost, reason: 'revalue', note: 'Cost price changed', userId: req.auth.userId })
+}
+
 async function checkUnique(req: Parameters<typeof must>[0], b: { sku?: string; barcode?: string; productCode?: string }, exceptId?: number) {
   const k = req.db
   for (const [col, v, label] of [['sku', b.sku, 'SKU'], ['barcode', b.barcode, 'Barcode'], ['product_code', b.productCode, 'Product code']] as const) {
@@ -43,18 +49,19 @@ async function checkUnique(req: Parameters<typeof must>[0], b: { sku?: string; b
 
 items.get('/items', h(async (req, res) => {
   const k = req.db, sid = req.auth.shopId!, { limit, offset } = page(req.query)
+  const S = await myStock(req) // pieces where this person works
   const q = k('items as i').leftJoin('suppliers as s', 's.id', 'i.supplier_id').where({ 'i.shop_id': sid, 'i.active': true })
   if (req.query.q) { const t = String(req.query.q); q.where(b => b.whereILike('i.name', like(t)).orWhere('i.barcode', t).orWhereILike('i.sku', like(t)).orWhereILike('i.product_code', like(t)).orWhere('i.qr_code', t.toUpperCase())) }
   if (req.query.category) q.where('i.category', String(req.query.category))
-  if (req.query.filter === 'low') q.whereRaw('i.stock <= i.low_stock_at and i.stock > 0')
-  if (req.query.filter === 'out') q.where('i.stock', '<=', 0)
-  if (req.query.filter === 'in') q.where('i.stock', '>', 0)
+  if (req.query.filter === 'low') q.whereRaw(`${S} <= i.low_stock_at and ${S} > 0`)
+  if (req.query.filter === 'out') q.whereRaw(`${S} <= 0`)
+  if (req.query.filter === 'in') q.whereRaw(`${S} > 0`)
   const sort = ({ name: 'i.name', stock: 'i.stock', price: 'i.price_paise', updated: 'i.updated_at' } as Record<string, string>)[String(req.query.sort ?? 'name')] ?? 'i.name'
   const [rows, total, summary, categories] = await Promise.all([
-    q.clone().select('i.*', 's.name as supplier_name').orderBy(sort, req.query.dir === 'desc' ? 'desc' : 'asc').orderBy('i.id').limit(limit).offset(offset),
+    q.clone().select('i.*', 's.name as supplier_name', k.raw(`${S} as stock`)).orderBy(sort, req.query.dir === 'desc' ? 'desc' : 'asc').orderBy('i.id').limit(limit).offset(offset),
     q.clone().count<{ n: number }[]>('* as n').first(),
-    k('items').where({ shop_id: sid, active: true }).first(k.raw('count(*)::int as count'), k.raw('coalesce(sum(greatest(stock,0) * cost_paise),0)::bigint as stock_value'),
-      k.raw('count(*) filter (where stock <= low_stock_at and stock > 0)::int as low'), k.raw('count(*) filter (where stock <= 0)::int as out')),
+    k('items as i').where({ 'i.shop_id': sid, 'i.active': true }).first(k.raw('count(*)::int as count'), k.raw(`coalesce(sum(greatest(${S},0) * cost_paise),0)::bigint as stock_value`),
+      k.raw(`count(*) filter (where ${S} <= low_stock_at and ${S} > 0)::int as low`), k.raw(`count(*) filter (where ${S} <= 0)::int as out`)),
     k('items').where({ shop_id: sid, active: true }).whereNotNull('category').distinct('category').orderBy('category'),
   ])
   const showCost = await can(req, 'see_profit')
@@ -68,17 +75,20 @@ items.get('/items/lookup/:code', h(async (req, res) => {
   if (m) code = m[1].toUpperCase()
   else if (/^INFQ/i.test(code)) throw httpError(400, 'This QR code is damaged or not from INFINCODE', 'QR_INVALID')
   if (code.length > 64) throw httpError(400, 'This code is not a product code', 'QR_INVALID')
-  const it = await req.db('items').where({ shop_id: req.auth.shopId, active: true })
+  const it = await req.db('items as i').where({ shop_id: req.auth.shopId, active: true }).select('i.*', req.db.raw(`${await myStock(req)} as stock`))
     .where(b => b.where('qr_code', code.toUpperCase()).orWhere('barcode', code).orWhereRaw('lower(sku) = lower(?)', [code]).orWhereRaw('lower(product_code) = lower(?)', [code])).first()
   if (!it) throw httpError(404, 'No product in your shop matches this code', 'PRODUCT_NOT_FOUND', { scanned: code })
   res.json({ item: withMargin(it, await can(req, 'see_profit')) })
 }))
 
 items.get('/items/:id', h(async (req, res) => {
-  const it = await req.db('items').where({ shop_id: req.auth.shopId, id: id(req) }).first()
+  const k = req.db, sid = req.auth.shopId!, any = await hasBranches(k, sid), here = await branchOf(req)
+  const it = await k('items as i').where({ shop_id: sid, id: id(req) }).first('i.*', k.raw(`${stockIn(here.id, any)} as stock`))
   if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
+  const where = any && !here.pinned ? [{ id: null, name: null, qty: (await k('items as i').where({ shop_id: sid, id: it.id }).first(k.raw(`${stockIn(null, true)} as qty`))).qty },
+    ...await k('branches as b').leftJoin('branch_stock as s', j => j.on('s.shop_id', 'b.shop_id').andOn('s.branch_id', 'b.id').andOnVal('s.item_id', it.id)).where({ 'b.shop_id': sid, 'b.active': true }).orderBy('b.id').select('b.id', 'b.name', k.raw('coalesce(s.qty,0) as qty'))] : undefined
   const moves = await req.db('stock_movements').where({ shop_id: req.auth.shopId, item_id: it.id }).orderBy('id', 'desc').limit(30)
-  res.json({ item: withMargin(it, await can(req, 'see_profit')), movements: moves })
+  res.json({ item: withMargin(it, await can(req, 'see_profit')), movements: moves, branches: where })
 }))
 
 items.post('/items', h(async (req, res) => {
@@ -86,7 +96,7 @@ items.post('/items', h(async (req, res) => {
   const b = parse(createBody, req.body)
   await checkUnique(req, b)
   const [it] = await req.db('items').insert({ ...toRow(b), stock: 0, qr_code: newQrCode(), shop_id: req.auth.shopId }).returning('*')
-  if (b.initialStock) it.stock = await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: b.initialStock, reason: 'initial', userId: req.auth.userId })
+  if (b.initialStock) it.stock = await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: b.initialStock, reason: 'initial', branchId: (await branchOf(req)).id, userId: req.auth.userId })
   res.status(201).json({ item: withMargin(it, await can(req, 'see_profit')) })
 }))
 
@@ -97,19 +107,25 @@ items.put('/items/:id', h(async (req, res) => {
   await checkUnique(req, b, iid)
   const showCost = await can(req, 'see_profit') // someone who cannot see the cost cannot be asked to send it back
   const row = only(toRow(b), f => f === 'costPaise' ? showCost : ['productCode', 'description'].includes(f) ? f in req.body : true)
-  const [it] = await req.db('items').where({ shop_id: req.auth.shopId, id: iid, active: true }).update({ ...row, updated_at: req.db.fn.now() }).returning('*')
-  if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
+  const was = await req.db('items').where({ shop_id: req.auth.shopId, id: iid, active: true }).forUpdate().first()
+  if (!was) throw httpError(404, 'Item not found', 'NOT_FOUND')
+  await newCost(req, was, row.cost_paise as number | undefined)
+  const [it] = await req.db('items').where({ id: iid }).update({ ...row, updated_at: req.db.fn.now() }).returning('*')
+  const seen = ['name', 'price_paise', 'cost_paise', 'gst_rate'].filter(c => String(was[c]) !== String(it[c]))
+  if (seen.length) await audit(req.db, { type: 'user', id: req.auth.userId }, 'item.update', { shopId: req.auth.shopId, targetType: 'item', targetId: iid, meta: { name: it.name, from: Object.fromEntries(seen.map(c => [c, was[c]])), to: Object.fromEntries(seen.map(c => [c, it[c]])) } })
   res.json({ item: withMargin(it, showCost) })
 }))
 
 items.post('/items/:id/adjust', h(async (req, res) => {
   await must(req, 'edit_stock')
-  const b = parse(z.object({ change: z.number().int().refine(v => v !== 0, 'Change cannot be 0').refine(v => Math.abs(v) <= 1e7), note: z.string().trim().min(2, 'Write a reason').max(200) }), req.body)
+  const b = parse(z.object({ change: z.number().int().refine(v => v !== 0, 'Change cannot be 0').refine(v => Math.abs(v) <= 1e7), note: z.string().trim().min(2, 'Write a reason').max(200), kind: z.enum(['adjust', 'count', 'damage', 'theft', 'own_use', 'added']).default('adjust') })
+    .refine(v => !(['damage', 'theft', 'own_use'].includes(v.kind) && v.change > 0), 'This reason only takes stock out').refine(v => !(v.kind === 'added' && v.change < 0), 'This reason only adds stock'), req.body)
   const it = await req.db('items').where({ shop_id: req.auth.shopId, id: id(req), active: true }).forUpdate().first()
   if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
-  if (it.stock + b.change < 0) throw httpError(409, `Only ${it.stock} in stock`, 'INSUFFICIENT_STOCK')
-  const stock = await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: b.change, reason: 'adjust', note: b.note, userId: req.auth.userId })
-  res.json({ stock })
+  const here = await branchOf(req), qty = (await req.db('items as i').where({ shop_id: req.auth.shopId, id: it.id }).first(req.db.raw(`${await myStock(req)} as qty`))).qty
+  if (qty + b.change < 0) throw httpError(409, `Only ${qty} in stock`, 'INSUFFICIENT_STOCK')
+  const stock = await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: b.change, reason: b.kind, note: b.note, userId: req.auth.userId, branchId: here.id })
+  res.json({ stock: here.id || qty !== it.stock ? qty + b.change : stock })
 }))
 
 // Soft delete keeps old bills intact. Items that still have stock need an explicit confirmation.
@@ -118,6 +134,9 @@ items.delete('/items/:id', h(async (req, res) => {
   const it = await req.db('items').where({ shop_id: req.auth.shopId, id: id(req), active: true }).first()
   if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
   if (it.stock > 0 && req.query.confirm !== 'with-stock') throw httpError(409, `${it.name} still has ${it.stock} in stock. Delete anyway?`, 'HAS_STOCK', { stock: it.stock })
+  // Its stock leaves with it, so the stock value in the reports and in the books stays the same number.
+  const parts = await req.db('branch_stock').where({ shop_id: req.auth.shopId, item_id: it.id }).whereNot({ qty: 0 }), main = it.stock - parts.reduce((s, p) => s + p.qty, 0)
+  for (const p of [...parts, { branch_id: null, qty: main }]) if (p.qty) await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: -p.qty, reason: 'count', note: 'Product deleted', userId: req.auth.userId, branchId: p.branch_id })
   await req.db('items').where({ id: it.id }).update({ active: false, updated_at: req.db.fn.now() })
   await audit(req.db, { type: 'user', id: req.auth.userId }, 'item.delete', { shopId: req.auth.shopId, targetType: 'item', targetId: it.id, meta: { name: it.name, stock: it.stock } })
   res.status(204).end()
@@ -161,9 +180,9 @@ items.post('/items/import', h(async (req, res) => {
     if (r.status !== 'new' && r.status !== 'update') continue
     const row = { ...toRow(r.data!), supplier_id: r.data!.supplierId ?? await supplierId(r.data!.supplierName) }
     // Only the columns in the file change: a price list must not reset cost, GST or barcode.
-    if (r.status === 'update') { const raw = b.rows[r.row - 1]; await k('items').where({ shop_id: sid, id: r.existing!.id }).update({ ...only(row, f => (f === 'supplierId' ? raw.supplierId ?? raw.supplierName : raw[f]) !== undefined), updated_at: k.fn.now() }); updated++; continue }
+    if (r.status === 'update') { const raw = b.rows[r.row - 1]; const part = only(row, f => (f === 'supplierId' ? raw.supplierId ?? raw.supplierName : raw[f]) !== undefined); await newCost(req, await k('items').where({ shop_id: sid, id: r.existing!.id }).first(), part.cost_paise as number | undefined); await k('items').where({ shop_id: sid, id: r.existing!.id }).update({ ...part, updated_at: k.fn.now() }); updated++; continue }
     const [it] = await k('items').insert({ ...row, shop_id: sid, stock: 0, qr_code: newQrCode() }).returning('id')
-    if (r.data!.initialStock) await moveStock(k, { shopId: sid, itemId: it.id, change: r.data!.initialStock, reason: 'import', userId: req.auth.userId })
+    if (r.data!.initialStock) await moveStock(k, { shopId: sid, itemId: it.id, change: r.data!.initialStock, reason: 'import', userId: req.auth.userId, branchId: (await branchOf(req)).id })
     created++
   }
   await audit(k, { type: 'user', id: req.auth.userId }, 'items.import', { shopId: sid, meta: { created, updated, skipped: summary.duplicate, errors: summary.error } })
@@ -174,7 +193,7 @@ items.post('/items/import', h(async (req, res) => {
 items.get('/suppliers', h(async (req, res) => {
   const showOwed = await can(req, 'manage_purchases')
   const rows = await req.db('suppliers as s').where('s.shop_id', req.auth.shopId).select('s.*',
-    req.db.raw("(select coalesce(sum(total - paid),0)::bigint from purchases p where p.shop_id = s.shop_id and p.supplier_id = s.id and p.status in ('received','partial')) as owed"),
+    req.db.raw("(select coalesce(sum(received_total - returned - paid),0)::bigint from purchases p where p.shop_id = s.shop_id and p.supplier_id = s.id) - (select coalesce(sum(amount),0)::bigint from supplier_payments x where x.shop_id = s.shop_id and x.supplier_id = s.id and x.purchase_id is null) as owed"),
     req.db.raw('(select max(bill_date) from purchases p where p.shop_id = s.shop_id and p.supplier_id = s.id) as last_purchase')).orderBy('name')
   res.json({ suppliers: showOwed ? rows : rows.map(({ owed, last_purchase, ...s }) => s) })
 }))

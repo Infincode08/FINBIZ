@@ -4,6 +4,9 @@ import { can, must } from '../perm'
 import { saveUpload } from '../storage'
 import { csv, rupees } from '../csv'
 import { ensureCategory } from '../categories'
+import { audit } from '../guard'
+import { branchOf, onBranch, viewBranch } from '../branch'
+import { openDay } from '../books-lock'
 import { h, httpError, id, like, localDate, paise, parse, ymd } from '../util'
 import type { Request } from 'express'
 
@@ -15,8 +18,9 @@ expenses.get('/expense-categories', h(async (req, res) => {
 }))
 expenses.post('/expense-categories', h(async (req, res) => {
   await must(req, 'manage_expenses')
-  const { name } = parse(z.object({ name: z.string().trim().min(1, 'Enter a category name').max(60) }), req.body)
+  const { name, kind } = parse(z.object({ name: z.string().trim().min(1, 'Enter a category name').max(60), kind: z.enum(['direct', 'operating', 'interest', 'tax']).optional() }), req.body)
   const cid = await ensureCategory(req.db, req.auth.shopId!, name)
+  if (kind) await req.db('expense_categories').where({ shop_id: req.auth.shopId, id: cid }).update({ kind })
   res.status(201).json({ category: await req.db('expense_categories').where({ id: cid }).first() })
 }))
 expenses.delete('/expense-categories/:id', h(async (req, res) => {
@@ -32,7 +36,7 @@ async function filtered(req: Request) {
   const tz = req.auth.timezone, today = localDate(tz)
   const from = String(req.query.from || today.slice(0, 8) + '01'), to = String(req.query.to || today)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw httpError(400, 'Dates must be YYYY-MM-DD')
-  const q = req.db('expenses as e').leftJoin('expense_categories as c', 'c.id', 'e.category_id').where('e.shop_id', req.auth.shopId).whereBetween('e.spent_on', [from, to])
+  const q = req.db('expenses as e').leftJoin('expense_categories as c', 'c.id', 'e.category_id').where('e.shop_id', req.auth.shopId).whereBetween('e.spent_on', [from, to]).modify(onBranch(await viewBranch(req), 'e.branch_id'))
   if (req.query.q) q.where(b => b.whereILike('e.title', like(req.query.q)).orWhereILike('e.notes', like(req.query.q)))
   if (req.query.categoryId) q.where('e.category_id', Number(req.query.categoryId))
   if (req.query.mode) q.where('e.mode', String(req.query.mode))
@@ -61,7 +65,7 @@ expenses.get('/expenses/export.csv', h(async (req, res) => {
   const { q } = await filtered(req)
   const rows = await q.select('e.*', req.db.raw("coalesce(c.name, e.category, '') as category_name")).orderBy('e.spent_on')
   res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="expenses.csv"')
-  res.send(csv([['Date', 'Category', 'Description', 'Amount (INR)', 'Payment method', 'Notes'], ...rows.map(r => [r.spent_on, r.category_name, r.title, rupees(r.amount), r.mode, r.notes])]))
+  res.send(csv([['Date', 'Category', 'Description', 'Amount (INR)', 'Payment method', 'Notes'], ...rows.map((r: Record<string, any>) => [r.spent_on, r.category_name, r.title, rupees(r.amount), r.mode, r.notes])]))
 }))
 
 async function categoryId(req: Request, b: { categoryId?: number; categoryName?: string }) {
@@ -80,21 +84,30 @@ const body = z.object({ categoryId: z.number().int().positive().optional(), cate
 expenses.post('/expenses', h(async (req, res) => {
   await must(req, 'manage_expenses')
   const b = parse(body, req.body)
+  await openDay(req, b.spentOn)
   const cid = await categoryId(req, b)
-  const [e] = await req.db('expenses').insert({ shop_id: req.auth.shopId, category: 'custom', category_id: cid, title: b.title, amount: b.amountPaise, mode: b.mode, spent_on: b.spentOn, notes: b.notes, attachment_file_id: b.attachmentFileId, created_by: req.auth.userId }).returning('*')
+  const [e] = await req.db('expenses').insert({ shop_id: req.auth.shopId, category: 'custom', category_id: cid, title: b.title, amount: b.amountPaise, mode: b.mode, spent_on: b.spentOn, notes: b.notes, attachment_file_id: b.attachmentFileId, branch_id: (await branchOf(req)).id, created_by: req.auth.userId }).returning('*')
   res.status(201).json({ expense: e })
 }))
+/** What the edit history keeps of an expense. */
+const brief = (e: Record<string, unknown>) => ({ title: e.title, amount: e.amount, mode: e.mode, day: e.spent_on, categoryId: e.category_id })
 expenses.put('/expenses/:id', h(async (req, res) => {
   await must(req, 'manage_expenses')
   const b = parse(body, req.body), cid = await categoryId(req, b)
-  const [e] = await req.db('expenses').where({ shop_id: req.auth.shopId, id: id(req) }).update({ category_id: cid, title: b.title, amount: b.amountPaise, mode: b.mode, spent_on: b.spentOn, notes: b.notes, attachment_file_id: b.attachmentFileId, updated_at: req.db.fn.now() }).returning('*')
-  if (!e) throw httpError(404, 'Expense not found', 'NOT_FOUND')
+  const was = await req.db('expenses').where({ shop_id: req.auth.shopId, id: id(req) }).whereNull('salary_payment_id').forUpdate().first()
+  if (!was) throw httpError(404, 'Expense not found, or it is a salary payment (cancel it from Employees)', 'NOT_FOUND')
+  await openDay(req, was.spent_on, b.spentOn)
+  const [e] = await req.db('expenses').where({ id: was.id }).update({ category_id: cid, title: b.title, amount: b.amountPaise, mode: b.mode, spent_on: b.spentOn, notes: b.notes, attachment_file_id: b.attachmentFileId, updated_at: req.db.fn.now() }).returning('*')
+  await audit(req.db, { type: 'user', id: req.auth.userId }, 'expense.update', { shopId: req.auth.shopId, targetType: 'expense', targetId: was.id, meta: { from: brief(was), to: brief(e) } })
   res.json({ expense: e })
 }))
 expenses.delete('/expenses/:id', h(async (req, res) => {
   await must(req, 'manage_expenses')
-  const n = await req.db('expenses').where({ shop_id: req.auth.shopId, id: id(req) }).whereNull('salary_payment_id').del()
-  if (!n) throw httpError(404, 'Expense not found, or it is a salary payment (cancel it from Employees)', 'NOT_FOUND')
+  const was = await req.db('expenses').where({ shop_id: req.auth.shopId, id: id(req) }).whereNull('salary_payment_id').forUpdate().first()
+  if (!was) throw httpError(404, 'Expense not found, or it is a salary payment (cancel it from Employees)', 'NOT_FOUND')
+  await openDay(req, was.spent_on)
+  await req.db('expenses').where({ id: was.id }).del()
+  await audit(req.db, { type: 'user', id: req.auth.userId }, 'expense.delete', { shopId: req.auth.shopId, targetType: 'expense', targetId: was.id, meta: { from: brief(was) } })
   res.status(204).end()
 }))
 expenses.post('/expenses/attachment', raw({ type: '*/*', limit: '6mb' }), h(async (req, res) => {

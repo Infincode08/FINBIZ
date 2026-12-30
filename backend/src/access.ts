@@ -27,7 +27,7 @@ export function shopAccess(s: { shop_status: string; sub_expires_at: Date | stri
 const MODULE_OF: [RegExp, Module][] = [
   [/^\/(bills|drafts)\b/, 'billing'], [/^\/(items|stock|categories)\b/, 'inventory'], [/^\/(customers|khata|payments)\b/, 'customers'],
   [/^\/expenses\b/, 'expenses'], [/^\/(purchases|suppliers)\b/, 'purchases'], [/^\/offers\b/, 'offers'], [/^\/(employees|attendance)\b/, 'employees'],
-  [/^\/reports\b/, 'reports'], [/^\/whatsapp\b/, 'whatsapp'], [/^\/tokens\b/, 'tokens'], [/^\/qr\b/, 'qr'], [/^\/backups\b/, 'backups'],
+  [/^\/(reports|analysis|books|advice)\b/, 'reports'], [/^\/whatsapp\b/, 'whatsapp'], [/^\/tokens\b/, 'tokens'], [/^\/qr\b/, 'qr'], [/^\/backups\b/, 'backups'],
 ]
 export const moduleOf = (path: string) => MODULE_OF.find(([re]) => re.test(path))?.[1]
 export const moduleOn = (modules: Record<string, boolean> | null, m: Module) => modules?.[m] !== false

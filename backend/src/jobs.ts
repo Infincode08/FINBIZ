@@ -3,8 +3,10 @@ import { sys } from './db'
 import { sendPush, pushConfigured } from './push'
 import { sendMail } from './mail'
 import { createBackup } from './backup'
+import { sync } from './journal'
 import { rs } from './bill'
 import { localDate } from './util'
+import { offDay } from './attendance'
 import { notifyShop } from './notify'
 import { latestRelease, type Release } from './release'
 import type { Knex } from 'knex'
@@ -93,6 +95,17 @@ export async function expiryReminders(now = new Date()) {
   })
 }
 
+/** Brings the accounting books of every shop up to date once a day, each shop on its own: one that fails does not hold back the rest. */
+export async function nightlyBooks(now = new Date()) {
+  const shops = await sys(k => k('books as b').join('shops as s', 's.id', 'b.shop_id').where('s.status', 'active').select('s.id', 's.timezone'))
+  for (const s of shops) {
+    const id = await sys(k => claim(k, 'books', s.id, localDate(s.timezone, now)))
+    if (!id) continue
+    try { while (await sys(k => sync(k, s.id, s.timezone))); await sys(k => finish(k, id, 'done', {})) }
+    catch (e) { console.error('books of shop', s.id, e); await sys(k => finish(k, id, 'failed', { error: String((e as Error).message).slice(0, 300) })) }
+  }
+}
+
 export async function dailyJobs(now = new Date()) {
   return sys(async k => {
     for (const s of await k('shops').where({ status: 'active' }).select('id', 'name', 'timezone', 'sub_expires_at')) {
@@ -121,8 +134,20 @@ export async function dailyJobs(now = new Date()) {
       if (live && h >= 10 && (await ruleOn(k, s.id, 'udhaar_reminder'))) {
         const id = await claim(k, 'udhaar_reminder', s.id, day)
         if (id) {
-          const od = await k('bills').where({ shop_id: s.id, status: 'active' }).whereRaw('total > amount_paid').whereRaw("coalesce(due_date, (created_at at time zone ?)::date + 30) < ?::date", [s.timezone, day]).first(k.raw('count(distinct customer_id)::int as n'), k.raw('coalesce(sum(total - amount_paid),0)::bigint as amt'))
+          const od = await k('bills').where({ shop_id: s.id, status: 'active' }).whereRaw('total - returned > amount_paid').whereRaw("coalesce(due_date, (created_at at time zone ?)::date + 30) < ?::date", [s.timezone, day]).first(k.raw('count(distinct customer_id)::int as n'), k.raw('coalesce(sum(total - returned - amount_paid),0)::bigint as amt'))
           await finish(k, id, 'done', { customers: od.n, push: od.n ? await notify(k, s.id, 'udhaar', 'Udhaar overdue', `${od.n} customer${od.n > 1 ? 's owe' : ' owes'} ${rs(od.amt)} past the due date.`) : 'none' })
+        }
+      }
+      const att = live && await k('automation_rules').where({ shop_id: s.id, key: 'attendance', enabled: true }).first('config')
+      if (att && h >= (att.config.hour ?? 11)) {
+        const id = await claim(k, 'attendance', s.id, day)
+        if (id) {
+          const rules = await k('shops').where({ id: s.id }).first('weekly_off'), holidays = await k('holidays').where({ shop_id: s.id, day }).select('day', 'name')
+          // Only shops that use attendance (marked in the last 30 days) are reminded, and never on their day off.
+          const used = await k('attendance').where({ shop_id: s.id }).where('day', '>', k.raw('?::date - 30', [day])).first('id')
+          const left = used && !offDay(day, { weeklyOff: rules.weekly_off, paidLeaves: 0, holidays })
+            ? await k('employees as e').where({ 'e.shop_id': s.id, 'e.status': 'active' }).where(b => b.whereNull('e.joining_date').orWhere('e.joining_date', '<=', day)).whereNotExists(k('attendance as a').whereRaw('a.shop_id = e.shop_id and a.employee_id = e.id').where('a.day', day)).first(k.raw('count(*)::int as n')) : { n: 0 }
+          await finish(k, id, 'done', { unmarked: left.n, push: left.n ? await notify(k, s.id, 'attendance', 'Attendance not marked', `Today's attendance is not marked for ${left.n} employee${left.n > 1 ? 's' : ''}.`) : 'none' })
         }
       }
       if (h >= 23 && (await ruleOn(k, s.id, 'backup'))) {
@@ -171,7 +196,7 @@ export async function appUpdates(now = new Date(), release?: Release | null) {
 
 export async function tick(now = new Date()) {
   await appUpdates(now).catch(e => console.error('app update alert failed', e))
-  await pushPending(); await salesSummary(now); await expiryReminders(now); await dailyJobs(now)
+  await pushPending(); await salesSummary(now); await expiryReminders(now); await dailyJobs(now); await nightlyBooks(now)
 }
 let timer: NodeJS.Timeout | undefined
 export function startScheduler() {

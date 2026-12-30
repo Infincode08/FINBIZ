@@ -194,6 +194,7 @@ times: |baar
 repeat: again once pardon रिपीट अगेन|phir fir firse phirse dobara dubara dohrao wapas vapas
 send: भेज sending|bhejo bhej bhejna bhejdo bhejde bhejiye bhejwao bhejdijiye
 remind: reminder reminders रिमाइंडर|tagada takaza tagaada yaad
+focus: focus priority priorities फोकस|dhyan dhyaan ध्यान प्राथमिकता
 advice: advise suggest suggestion suggestions recommend recommendation idea ideas tip tips plan strategy better improve सजेस्ट एडवाइस आइडिया प्लान|salah salaah sujhav behtar sudhar sudhaar tareeka tarika upay
 grow: growth grow expand boost ग्रो|badhana badhaana badhaun badhaoon badhane badhao badhani badhna badhega बढ़ाना बढ़ाऊँ बढ़ाने बढ़ाओ बढ़ना बढ़ाएँ बढ़ेगा badhayen badhaye बढ़ाएं बढ़ाए
 future: next upcoming ahead फ्यूचर|aage aagey bhavishya agle agla agli

@@ -19,8 +19,10 @@ export function receiptText(d: BillDetail, w = 32): string[] {
   if (b.cgst) out.push(two('CGST', rs(b.cgst)), two('SGST', rs(b.sgst)))
   if (b.igst) out.push(two('IGST', rs(b.igst)))
   if (b.round_off) out.push(two('Round off', rs(b.round_off)))
-  out.push(two('TOTAL', rs(b.total)), two('Paid', rs(b.amount_paid)))
-  if (b.total > b.amount_paid) out.push(two('Due', rs(b.total - b.amount_paid)))
+  out.push(two('TOTAL', rs(b.total)))
+  if (b.returned) out.push(two('Returned', '-' + rs(b.returned)))
+  out.push(two('Paid', rs(b.amount_paid)))
+  if (b.total - (b.returned ?? 0) > b.amount_paid) out.push(two('Due', rs(b.total - (b.returned ?? 0) - b.amount_paid)))
   out.push(rule, c(s.bill_footer || 'Thank you! Visit again'))
   if (b.status === 'cancelled') out.unshift(c('*** CANCELLED ***'))
   return out

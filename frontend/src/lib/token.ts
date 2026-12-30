@@ -23,3 +23,6 @@ export const token = {
   set(t: string) { mem = t; if (isNative) { localStorage.setItem(COPY, t); queue(async () => (await store()).setItem(KEY, t)) } else localStorage.setItem(KEY, t) },
   clear() { stopAlerts(); mem = null; localStorage.removeItem(KEY); localStorage.removeItem(COPY); if (isNative) queue(async () => (await store()).removeItem(KEY)) },
 }
+
+/** The branch this phone is set to work in; empty is the main shop. */
+export const BRANCH_KEY = 'inf.branch'

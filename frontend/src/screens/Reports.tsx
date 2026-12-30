@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { download, useApi } from '../lib/api'
+import { useNavigate } from 'react-router-dom'
+import { useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { daysAgo, dmy, rs, today } from '../lib/money'
-import { Bars, Card, Empty, errMsg, Failed, Field, GstOff, HeadBtn, Page, Row, Section, Spinner, Sum, Tabs, toast } from '../ui'
+import { Bars, Card, Empty, Failed, Field, GstOff, HeadBtn, Page, Row, Section, Spinner, Sum, Tabs } from '../ui'
 
 export default function Reports() {
-  const { t } = useI18n(); const { can } = useAuth()
+  const { t } = useI18n(); const { can } = useAuth(); const nav = useNavigate()
   const [k, setK] = useState('7'), [from, setFrom] = useState(daysAgo(30)), [to, setTo] = useState(today())
   const r = k === '0' ? [today(), today()] : k === '7' ? [daysAgo(6), today()] : k === 'm' ? [today().slice(0, 8) + '01', today()] : [from, to]
   const ok = can('view_reports') && can('see_profit')
@@ -14,7 +15,7 @@ export default function Reports() {
   if (!ok) return <Page title={t('Reports')} back="/more"><Empty icon="lock" text="Reports are only for the owner and people the owner allows." /></Page>
   const x = d.data
   return (
-    <Page title={t('Reports')} back="/more" right={can('export_data') ? <HeadBtn icon="download" label="Export" onClick={() => download(`/reports/sales.csv?from=${r[0]}&to=${r[1]}`, 'sales.csv').catch(e => toast(errMsg(e), true))} /> : null}
+    <Page title={t('Reports')} back="/more" right={can('export_data') ? <HeadBtn icon="download" label="Export" onClick={() => nav(`/export?from=${r[0]}&to=${r[1]}`)} /> : null}
       tools={<Tabs value={k} onChange={setK} items={[['0', 'Today'], ['7', 'Last 7 days'], ['m', 'This month'], ['c', 'Custom']]} />}>
       {k === 'c' && <Card className="mb-6"><div className="-mb-4 grid grid-cols-2 gap-3"><Field label="From" type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} /><Field label="To" type="date" value={to} max={today()} onChange={e => setTo(e.target.value)} /></div></Card>}
       {d.loading && !x && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}

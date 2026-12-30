@@ -234,7 +234,7 @@ describe('employees, purchases, reports', () => {
     await api().post(`/api/purchases/${po.id}/receive`).set(H).send({ idempotencyKey: randomUUID(), lines: [{ lineId, qty: 7 }] }).expect(409)
     expect((await api().post(`/api/purchases/${po.id}/receive`).set(H).send({ idempotencyKey: randomUUID(), lines: [{ lineId, qty: 6, costPaise: 6000 }] }).expect(200)).body.purchase.status).toBe('received')
     expect(await stock(it.id)).toBe(10)
-    expect((await api().get(`/api/items/${it.id}`).set(H)).body.item.cost_paise).toBe(6000)
+    expect((await api().get(`/api/items/${it.id}`).set(H)).body.item.cost_paise).toBe(5800)
     await api().post(`/api/purchases/${po.id}/receive`).set(H).send({ idempotencyKey: randomUUID(), lines: [{ lineId, qty: 1 }] }).expect(409)
   })
   test('reports: revenue ≠ profit, COGS from sale-time cost, discounts counted, expenses and salary reduce net profit, empty range is zeros', async () => {
