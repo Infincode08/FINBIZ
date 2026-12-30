@@ -83,7 +83,7 @@ const when = (r: ReturnType<typeof dates>, c: Ctx) => {
 // ---- shared rows ----
 const billRow = (b: any, c: Ctx, name = true) => ({
   title: name ? b.customer_name || 'Walk-in customer' : b.bill_no, sub: `${name ? b.bill_no + ', ' : ''}${day(b.created_at, c)}`, paise: b.total, link: `/bills/${b.id}`,
-  tone: b.status === 'cancelled' ? undefined : b.total > b.amount_paid ? 'red' as const : 'green' as const,
+  tone: b.status === 'cancelled' ? undefined : b.total - (b.returned ?? 0) > b.amount_paid ? 'red' as const : 'green' as const,
 })
 const pick = (v: string | null | undefined, allowed: string[], fallback: string) => (v && allowed.includes(v) ? v : fallback)
 
@@ -141,7 +141,7 @@ async function profile(s: Step, c: Ctx): Promise<Answer> {
 }
 /** What is left of this month's salary. Only a monthly salary has a fixed amount. */
 export const owedSalary = (e: any, payments: any[], today: string) => (e.salary_paise && e.salary_type === 'monthly' ? Math.max(e.salary_paise - payments.filter(p => p.period === today.slice(0, 7)).reduce((t, p) => t + p.amount, 0), 0) : undefined)
-const purchaseRow = (p: any, c: Ctx, name = true) => ({ title: name ? p.supplier_name || 'Supplier' : p.supplier_bill_no || `#${p.id}`, sub: day(p.bill_date ?? p.created_at, c), paise: p.total, tone: p.status !== 'cancelled' && p.total > p.paid ? 'red' as const : undefined })
+const purchaseRow = (p: any, c: Ctx, name = true) => ({ title: name ? p.supplier_name || 'Supplier' : p.supplier_bill_no || `#${p.id}`, sub: day(p.bill_date ?? p.created_at, c), paise: p.total, tone: p.status !== 'cancelled' && p.total - (p.returned ?? 0) > p.paid ? 'red' as const : undefined })
 
 /** "Cash ₹500, UPI ₹200." from payment rows, which may have one mode more than once. */
 const byMode = (l: { mode: string; total: number }[]) => { const m = new Map<string, number>(); for (const r of l) m.set(r.mode, (m.get(r.mode) ?? 0) + r.total); return m.size ? [...m].map(([k, v]) => `${MODE_NAME[k] ?? k} ${rs(v)}`).join(', ') + '.' : '' }
@@ -240,7 +240,7 @@ const run: Record<Step['tool'], (s: Step, c: Ctx) => Promise<Answer>> = {
     const hits = bills.filter((b: any) => b.bill_no.toLowerCase() === raw.toLowerCase() || b.bill_no.replace(/^.*?0*(\d+)$/, '$1') === raw.replace(/^0+/, ''))
     if (!hits.length) throw new NotFound(raw)
     if (hits.length > 1) return { say: tri(c.lang, `${hits.length} bills match ${raw}.`, `${raw} से ${hits.length} बिल मिले।`, `${raw} se ${hits.length} bill mile.`), card: { title: 'Bills', link: '/bills', stats: [], rows: hits.slice(0, 10).map((b: any) => billRow(b, c)) } }
-    const { bill: b, lines } = await c.get(`/bills/${hits[0].id}`), due = b.status === 'cancelled' ? 0 : b.total - b.amount_paid
+    const { bill: b, lines } = await c.get(`/bills/${hits[0].id}`), due = b.status === 'cancelled' ? 0 : b.total - (b.returned ?? 0) - b.amount_paid
     return { focus: b.customer_id ? { kind: 'customer', id: b.customer_id } : undefined, say: b.status === 'cancelled' ? tri(c.lang, `Bill ${b.bill_no} was cancelled.`, `बिल ${b.bill_no} रद्द है।`, `Bill ${b.bill_no} cancel hai.`)
       : tri(c.lang, `Bill ${b.bill_no}: ${rs(b.total)}, ${due > 0 ? `${rs(due)} due` : 'fully paid'}.`, `बिल ${b.bill_no}: ${rs(b.total)}, ${due > 0 ? `${rs(due)} बाकी` : 'पूरा भुगतान हो गया'}।`, `Bill ${b.bill_no}: ${rs(b.total)}, ${due > 0 ? `${rs(due)} baaki` : 'poora paid'}.`),
     card: { title: 'Bill', name: b.bill_no, link: `/bills/${b.id}`, stats: [{ label: 'Total', paise: b.total }, { label: 'Due', paise: due, tone: due > 0 ? 'red' : 'green' }, { label: 'Customer', text: b.customer_name || '-' }, { label: 'Date', text: day(b.created_at, c) }], rows: lines.map((l: any) => ({ title: l.name, sub: `× ${l.qty}`, paise: l.total_paise ?? l.taxable_paise })) } }

@@ -6,6 +6,8 @@ import { saveUpload } from '../storage'
 import { audit } from '../guard'
 import { h, httpError, inRange, localDate, mobile, parse, email } from '../util'
 import { billNo } from '../bill'
+import { salesIn } from '../sales'
+import { onBranch, viewBranch } from '../branch'
 
 export const shop = Router()
 const GSTIN = /^(\d{2})[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
@@ -50,16 +52,16 @@ shop.post('/shop/logo', roles(), raw({ type: '*/*', limit: '6mb' }), h(async (re
 shop.get('/dashboard', h(async (req, res) => {
   const k = req.db, sid = req.auth.shopId!, tz = req.auth.timezone, today = localDate(tz)
   const day = { from: today, to: today, tz }
-  const weekAgo = localDate(tz, new Date(Date.now() - 6 * 86400000)), twoWeeks = localDate(tz, new Date(Date.now() - 13 * 86400000)), lastWeekEnd = localDate(tz, new Date(Date.now() - 7 * 86400000))
-  const sales = (r: typeof day) => k('bills').where({ shop_id: sid, status: 'active' }).where(inRange(k, 'created_at', r))
-    .first(k.raw('coalesce(sum(total),0)::bigint as sales'), k.raw('coalesce(sum(profit),0)::bigint as profit'), k.raw('count(*)::int as bills'))
+  const weekAgo = localDate(tz, new Date(Date.now() - 6 * 86400000)), twoWeeks = localDate(tz, new Date(Date.now() - 13 * 86400000)), lastWeekEnd = localDate(tz, new Date(Date.now() - 7 * 86400000)), view = await viewBranch(req)
+  const sales = (r: typeof day) => salesIn(k, sid, r, view)
+    .first(k.raw('coalesce(sum(total),0)::bigint as sales'), k.raw('coalesce(sum(profit),0)::bigint as profit'), k.raw('coalesce(sum(n),0)::int as bills'))
   const [t, week, lastWeek, received, udhaar, expenses, low, recent] = await Promise.all([
     sales(day), sales({ from: weekAgo, to: today, tz }), sales({ from: twoWeeks, to: lastWeekEnd, tz }),
-    k('payments').where({ shop_id: sid }).where(inRange(k, 'received_at', day)).select('mode', k.raw('sum(amount)::bigint as total')).groupBy('mode'),
+    k('payments').where({ shop_id: sid }).whereNot({ kind: 'writeoff' }).where(inRange(k, 'received_at', day)).select('mode', k.raw('sum(amount)::bigint as total')).groupBy('mode'),
     k('khata_entries').where({ shop_id: sid }).first(k.raw('coalesce(sum(amount),0)::bigint as due')),
-    k('expenses').where({ shop_id: sid, spent_on: today }).first(k.raw('coalesce(sum(amount),0)::bigint as total')),
+    k('expenses').where({ shop_id: sid, spent_on: today }).modify(onBranch(view)).first(k.raw('coalesce(sum(amount),0)::bigint as total')),
     k('items').where({ shop_id: sid, active: true }).whereRaw('stock <= low_stock_at').first(k.raw('count(*)::int as n')),
-    k('bills').where({ shop_id: sid }).orderBy('created_at', 'desc').limit(5).select('id', 'bill_no', 'customer_name', 'total', 'pay_mode', 'payment_status', 'status', 'created_at'),
+    k('bills').where({ shop_id: sid }).modify(onBranch(view)).orderBy('created_at', 'desc').limit(5).select('id', 'bill_no', 'customer_name', 'total', 'pay_mode', 'payment_status', 'status', 'created_at'),
   ])
   const showProfit = await can(req, 'see_profit'), showExpenses = await can(req, 'manage_expenses')
   const insights = []

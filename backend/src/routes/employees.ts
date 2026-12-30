@@ -4,6 +4,8 @@ import { can, must } from '../perm'
 import { audit } from '../guard'
 import { ensureCategory } from '../categories'
 import { monthSheet, offDay, type Rules } from '../attendance'
+import { branchOf, onBranch, viewBranch } from '../branch'
+import { openDay } from '../books-lock'
 import { h, httpError, id, like, localDate, mobile, paise, parse, ymd } from '../util'
 
 export const employees = Router()
@@ -14,24 +16,33 @@ const hideSalary = <T extends object>(see: boolean, e: T) => see ? e : { ...e, s
 
 employees.get('/employees', h(async (req, res) => {
   await must(req, 'manage_employees')
-  const k = req.db, q = k('employees as e').where('e.shop_id', req.auth.shopId)
+  const k = req.db, q = k('employees as e').where('e.shop_id', req.auth.shopId).modify(onBranch(await viewBranch(req), 'e.branch_id'))
   if (req.query.status) q.where('e.status', String(req.query.status))
   if (req.query.role) q.where('e.role', String(req.query.role))
   if (req.query.q) q.where(b => b.whereILike('e.name', like(req.query.q)).orWhere('e.mobile', 'like', like(req.query.q)))
   const rows = await q.select('e.*', k.raw('(select coalesce(sum(amount),0)::bigint from salary_payments p where p.shop_id = e.shop_id and p.employee_id = e.id) as total_paid')).orderBy('e.status').orderByRaw('lower(e.name)')
   const see = await can(req, 'view_salary')
-  res.json({ employees: rows.map(r => hideSalary(see, r)), active: rows.filter(r => r.status === 'active').length })
+  res.json({ employees: rows.map((r: { status: string }) => hideSalary(see, r)), active: rows.filter((r: { status: string }) => r.status === 'active').length })
 }))
 
 const body = z.object({
   name: z.string().trim().min(1, 'Enter the name').max(80), mobile: mobile.optional(), address: z.string().trim().max(300).optional(), role: z.enum(ROLES).default('staff'),
   joiningDate: ymd.optional(), salaryPaise: paise.default(0), salaryType: z.enum(['monthly', 'daily', 'hourly']).default('monthly'), status: z.enum(['active', 'inactive']).default('active'), notes: z.string().max(500).optional(),
+  branchId: z.number().int().positive().nullable().optional(),
 })
 const row = (b: z.infer<typeof body>) => ({ name: b.name, mobile: b.mobile, address: b.address, role: b.role, joining_date: b.joiningDate, salary_paise: b.salaryPaise, salary_type: b.salaryType, status: b.status, notes: b.notes })
+/** The branch asked for, if it is this shop's; otherwise where the person adding works. */
+async function branchCol(req: Request, asked?: number | null) {
+  const here = await branchOf(req)
+  if (here.pinned || asked === undefined) return here.id
+  if (asked && !await req.db('branches').where({ shop_id: req.auth.shopId, id: asked }).first('id')) throw httpError(400, 'Branch not found')
+  return asked
+}
 
 employees.post('/employees', h(async (req, res) => {
   await must(req, 'manage_employees')
-  const [e] = await req.db('employees').insert({ ...row(parse(body, req.body)), shop_id: req.auth.shopId }).returning('*')
+  const b = parse(body, req.body)
+  const [e] = await req.db('employees').insert({ ...row(b), branch_id: await branchCol(req, b.branchId), shop_id: req.auth.shopId }).returning('*')
   res.status(201).json({ employee: hideSalary(await can(req, 'view_salary'), e) })
 }))
 employees.get('/employees/:id', h(async (req, res) => {
@@ -51,8 +62,8 @@ employees.get('/employees/:id', h(async (req, res) => {
 }))
 employees.put('/employees/:id', h(async (req, res) => {
   await must(req, 'manage_employees')
-  const see = await can(req, 'view_salary'), { salary_paise, salary_type, ...rest } = row(parse(body, req.body))
-  const [e] = await req.db('employees').where({ shop_id: req.auth.shopId, id: id(req) }).update({ ...rest, ...(see ? { salary_paise, salary_type } : {}), updated_at: req.db.fn.now() }).returning('*')
+  const see = await can(req, 'view_salary'), b = parse(body, req.body), { salary_paise, salary_type, ...rest } = row(b)
+  const [e] = await req.db('employees').where({ shop_id: req.auth.shopId, id: id(req) }).update({ ...rest, ...(see ? { salary_paise, salary_type } : {}), ...(b.branchId !== undefined && { branch_id: await branchCol(req, b.branchId) }), updated_at: req.db.fn.now() }).returning('*')
   if (!e) throw httpError(404, 'Employee not found', 'NOT_FOUND')
   res.json({ employee: hideSalary(see, e) })
 }))
@@ -71,16 +82,20 @@ employees.post('/employees/:id/salary', h(async (req, res) => {
   const k = req.db, sid = req.auth.shopId!
   const e = await k('employees').where({ shop_id: sid, id: id(req) }).first()
   if (!e) throw httpError(404, 'Employee not found', 'NOT_FOUND')
+  await openDay(req, b.paidOn)
   const [p] = await k('salary_payments').insert({ shop_id: sid, employee_id: e.id, amount: b.amountPaise, period: b.period, paid_on: b.paidOn, mode: b.mode, note: b.note, created_by: req.auth.userId }).returning('*')
   const catId = await ensureCategory(k, sid, 'Salary')
-  await k('expenses').insert({ shop_id: sid, category: 'salary', category_id: catId, title: `Salary: ${e.name} (${b.period})`, amount: b.amountPaise, mode: b.mode, spent_on: b.paidOn, salary_payment_id: p.id, created_by: req.auth.userId })
+  await k('expenses').insert({ shop_id: sid, category: 'salary', category_id: catId, title: `Salary: ${e.name} (${b.period})`, amount: b.amountPaise, mode: b.mode, spent_on: b.paidOn, salary_payment_id: p.id, branch_id: e.branch_id, created_by: req.auth.userId })
   res.status(201).json({ payment: p })
 }))
 employees.delete('/employees/:id/salary/:pid', h(async (req, res) => {
   await must(req, 'manage_employees'); await must(req, 'view_salary')
   const pid = id(req, 'pid')
-  const n = await req.db('salary_payments').where({ shop_id: req.auth.shopId, employee_id: id(req), id: pid }).del()
-  if (!n) throw httpError(404, 'Payment not found', 'NOT_FOUND')
+  const p = await req.db('salary_payments').where({ shop_id: req.auth.shopId, employee_id: id(req), id: pid }).first()
+  if (!p) throw httpError(404, 'Payment not found', 'NOT_FOUND')
+  await openDay(req, p.paid_on)
+  await req.db('salary_payments').where({ id: pid }).del()
+  await audit(req.db, { type: 'user', id: req.auth.userId }, 'salary.delete', { shopId: req.auth.shopId, targetType: 'employee', targetId: p.employee_id, meta: { from: { amount: p.amount, mode: p.mode, day: p.paid_on } } })
   await req.db('expenses').where({ shop_id: req.auth.shopId, salary_payment_id: pid }).del()
   res.status(204).end()
 }))

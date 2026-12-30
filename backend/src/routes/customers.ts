@@ -9,10 +9,10 @@ const MODES = ['cash', 'upi', 'card', 'bank', 'other'] as const
 
 const stats = (k: import('knex').Knex, sid: number) => k('customers as c').where('c.shop_id', sid).select('c.*',
   k.raw("(select count(*)::int from bills b where b.customer_id = c.id and b.status = 'active') as visits"),
-  k.raw("(select coalesce(sum(total),0)::bigint from bills b where b.customer_id = c.id and b.status = 'active') as spent"),
+  k.raw("(select coalesce(sum(total - returned),0)::bigint from bills b where b.customer_id = c.id and b.status = 'active') as spent"),
   k.raw('(select max(created_at) from bills b where b.customer_id = c.id) as last_visit'),
   k.raw('(select coalesce(sum(amount),0)::bigint from khata_entries e where e.shop_id = c.shop_id and e.customer_id = c.id) as balance'),
-  k.raw("(select min(coalesce(due_date, (b.created_at at time zone 'Asia/Kolkata')::date + 30)) from bills b where b.customer_id = c.id and b.status = 'active' and b.total > b.amount_paid) as oldest_due"))
+  k.raw("(select min(coalesce(due_date, (b.created_at at time zone 'Asia/Kolkata')::date + 30)) from bills b where b.customer_id = c.id and b.status = 'active' and b.total - b.returned > b.amount_paid) as oldest_due"))
 
 // Segments: due (udhaar), overdue, vip (₹25k+), regular (5+ visits), new (30 days), inactive (no bill in 60 days)
 customers.get('/customers', h(async (req, res) => {

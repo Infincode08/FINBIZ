@@ -276,11 +276,11 @@ export async function propose(d: Draft, x: Ctx & { post: Send }): Promise<Propos
   if (d.do === 'supplier_payment') {
     const [c, { purchases }] = await Promise.all([contact({ ...d, kind: 'supplier' }, x), x.get(`/purchases?supplierId=${d.who}`)]), n = c.name
     if (!d.paise) return ask(tri(l, `How much did you pay ${n}?`, `${n} को कितने रुपये दिए?`, `${n} ko kitne rupaye diye?`))
-    const open = purchases.filter((p: any) => p.status !== 'cancelled' && p.total > p.paid).reverse(), p = open.find((p: any) => p.id === d.order) ?? open.find((p: any) => p.total - p.paid >= d.paise!) // the oldest order it fits in
+    const open = purchases.filter((p: any) => p.status !== 'cancelled' && p.total - p.returned > p.paid).reverse(), p = open.find((p: any) => p.id === d.order) ?? open.find((p: any) => p.total - p.returned - p.paid >= d.paise!) // the oldest order it fits in
     if (!p) return { ...ask(open.length ? tri(l, `${rs(d.paise)} is more than any one order of ${n} has left to pay. Please enter it in Purchases, order by order.`, `${rs(d.paise)} ${n} के किसी एक ऑर्डर की बाकी रकम से ज़्यादा है। इसे Purchases में ऑर्डर के हिसाब से लिखिए।`, `${rs(d.paise)} ${n} ke kisi ek order ki baki rakam se zyada hai. Ise Purchases mein order ke hisaab se likhiye.`)
       : tri(l, `No order of ${n} has money left to pay.`, `${n} के किसी ऑर्डर का पैसा बाकी नहीं है।`, `${n} ke kisi order ka paisa baki nahi hai.`)), draft: null }
     d = { ...d, order: p.id }
-    return show(tri(l, `You paid ${n} ${rs(d.paise!)}. Shall I save it?`, `${n} को ${rs(d.paise!)} दिए। लिख दूँ?`, `${n} ko ${rs(d.paise!)} diye. Likh doon?`), 'Supplier', { name: n, stats: [{ label: 'Amount', paise: d.paise!, tone: 'red' }, { label: 'Order', text: `${p.supplier_bill_no || `#${p.id}`}, ${day(p.bill_date ?? p.created_at, x)}` }, { label: 'You owe', paise: p.total - p.paid }, { label: 'Left after this', paise: p.total - p.paid - d.paise! }] })
+    return show(tri(l, `You paid ${n} ${rs(d.paise!)}. Shall I save it?`, `${n} को ${rs(d.paise!)} दिए। लिख दूँ?`, `${n} ko ${rs(d.paise!)} diye. Likh doon?`), 'Supplier', { name: n, stats: [{ label: 'Amount', paise: d.paise!, tone: 'red' }, { label: 'Order', text: `${p.supplier_bill_no || `#${p.id}`}, ${day(p.bill_date ?? p.created_at, x)}` }, { label: 'You owe', paise: p.total - p.returned - p.paid }, { label: 'Left after this', paise: p.total - p.returned - p.paid - d.paise! }] })
   }
   if (d.do === 'item') {
     if (!d.name) return ask(tri(l, 'What is the product called?', 'प्रोडक्ट का नाम क्या है?', 'Product ka naam kya hai?'))
@@ -338,7 +338,7 @@ export async function carryOut(d: Draft, x: Ctx & { post: Send }): Promise<{ tex
   }
   else if (d.do === 'attendance') await x.post(`/employees/${d.who}/attendance`, { day: d.on ?? localDate(x.tz), status: d.status }, 'PUT')
   else if (d.do === 'salary') await x.post(`/employees/${d.who}/salary`, { amountPaise: d.paise, period: localDate(x.tz).slice(0, 7), paidOn: localDate(x.tz), mode: d.mode ?? 'cash' })
-  else if (d.do === 'supplier_payment') await x.post(`/purchases/${d.order}/pay`, { amountPaise: d.paise })
+  else if (d.do === 'supplier_payment') await x.post(`/purchases/${d.order}/pay`, { amountPaise: d.paise, mode: d.mode ?? 'cash' })
   else if (d.do === 'item') await x.post('/items', { name: d.name, pricePaise: d.paise })
   else if (d.do === 'expense') await x.post('/expenses', { categoryName: 'Other', title: d.title, amountPaise: d.paise, mode: d.mode ?? 'cash', spentOn: d.on ?? localDate(x.tz) })
   else if (d.do === 'customer') await x.post('/customers', { name: d.name, mobile: d.mobile })

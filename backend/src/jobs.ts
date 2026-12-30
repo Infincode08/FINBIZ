@@ -122,7 +122,7 @@ export async function dailyJobs(now = new Date()) {
       if (live && h >= 10 && (await ruleOn(k, s.id, 'udhaar_reminder'))) {
         const id = await claim(k, 'udhaar_reminder', s.id, day)
         if (id) {
-          const od = await k('bills').where({ shop_id: s.id, status: 'active' }).whereRaw('total > amount_paid').whereRaw("coalesce(due_date, (created_at at time zone ?)::date + 30) < ?::date", [s.timezone, day]).first(k.raw('count(distinct customer_id)::int as n'), k.raw('coalesce(sum(total - amount_paid),0)::bigint as amt'))
+          const od = await k('bills').where({ shop_id: s.id, status: 'active' }).whereRaw('total - returned > amount_paid').whereRaw("coalesce(due_date, (created_at at time zone ?)::date + 30) < ?::date", [s.timezone, day]).first(k.raw('count(distinct customer_id)::int as n'), k.raw('coalesce(sum(total - returned - amount_paid),0)::bigint as amt'))
           await finish(k, id, 'done', { customers: od.n, push: od.n ? await notify(k, s.id, 'udhaar', 'Udhaar overdue', `${od.n} customer${od.n > 1 ? 's owe' : ' owes'} ${rs(od.amt)} past the due date.`) : 'none' })
         }
       }

@@ -2,11 +2,13 @@ import crypto from 'node:crypto'
 import zlib from 'node:zlib'
 import type { Knex } from 'knex'
 import { sys } from './db'
+import { fillPast } from '../db/migrations/20270101_010_branches_returns_purchases'
 import { getObject, putObject } from './storage'
 
 // Per-shop logical backup: every tenant table as JSON, gzipped, stored privately. Order matters for restore (foreign keys).
-export const BACKUP_TABLES = ['suppliers', 'expense_categories', 'items', 'customers', 'offers', 'bills', 'bill_lines', 'payments', 'khata_entries', 'tokens', 'purchases', 'purchase_lines', 'purchase_receipts',
-  'expenses', 'recurring_expenses', 'expense_budgets', 'employees', 'salary_payments', 'attendance', 'holidays', 'stock_movements', 'automation_rules'] as const
+export const BACKUP_TABLES = ['branches', 'suppliers', 'expense_categories', 'items', 'branch_stock', 'customers', 'offers', 'bills', 'bill_lines', 'bill_returns', 'bill_return_lines', 'payments', 'khata_entries', 'tokens',
+  'purchases', 'purchase_lines', 'purchase_receipts', 'purchase_returns', 'supplier_payments', 'expenses', 'recurring_expenses', 'expense_budgets', 'employees', 'salary_payments', 'attendance', 'holidays', 'stock_movements', 'automation_rules',
+  'monthly_history', 'books', 'journal_entries', 'journal_lines', 'adjustments', 'bank_lines', 'year_closings'] as const
 
 export async function createBackup(shopId: number, kind: 'scheduled' | 'manual', userId?: number) {
   return sys(async k => {
@@ -40,12 +42,16 @@ export async function readBackup(key: string, sha256?: string) {
 export async function restoreBackup(k: Knex, shopId: number, backup: { shopId: number; data: Record<string, Record<string, unknown>[]> }) {
   if (backup.shopId !== shopId) throw new Error('This backup belongs to a different shop')
   await k.raw("select set_config('app.bypass_rls', 'on', true)")
+  const tied = await k('shop_members').where({ shop_id: shopId }).whereNotNull('branch_id').select('user_id', 'branch_id')
   for (const t of [...BACKUP_TABLES].reverse()) await k(t).where({ shop_id: shopId }).del()
   for (const t of BACKUP_TABLES) {
     const rows = backup.data[t] ?? []
-    if (rows.length) await k.batchInsert(t, rows.map(r => Object.fromEntries(Object.entries(r).map(([c, v]) => [c, v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v]))), 500).transacting(k as Knex.Transaction)
+    const cols = rows.length ? await k(t).columnInfo() as unknown as Record<string, { type: string }> : {}
+    if (rows.length) await k.batchInsert(t, rows.map(r => Object.fromEntries(Object.entries(r).map(([c, v]) => [c, v !== null && cols[c]?.type.startsWith('json') ? JSON.stringify(v) : v]))), 500).transacting(k as Knex.Transaction)
     const seq = await k.raw("select pg_get_serial_sequence(?, 'id') as s", [t])
     if (seq.rows[0].s) await k.raw(`select setval(?, greatest((select coalesce(max(id),1) from ${t}), nextval(?) - 1))`, [seq.rows[0].s, seq.rows[0].s])
   }
+  if (!backup.data.supplier_payments) await fillPast(k, shopId) // taken before the app kept these records
+  for (const m of tied) if (backup.data.branches?.some(b => b.id === m.branch_id)) await k('shop_members').where({ shop_id: shopId, user_id: m.user_id }).update({ branch_id: m.branch_id })
   return Object.fromEntries(BACKUP_TABLES.map(t => [t, backup.data[t]?.length ?? 0]))
 }
