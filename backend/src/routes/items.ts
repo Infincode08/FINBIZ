@@ -134,6 +134,9 @@ items.delete('/items/:id', h(async (req, res) => {
   const it = await req.db('items').where({ shop_id: req.auth.shopId, id: id(req), active: true }).first()
   if (!it) throw httpError(404, 'Item not found', 'NOT_FOUND')
   if (it.stock > 0 && req.query.confirm !== 'with-stock') throw httpError(409, `${it.name} still has ${it.stock} in stock. Delete anyway?`, 'HAS_STOCK', { stock: it.stock })
+  // Its stock leaves with it, so the stock value in the reports and in the books stays the same number.
+  const parts = await req.db('branch_stock').where({ shop_id: req.auth.shopId, item_id: it.id }).whereNot({ qty: 0 }), main = it.stock - parts.reduce((s, p) => s + p.qty, 0)
+  for (const p of [...parts, { branch_id: null, qty: main }]) if (p.qty) await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: -p.qty, reason: 'count', note: 'Product deleted', userId: req.auth.userId, branchId: p.branch_id })
   await req.db('items').where({ id: it.id }).update({ active: false, updated_at: req.db.fn.now() })
   await audit(req.db, { type: 'user', id: req.auth.userId }, 'item.delete', { shopId: req.auth.shopId, targetType: 'item', targetId: it.id, meta: { name: it.name, stock: it.stock } })
   res.status(204).end()
