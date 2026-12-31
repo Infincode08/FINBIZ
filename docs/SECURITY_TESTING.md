@@ -1,6 +1,6 @@
 # Security testing: what is actually covered
 
-Automated: `cd backend && npm test` — 10 files, 80 tests, all passing on 2026-12-24 against a real Postgres 16 with the restricted `infincode_app` role.
+Automated: `cd backend && npm test` — 22 files, 369 tests, all passing on 2026-12-31 against a real Postgres 16 with the restricted `infincode_app` role.
 
 | Area | Tested | Where |
 |---|---|---|

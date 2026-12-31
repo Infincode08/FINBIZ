@@ -1,11 +1,74 @@
 // Turns Hindi, English and Hinglish spellings of a word into one form, so "Sharma", "शर्मा" and "sharmaa" compare equal.
 
 const CONS: Record<string, string> = {
-  क: 'k', ख: 'kh', ग: 'g', घ: 'gh', ङ: 'n', च: 'ch', छ: 'chh', ज: 'j', झ: 'jh', ञ: 'n', ट: 't', ठ: 'th', ड: 'd', ढ: 'dh', ण: 'n', त: 't', थ: 'th', द: 'd', ध: 'dh', न: 'n',
-  प: 'p', फ: 'ph', ब: 'b', भ: 'bh', म: 'm', य: 'y', र: 'r', ल: 'l', ळ: 'l', व: 'v', श: 'sh', ष: 'sh', स: 's', ह: 'h', 'ड़': 'r', 'ढ़': 'r', 'ज़': 'j',
+  क: 'k',
+  ख: 'kh',
+  ग: 'g',
+  घ: 'gh',
+  ङ: 'n',
+  च: 'ch',
+  छ: 'chh',
+  ज: 'j',
+  झ: 'jh',
+  ञ: 'n',
+  ट: 't',
+  ठ: 'th',
+  ड: 'd',
+  ढ: 'dh',
+  ण: 'n',
+  त: 't',
+  थ: 'th',
+  द: 'd',
+  ध: 'dh',
+  न: 'n',
+  प: 'p',
+  फ: 'ph',
+  ब: 'b',
+  भ: 'bh',
+  म: 'm',
+  य: 'y',
+  र: 'r',
+  ल: 'l',
+  ळ: 'l',
+  व: 'v',
+  श: 'sh',
+  ष: 'sh',
+  स: 's',
+  ह: 'h',
+  ड़: 'r',
+  ढ़: 'r',
+  ज़: 'j',
 }
-const VOWEL: Record<string, string> = { अ: 'a', आ: 'aa', इ: 'i', ई: 'i', उ: 'u', ऊ: 'u', ऋ: 'ri', ए: 'e', ऐ: 'ai', ओ: 'o', औ: 'au', ऑ: 'o', ऍ: 'e' }
-const SIGN: Record<string, string> = { 'ा': 'aa', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u', 'ृ': 'ri', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ॉ': 'o', 'ॅ': 'e', '्': '' }
+const VOWEL: Record<string, string> = {
+  अ: 'a',
+  आ: 'aa',
+  इ: 'i',
+  ई: 'i',
+  उ: 'u',
+  ऊ: 'u',
+  ऋ: 'ri',
+  ए: 'e',
+  ऐ: 'ai',
+  ओ: 'o',
+  औ: 'au',
+  ऑ: 'o',
+  ऍ: 'e',
+}
+const SIGN: Record<string, string> = {
+  'ा': 'aa',
+  'ि': 'i',
+  'ी': 'i',
+  'ु': 'u',
+  'ू': 'u',
+  'ृ': 'ri',
+  'े': 'e',
+  'ै': 'ai',
+  'ो': 'o',
+  'ौ': 'au',
+  'ॉ': 'o',
+  'ॅ': 'e',
+  '्': '',
+}
 export const isHindi = (s: string) => /[\u0900-\u097F]/.test(s)
 
 function latin(word: string) {
@@ -13,12 +76,18 @@ function latin(word: string) {
   let out = ''
   for (let i = 0; i < c.length; i++) {
     let ch = c[i]
-    if (c[i + 1] === '़') { ch = (ch + '़').normalize('NFD'); i++ }
+    if (c[i + 1] === '़') {
+      ch = (ch + '़').normalize('NFD')
+      i++
+    }
     const cons = CONS[ch] ?? CONS[ch[0]]
     if (cons) {
       out += cons
       const next = c[i + 1]
-      if (next in SIGN) { out += SIGN[next]; i++ } else if (next !== undefined) out += 'a' // the unwritten "a", silent at the end of a word
+      if (next in SIGN) {
+        out += SIGN[next]
+        i++
+      } else if (next !== undefined) out += 'a' // the unwritten "a", silent at the end of a word
     } else if (ch in VOWEL) out += VOWEL[ch]
     else if (ch === 'ं' || ch === 'ँ') out += 'n'
     else if (/[०-९]/.test(ch)) out += ch.charCodeAt(0) - 0x966
@@ -28,25 +97,80 @@ function latin(word: string) {
 }
 
 /** One spelling per sound: aa=a, ee=i, oo=u, sh=s, w=v, z=j, no aspirates, no doubled letters. */
-export const norm = (word: string) => (isHindi(word) ? latin(word) : word.normalize('NFKD').replace(/\p{M}/gu, '')).toLowerCase()
-  .replace(/chh?/g, 'C').replace(/sh/g, 's').replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/w/g, 'v').replace(/z/g, 'j').replace(/c/g, 'k').replace(/C/g, 'c')
-  .replace(/([bgdjkt])h/g, '$1').replace(/ee|ie/g, 'i').replace(/oo|ou|ue/g, 'u').replace(/a+/g, 'a').replace(/ai|ei/g, 'e').replace(/au/g, 'o').replace(/m(?=[pb])/g, 'n')
-  .replace(/(.)\1+/g, (m, ch) => (/\d/.test(ch) ? m : ch)).replace(/y$/, 'i')
-const LETTERS: [string, string][] = Object.entries({ a: 'ए', b: 'बी', c: 'सी', d: 'डी', e: 'ई', f: 'एफ', g: 'जी', h: 'एच', i: 'आई', j: 'जे', k: 'के', l: 'एल', m: 'एम', n: 'एन', o: 'ओ', p: 'पी', q: 'क्यू', r: 'आर', s: 'एस', t: 'टी', u: 'यू', v: 'वी', w: 'डब्ल्यू', x: 'एक्स', y: 'वाई', z: 'जेड' })
-  .sort((a, b) => b[1].length - a[1].length)
+const norm = (word: string) =>
+  (isHindi(word) ? latin(word) : word.normalize('NFKD').replace(/\p{M}/gu, ''))
+    .toLowerCase()
+    .replace(/chh?/g, 'C')
+    .replace(/sh/g, 's')
+    .replace(/ph/g, 'f')
+    .replace(/ck/g, 'k')
+    .replace(/q/g, 'k')
+    .replace(/x/g, 'ks')
+    .replace(/w/g, 'v')
+    .replace(/z/g, 'j')
+    .replace(/c/g, 'k')
+    .replace(/C/g, 'c')
+    .replace(/([bgdjkt])h/g, '$1')
+    .replace(/ee|ie/g, 'i')
+    .replace(/oo|ou|ue/g, 'u')
+    .replace(/a+/g, 'a')
+    .replace(/ai|ei/g, 'e')
+    .replace(/au/g, 'o')
+    .replace(/m(?=[pb])/g, 'n')
+    .replace(/(.)\1+/g, (m, ch) => (/\d/.test(ch) ? m : ch))
+    .replace(/y$/, 'i')
+const LETTERS: [string, string][] = Object.entries({
+  a: 'ए',
+  b: 'बी',
+  c: 'सी',
+  d: 'डी',
+  e: 'ई',
+  f: 'एफ',
+  g: 'जी',
+  h: 'एच',
+  i: 'आई',
+  j: 'जे',
+  k: 'के',
+  l: 'एल',
+  m: 'एम',
+  n: 'एन',
+  o: 'ओ',
+  p: 'पी',
+  q: 'क्यू',
+  r: 'आर',
+  s: 'एस',
+  t: 'टी',
+  u: 'यू',
+  v: 'वी',
+  w: 'डब्ल्यू',
+  x: 'एक्स',
+  y: 'वाई',
+  z: 'जेड',
+}).sort((a, b) => b[1].length - a[1].length)
 /** Phones write a spoken "ABC" as "एबीसी" or "ए बी सी". Turned back into letters, but only where `name` says a record is called that. */
 export function unspell(q: string, name: (s: string) => boolean) {
   const w = q.normalize('NFC').split(/(\s+)/)
-  for (let i = 0; i < w.length; i += 2) for (let n = Math.min(w.length, i + 11); n > i; n -= 2) {
-    let s = w.slice(i, n).filter((_, j) => j % 2 === 0).join(''), out = ''
-    for (let hit; s && (hit = LETTERS.find(([, h]) => s.startsWith(h))); s = s.slice(hit[1].length)) out += hit[0]
-    if (!s && out.length > 1 && name(out)) { w.splice(i, n - i, out.toUpperCase()); break }
-  }
+  for (let i = 0; i < w.length; i += 2)
+    for (let n = Math.min(w.length, i + 11); n > i; n -= 2) {
+      let s = w
+          .slice(i, n)
+          .filter((_, j) => j % 2 === 0)
+          .join(''),
+        out = ''
+      for (let hit; s && (hit = LETTERS.find(([, h]) => s.startsWith(h))); s = s.slice(hit[1].length)) out += hit[0]
+      if (!s && out.length > 1 && name(out)) {
+        w.splice(i, n - i, out.toUpperCase())
+        break
+      }
+    }
   return w.join('')
 }
 
 /** `norm` without the inner "a", which Hindi does not write and people type differently (Rajkumar, राजकुमार). */
-export const key = (word: string) => { const n = norm(word); return n.slice(0, 1) + n.slice(1).replace(/a/g, '') }
+export const key = (word: string) => {
+  const n = norm(word)
+  return n.slice(0, 1) + n.slice(1).replace(/a/g, '')
+}
 
 /** Edit distance, for "did you mean". */
 export function distance(a: string, b: string) {
@@ -222,40 +346,135 @@ piece: pieces pcs pc kg kilo kilogram meter metre dozen|पीस किलो �
 stop: bye goodbye exit quit close enough nothing स्टॉप बाय|bas band ruko ruk rukjao chup rehne rahne alvida chhodo
 `
 type Word = { word: string; hindi: boolean }
-const byNorm = new Map<string, Word>(), byKey = new Map<string, Word>()
+const byNorm = new Map<string, Word>(),
+  byKey = new Map<string, Word>()
 for (const line of LIST.trim().split('\n')) {
-  const [word, rest] = line.split(':'), [en, hi = ''] = rest.split('|')
-  const put = (s: string, hindi: boolean) => { const w = { word, hindi }; if (!byNorm.has(norm(s))) byNorm.set(norm(s), w); if (!byKey.has(key(s))) byKey.set(key(s), w) }
+  const [word, rest] = line.split(':'),
+    [en, hi = ''] = rest.split('|')
+  const put = (s: string, hindi: boolean) => {
+    const w = { word, hindi }
+    if (!byNorm.has(norm(s))) byNorm.set(norm(s), w)
+    if (!byKey.has(key(s))) byKey.set(key(s), w)
+  }
   put(word, false)
-  en.split(' ').filter(Boolean).forEach(s => put(s, false)); hi.split(' ').filter(Boolean).forEach(s => put(s, true))
+  en.split(' ')
+    .filter(Boolean)
+    .forEach(s => put(s, false))
+  hi.split(' ')
+    .filter(Boolean)
+    .forEach(s => put(s, true))
 }
 // One sound, two words: these are told apart by how they are written.
-const RAW: Record<string, string> = { nai: 'not', 'नई': 'new', kaam: 'work', 'काम': 'work', can: 'able', 'कैन': 'able', 'डू': 'able', 'हाउ': 'how', 'आई': 'me', 'ओव्स': 'udhaar', 'ओव': 'udhaar', bola: 'tell', 'बोला': 'tell', 'करण': '', 'मत': 'not', 'डाल': 'add', 'की': 'of', bhara: 'pay', bhar: 'pay', bharna: 'pay', 'भरा': 'pay', 'भर': 'pay', 'भरना': 'pay', 'नग': 'piece', number: 'number', 'नंबर': 'number', numbers: 'howmuch', call: 'call', 'कॉल': 'call', aana: 'collect', 'आना': 'collect', sau: 'hundred', 'सौ': 'hundred', saree: '', sarees: '', 'साड़ी': '', 'साड़ियाँ': '' } // Khan, Bhola and Karan are names; दाल (lentils) and मत/mat differ from डाल only in script; saree is not "saari" (all); डू is "do", not "due"
+const RAW: Record<string, string> = {
+  nai: 'not',
+  नई: 'new',
+  kaam: 'work',
+  काम: 'work',
+  can: 'able',
+  कैन: 'able',
+  डू: 'able',
+  हाउ: 'how',
+  आई: 'me',
+  ओव्स: 'udhaar',
+  ओव: 'udhaar',
+  bola: 'tell',
+  बोला: 'tell',
+  करण: '',
+  मत: 'not',
+  डाल: 'add',
+  की: 'of',
+  bhara: 'pay',
+  bhar: 'pay',
+  bharna: 'pay',
+  भरा: 'pay',
+  भर: 'pay',
+  भरना: 'pay',
+  नग: 'piece',
+  number: 'number',
+  नंबर: 'number',
+  numbers: 'howmuch',
+  call: 'call',
+  कॉल: 'call',
+  aana: 'collect',
+  आना: 'collect',
+  sau: 'hundred',
+  सौ: 'hundred',
+  saree: '',
+  sarees: '',
+  साड़ी: '',
+  साड़ियाँ: '',
+} // Khan, Bhola and Karan are names; दाल (lentils) and मत/mat differ from डाल only in script; saree is not "saari" (all); डू is "do", not "due"
 const SPELLED = Object.fromEntries(Object.entries(RAW).map(([w, r]) => [w.normalize('NFC'), r]))
-const exact = (token: string): Word | undefined => { const r = SPELLED[token.toLowerCase().normalize('NFC')]; return r === undefined ? spelled(token) : r ? { word: r, hindi: !['able', 'how', 'me', 'number', 'call'].includes(r) } : undefined }
+const exact = (token: string): Word | undefined => {
+  const r = SPELLED[token.toLowerCase().normalize('NFC')]
+  return r === undefined ? spelled(token) : r ? { word: r, hindi: !['able', 'how', 'me', 'number', 'call'].includes(r) } : undefined
+}
 const spelled = (token: string) => byNorm.get(norm(token)) ?? (isHindi(token) && key(token).length > 2 ? byKey.get(key(token)) : undefined)
 /** The dictionary word for a token, or undefined. Hindi script also matches without the unwritten "a" (कितना, kitna). An "s" at the end may be a plural. */
-export const known = (token: string) => exact(token) ?? (/[sस]$/i.test(token) && norm(token).length > 4 ? exact(token.replace(/(्?स|e?s)$/i, '')) ?? exact(token.slice(0, -1)) : undefined)
+export const known = (token: string) =>
+  exact(token) ??
+  (/[sस]$/i.test(token) && norm(token).length > 4 ? (exact(token.replace(/(्?स|e?s)$/i, '')) ?? exact(token.slice(0, -1))) : undefined)
 /** Running costs of a shop, said without the word "expense": "bijli ka bill 500 bhara". */
-export const COSTS = /\b(?:kira(?:ya|aya)|rent|bijli|light bill|electricity|paani|pani|water|chai|tea|nashta|khana|petrol|diesel|bhada|transport|auto|courier|recharge|internet|wifi|safai|repair|packing|mithai)\b|किराया|बिजली|पानी|चाय|नाश्ता|खाना|पेट्रोल|डीज़ल|डीजल|भाड़ा|रिचार्ज|इंटरनेट|सफ़ाई|सफाई|मरम्मत|पैकिंग|मिठाई/i
+export const COSTS =
+  /\b(?:kira(?:ya|aya)|rent|bijli|light bill|electricity|paani|pani|water|chai|tea|nashta|khana|petrol|diesel|bhada|transport|auto|courier|recharge|internet|wifi|safai|repair|packing|mithai)\b|किराया|बिजली|पानी|चाय|नाश्ता|खाना|पेट्रोल|डीज़ल|डीजल|भाड़ा|रिचार्ज|इंटरनेट|सफ़ाई|सफाई|मरम्मत|पैकिंग|मिठाई/i
 // Words a phone often gets wrong by one letter. Long ones only: a short one is too close to people's names (Uday, Munaf).
-const NEAR = [...byNorm].filter(([n, w]) => n.length > 5 && ['udhaar', 'sales', 'stock', 'profit', 'expense', 'customer', 'supplier', 'employee', 'item', 'purchase', 'salary', 'yesterday'].includes(w.word))
-export const nearly = (token: string) => { const n = norm(token); return n.length > 5 ? NEAR.find(([x]) => distance(n, x) === 1)?.[1] : undefined }
+const NEAR = [...byNorm].filter(
+  ([n, w]) =>
+    n.length > 5 &&
+    [
+      'udhaar',
+      'sales',
+      'stock',
+      'profit',
+      'expense',
+      'customer',
+      'supplier',
+      'employee',
+      'item',
+      'purchase',
+      'salary',
+      'yesterday',
+    ].includes(w.word),
+)
+export const nearly = (token: string) => {
+  const n = norm(token)
+  return n.length > 5 ? NEAR.find(([x]) => distance(n, x) === 1)?.[1] : undefined
+}
 
 // Talk that comes before the real sentence: "अच्छा एक काम करो कि …", "arre bhai sun na …". "a|b" is either word, "?" may be missing. Compared by sound, so one spelling covers both scripts.
-const LEAD = ['mera? tumse? aapse? ek chhota? chota? sa? kaam karo|kar|karna|kariye|karen|kijiye|kijiyega|tha|hai do|de|dena|dijiye|na? zara? ki?', 'aisa|aise karo|karna|kariye|kijiye na? ki?', 'mere? mujhe|mereko|ko|main|mai|hame|humein ye|yeh|yah? jaanna|jaanana|puchna|poochna|kehna|kahna|bolna hai|tha|chahta|chahti hu|hoon|hun? ki?', 'yaad aaya|aa ki?', 'ye|yeh? batao|bataiye|bata do|dijiye? ki', 'ek minute|minat|second ruko|ruk|rukiye?']
-  .map(p => p.split(' ').map(x => ({ any: x.replace('?', '').split('|').map(key), skip: x.endsWith('?') })))
-const NOISE = new Set('achha accha acha are arre arrey aree oye abe abey sun suno suniye sunna suniyega listen look dekh dekho dekhna dekhiye bhai bhaiya yaar chal chalo chaliye matlab basically actually well so hey zara jara na to toh aur waise vaise hmm um uh umm achanak filhal filhaal fatafat phatafat ji please'.split(' ').map(key))
+const LEAD = [
+  'mera? tumse? aapse? ek chhota? chota? sa? kaam karo|kar|karna|kariye|karen|kijiye|kijiyega|tha|hai do|de|dena|dijiye|na? zara? ki?',
+  'aisa|aise karo|karna|kariye|kijiye na? ki?',
+  'mere? mujhe|mereko|ko|main|mai|hame|humein ye|yeh|yah? jaanna|jaanana|puchna|poochna|kehna|kahna|bolna hai|tha|chahta|chahti hu|hoon|hun? ki?',
+  'yaad aaya|aa ki?',
+  'ye|yeh? batao|bataiye|bata do|dijiye? ki',
+  'ek minute|minat|second ruko|ruk|rukiye?',
+].map(p => p.split(' ').map(x => ({ any: x.replace('?', '').split('|').map(key), skip: x.endsWith('?') })))
+const NOISE = new Set(
+  'achha accha acha are arre arrey aree oye abe abey sun suno suniye sunna suniyega listen look dekh dekho dekhna dekhiye bhai bhaiya yaar chal chalo chaliye matlab basically actually well so hey zara jara na to toh aur waise vaise hmm um uh umm achanak filhal filhaal fatafat phatafat ji please'
+    .split(' ')
+    .map(key),
+)
 const AGREE = new Set('haan han ha theek thik hai ok okay sahi haanji'.split(' ').map(key))
 /** The sentence without its opening small talk. `names`: the shop's own names, never cut. Whole again when nothing else was said. */
 export function gist(q: string, names: string[] = []) {
-  const own = new Set(names.flatMap(n => n.split(/[^\p{L}\p{M}\p{N}]+/u)).map(key)), of = (w: string) => key(w.replace(/[^\p{L}\p{M}\p{N}]/gu, ''))
+  const own = new Set(names.flatMap(n => n.split(/[^\p{L}\p{M}\p{N}]+/u)).map(key)),
+    of = (w: string) => key(w.replace(/[^\p{L}\p{M}\p{N}]/gu, ''))
   let w = q.trim().split(/\s+/)
-  for (let i = 0; i < w.length; i++) for (const p of LEAD) {
-    let j = i
-    if (p.every(x => (j < w.length && x.any.includes(of(w[j])) ? (j++, true) : x.skip)) && j - i > 1) { w.splice(i, j - i); i--; break }
+  for (let i = 0; i < w.length; i++)
+    for (const p of LEAD) {
+      let j = i
+      if (p.every(x => (j < w.length && x.any.includes(of(w[j])) ? (j++, true) : x.skip)) && j - i > 1) {
+        w.splice(i, j - i)
+        i--
+        break
+      }
+    }
+  const cut = (...sets: Set<string>[]) => {
+    const at = w.findIndex(x => own.has(of(x)) || !sets.some(s => s.has(of(x))))
+    return at < 0 ? [] : w.slice(at)
   }
-  const cut = (...sets: Set<string>[]) => { const at = w.findIndex(x => own.has(of(x)) || !sets.some(s => s.has(of(x)))); return at < 0 ? [] : w.slice(at) }
-  const rest = cut(NOISE, AGREE), left = rest.length ? rest : cut(NOISE)
+  const rest = cut(NOISE, AGREE),
+    left = rest.length ? rest : cut(NOISE)
   return left.join(' ') || q
 }

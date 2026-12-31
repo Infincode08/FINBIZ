@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - run: npx --yes prettier@3.10.2 --check .
       - run: npm ci
         working-directory: backend
       - name: Create test DB and app role (non-superuser, so row-level security is really enforced)

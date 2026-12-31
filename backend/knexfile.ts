@@ -5,7 +5,8 @@ import type { Knex } from 'knex'
 // restricted role so Row Level Security applies to it. Locally both may point at the same server.
 const config: Knex.Config = {
   client: 'pg',
-  connection: process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/business_manager',
+  connection:
+    process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/business_manager',
   migrations: { directory: './db/migrations', extension: 'ts' },
   seeds: { directory: './db/seeds', extension: 'ts' },
 }
