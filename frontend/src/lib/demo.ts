@@ -11,7 +11,7 @@ import tpl from './demo-data.json'
 import { ApiError } from './api'
 import { costRows, dayRows, moreApi, owed, paySupplier, receiveValue, salesRows, soldLines, upgrade, type Ctx } from './demo-more'
 import { sumOf } from '../../../backend/src/analysis'
-import { averageCost } from '../../../backend/src/stock'
+import { averageCost } from '../../../backend/src/purchase'
 import { today } from './money'
 
 const FLAG = 'inf.demo', STORE = 'inf.demo.db'

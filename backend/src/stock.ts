@@ -1,7 +1,5 @@
 import type { Knex } from 'knex'
-
-/** Weighted average cost after pieces come in at `unit` each. Missing cost (0) or no stock: the new cost is the only one known. */
-export const averageCost = (stock: number, cost: number, qty: number, unit: number) => (stock <= 0 || !cost ? unit : !unit ? cost : Math.round((stock * cost + qty * unit) / (stock + qty)))
+import { averageCost } from './purchase'
 
 /** The only way stock changes: updates the item and writes a movement row, with what it was worth at cost, in the same transaction.
  * `unitCost`: pieces bought, or taken back, at this cost each. `setCost`: the owner corrected the cost by hand. */
