@@ -254,11 +254,9 @@ expenses.post(
   raw({ type: '*/*', limit: '6mb' }),
   h(async (req, res) => {
     await must(req, 'manage_expenses')
-    res
-      .status(201)
-      .json({
-        fileId: await saveUpload(req.db, req.body, { shopId: req.auth.shopId!, kind: 'receipt', userId: req.auth.userId, allowPdf: true }),
-      })
+    res.status(201).json({
+      fileId: await saveUpload(req.db, req.body, { shopId: req.auth.shopId!, kind: 'receipt', userId: req.auth.userId, allowPdf: true }),
+    })
   }),
 )
 

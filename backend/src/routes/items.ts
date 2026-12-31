@@ -460,14 +460,10 @@ items.post(
       shopId: sid,
       meta: { created, updated, skipped: summary.duplicate, errors: summary.error },
     })
-    res
-      .status(201)
-      .json({
-        summary: { ...summary, created, updated },
-        results: results
-          .filter(r => r.status === 'error' || r.status === 'duplicate')
-          .map(({ data, ...r }) => ({ ...r, name: data?.name })),
-      })
+    res.status(201).json({
+      summary: { ...summary, created, updated },
+      results: results.filter(r => r.status === 'error' || r.status === 'duplicate').map(({ data, ...r }) => ({ ...r, name: data?.name })),
+    })
   }),
 )
 

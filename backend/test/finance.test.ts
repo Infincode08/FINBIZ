@@ -18,7 +18,6 @@ const m0 = () => today().slice(0, 8) + '01'
 const get = async (s: Shop, url: string) => (await api().get(url).set(auth(s.token)).expect(200)).body
 const post = async (s: Shop, url: string, body: object, code = 201) =>
   (await api().post(url).set(auth(s.token)).send(body).expect(code)).body
-const row = (p: { rows: { key: string; amount: number }[] }, key: string) => p.rows.find(r => r.key === key)?.amount ?? 0
 const owner = async (f: (k: ReturnType<typeof knexLib>) => PromiseLike<unknown>) => {
   const k = knexLib({ ...kf, connection: process.env.MIGRATION_DATABASE_URL })
   try {

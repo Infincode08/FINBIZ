@@ -6,7 +6,8 @@ import { useI18n } from '../lib/i18n'
 import { dmy, rs, toPaise } from '../lib/money'
 import { actual, planned, SHEET, type Plan } from '../lib/pnl'
 import { Btn, Card, Chip, ChipRow, Failed, Field, Page, Section, Sheet, Spinner, TextBtn, useAction, toast } from '../ui'
-import { Setup, useRange } from './Books'
+import { useRange } from './books/range'
+import { Setup } from './books/Setup'
 
 type Line = { key: string; label: string; amount: number; accounts?: string[]; total?: boolean; info?: boolean }
 const PLAN = [

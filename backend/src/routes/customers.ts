@@ -152,18 +152,16 @@ customers.post(
       .where({ shop_id: req.auth.shopId, id: id(req) })
       .first('id')
     if (!c) throw httpError(404, 'Customer not found', 'NOT_FOUND')
-    res
-      .status(201)
-      .json(
-        await payCustomer(req.db, {
-          shopId: req.auth.shopId!,
-          customerId: c.id,
-          amount: b.amountPaise,
-          mode: b.mode,
-          userId: req.auth.userId,
-          reference: b.reference,
-        }),
-      )
+    res.status(201).json(
+      await payCustomer(req.db, {
+        shopId: req.auth.shopId!,
+        customerId: c.id,
+        amount: b.amountPaise,
+        mode: b.mode,
+        userId: req.auth.userId,
+        reference: b.reference,
+      }),
+    )
   }),
 )
 

@@ -3,7 +3,6 @@ import { config, isProd } from './config'
 import { db } from './db'
 
 const transport = config.smtpUrl ? nodemailer.createTransport(config.smtpUrl) : null
-const mailConfigured = () => !!transport
 
 /**
  * Sends an email through the configured SMTP provider. Without SMTP, development and tests write it to the
