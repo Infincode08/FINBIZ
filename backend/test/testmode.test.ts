@@ -1,10 +1,15 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { config } from '../src/config'
 import { api, auth, closeDb, PW, resetDb } from './helpers'
-beforeAll(resetDb); afterAll(() => { config.testMode = false; return closeDb() })
+beforeAll(resetDb)
+afterAll(() => {
+  config.testMode = false
+  return closeDb()
+})
 
 test('TEST_MODE: code is readable through /api/test/code and the new shop is active right after verifying; off by default', async () => {
-  const email = 'tm@example.com', body = { shopName: 'Test Store', ownerName: 'Test Owner', email, mobile: '9833333333', password: PW, confirmPassword: PW }
+  const email = 'tm@example.com',
+    body = { shopName: 'Test Store', ownerName: 'Test Owner', email, mobile: '9833333333', password: PW, confirmPassword: PW }
   await api().get('/api/test/code').query({ email }).expect(404) // off unless TEST_MODE is set
   config.testMode = true
   await api().post('/api/auth/register').send(body).expect(202)

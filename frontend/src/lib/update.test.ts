@@ -3,7 +3,9 @@ import { expect, test, vi } from 'vitest'
 const download = vi.fn(async (o: { version: string }) => ({ id: 'b1', version: o.version }))
 vi.mock('./native', () => ({ isNative: true }))
 vi.mock('./api', () => ({ apiBase: () => 'https://x' }))
-vi.mock('@capgo/capacitor-updater', () => ({ CapacitorUpdater: { current: async () => ({ bundle: { id: 'builtin' } }), list: async () => ({ bundles: [] }), download } }))
+vi.mock('@capgo/capacitor-updater', () => ({
+  CapacitorUpdater: { current: async () => ({ bundle: { id: 'builtin' } }), list: async () => ({ bundles: [] }), download },
+}))
 
 // The Android updater rejects a download without a checksum ("Failed to download from ..."), so no update ever installed.
 test('the update download carries the checksum', async () => {

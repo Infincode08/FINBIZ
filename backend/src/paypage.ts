@@ -1,5 +1,8 @@
 // Minimal self-contained page served by the API at /pay/<token>. It only talks to /api/public/pay/<same token>/*.
-export const payPage = (deepLink: string, fallback: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>INFINCODE payment</title>
+export const payPage = (
+  deepLink: string,
+  fallback: string,
+) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>INFINCODE payment</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f2fb;color:#21143D}
 .w{max-width:440px;margin:0 auto;padding:16px}.h{background:#21143D;color:#fff;border-radius:16px;padding:18px;margin-bottom:12px}

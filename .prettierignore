@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/package-lock.json
+frontend/android
+frontend/ios
+backend/db/migrations
+*.md
+*.yml
+*.yaml

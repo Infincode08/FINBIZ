@@ -3,7 +3,11 @@ import 'dotenv/config'
 const e = process.env
 export const isProd = e.NODE_ENV === 'production'
 const isTest = e.NODE_ENV === 'test'
-const list = (v?: string) => (v ?? '').split(',').map(s => s.trim()).filter(Boolean)
+const list = (v?: string) =>
+  (v ?? '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
 
 function secret(name: string, devValue: string) {
   const v = e[name]
@@ -16,7 +20,12 @@ function secret(name: string, devValue: string) {
 function pasted<T>(name: string, whole: (x: T) => boolean): T | undefined {
   const v = e[name]?.trim()
   if (!v) return
-  try { const x = JSON.parse(v.startsWith('{') ? v : Buffer.from(v, 'base64').toString()) as T; if (whole(x)) return x } catch { /* said below */ }
+  try {
+    const x = JSON.parse(v.startsWith('{') ? v : Buffer.from(v, 'base64').toString()) as T
+    if (whole(x)) return x
+  } catch {
+    /* said below */
+  }
   console.error(`${name} is not the file Firebase gives; push stays off`)
 }
 
@@ -51,30 +60,53 @@ export const config = {
 
   storageDriver: (e.STORAGE_DRIVER ?? 'local') as 'local' | 's3' | 'db',
   storageDir: e.STORAGE_DIR ?? './storage-data',
-  s3: { endpoint: e.S3_ENDPOINT, region: e.S3_REGION ?? 'auto', bucket: e.S3_BUCKET ?? '', accessKeyId: e.S3_ACCESS_KEY_ID ?? '', secretAccessKey: e.S3_SECRET_ACCESS_KEY ?? '' },
+  s3: {
+    endpoint: e.S3_ENDPOINT,
+    region: e.S3_REGION ?? 'auto',
+    bucket: e.S3_BUCKET ?? '',
+    accessKeyId: e.S3_ACCESS_KEY_ID ?? '',
+    secretAccessKey: e.S3_SECRET_ACCESS_KEY ?? '',
+  },
 
   whatsapp: {
-    token: e.WA_TOKEN, phoneNumberId: e.WA_PHONE_NUMBER_ID, appSecret: e.WA_APP_SECRET, verifyToken: e.WA_VERIFY_TOKEN,
+    token: e.WA_TOKEN,
+    phoneNumberId: e.WA_PHONE_NUMBER_ID,
+    appSecret: e.WA_APP_SECRET,
+    verifyToken: e.WA_VERIFY_TOKEN,
     apiVersion: e.WA_API_VERSION ?? 'v21.0',
   },
   /** The two files Firebase gives, pasted as they are or in base64. The service account sends pushes; google-services.json is what the Android app signs in to Firebase with. */
-  fcmServiceAccount: pasted<{ project_id: string; client_email: string; private_key: string }>('FCM_SERVICE_ACCOUNT_B64', x => !!(x.project_id && x.client_email && x.private_key)),
-  fcmAndroid: pasted<{ project_info: { project_id: string; project_number: string }; client: { client_info: { mobilesdk_app_id: string; android_client_info: { package_name: string } }; api_key: { current_key: string }[] }[] }>('FCM_ANDROID_CONFIG', x => !!(x.project_info?.project_number && x.client?.[0]?.api_key?.[0]?.current_key)),
+  fcmServiceAccount: pasted<{ project_id: string; client_email: string; private_key: string }>(
+    'FCM_SERVICE_ACCOUNT_B64',
+    x => !!(x.project_id && x.client_email && x.private_key),
+  ),
+  fcmAndroid: pasted<{
+    project_info: { project_id: string; project_number: string }
+    client: {
+      client_info: { mobilesdk_app_id: string; android_client_info: { package_name: string } }
+      api_key: { current_key: string }[]
+    }[]
+  }>('FCM_ANDROID_CONFIG', x => !!(x.project_info?.project_number && x.client?.[0]?.api_key?.[0]?.current_key)),
 
   /** AI assistant. Each provider works only when its key is set; with no key the assistant stays hidden in the app. */
   ai: {
-    groqKey: e.GROQ_API_KEY, geminiKey: e.GEMINI_API_KEY,
+    groqKey: e.GROQ_API_KEY,
+    geminiKey: e.GEMINI_API_KEY,
     textProvider: (e.AI_TEXT_PROVIDER === 'gemini' ? 'gemini' : 'groq') as 'groq' | 'gemini',
     voiceProvider: (e.AI_VOICE_PROVIDER === 'groq' ? 'groq' : 'gemini') as 'groq' | 'gemini',
     /** Tried in order. Free limits count per model, so a second model doubles them. */
     groqModels: list(e.AI_GROQ_MODELS ?? 'openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b'),
     geminiModels: list(e.AI_GEMINI_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'),
     /** Our own daily stop per model, for all shops together, kept under the provider's free limit. */
-    groqDaily: Number(e.AI_GROQ_DAILY ?? 90), geminiDaily: Number(e.AI_GEMINI_DAILY ?? 450),
+    groqDaily: Number(e.AI_GROQ_DAILY ?? 90),
+    geminiDaily: Number(e.AI_GEMINI_DAILY ?? 450),
     /** AI questions per shop per day. */
-    textDaily: Number(e.AI_TEXT_DAILY ?? 20), voiceDaily: Number(e.AI_VOICE_DAILY ?? 25),
+    textDaily: Number(e.AI_TEXT_DAILY ?? 20),
+    voiceDaily: Number(e.AI_VOICE_DAILY ?? 25),
     /** "Listen again": Groq's speech to text, for all shops together and per shop. */
-    hearModel: e.AI_HEAR_MODEL ?? 'whisper-large-v3', hearDaily: Number(e.AI_HEAR_DAILY ?? 90), hearShopDaily: Number(e.AI_HEAR_SHOP_DAILY ?? 8),
+    hearModel: e.AI_HEAR_MODEL ?? 'whisper-large-v3',
+    hearDaily: Number(e.AI_HEAR_DAILY ?? 90),
+    hearShopDaily: Number(e.AI_HEAR_SHOP_DAILY ?? 8),
   },
 
   /** TEST DEPLOYMENTS ONLY. Shows email codes through /api/test/code and activates shops on sign-up, so the app can be tried without SMTP or an owner approving payments. Never set in production. */

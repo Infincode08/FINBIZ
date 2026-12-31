@@ -11,13 +11,21 @@ export const BUILD = (import.meta.env.VITE_APP_VERSION as string | undefined) ??
 export const APK_URL = BASE + 'finbiz.apk'
 export type Update = { kind: 'web'; id: string } | { kind: 'apk' }
 
-const within = <T,>(p: Promise<T>, ms: number, what: string) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error(what)), ms))])
+const within = <T>(p: Promise<T>, ms: number, what: string) =>
+  Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error(what)), ms))])
 /** Tells the updater this version started fine; without it a new version is rolled back on the next start. */
-export const appReady = () => isNative ? import('@capgo/capacitor-updater').then(m => m.CapacitorUpdater.notifyAppReady()).catch(e => console.warn('notifyAppReady', e)) : undefined
+export const appReady = () =>
+  isNative
+    ? import('@capgo/capacitor-updater').then(m => m.CapacitorUpdater.notifyAppReady()).catch(e => console.warn('notifyAppReady', e))
+    : undefined
 
 export async function checkUpdate(): Promise<Update | null> {
   if (!isNative) return null
-  const latest = await (await fetch(apiBase() + '/api/app-update', { cache: 'no-store' })).json() as { version?: string; native?: number; checksum?: string }
+  const latest = (await (await fetch(apiBase() + '/api/app-update', { cache: 'no-store' })).json()) as {
+    version?: string
+    native?: number
+    checksum?: string
+  }
   if (!latest?.version) throw new Error('The update list is not ready yet. Try again in a few minutes.')
   if ((latest.native ?? 0) > v.native) return { kind: 'apk' }
   if (!latest.checksum) throw new Error('The update list is not ready yet. Try again in a few minutes.')
@@ -26,7 +34,13 @@ export async function checkUpdate(): Promise<Update | null> {
   if ((cur.id === 'builtin' ? BUILD : cur.version) === latest.version) return null
   const want = latest.version
   const have = (await U.list()).bundles.find(b => b.version === want && (b.status === 'success' || b.status === 'pending'))
-  const b = have ?? await within(U.download({ url: apiBase() + '/api/app-update/web.zip', version: want, checksum: latest.checksum }), 120000, 'The download took too long. Check the internet and try again.')
+  const b =
+    have ??
+    (await within(
+      U.download({ url: apiBase() + '/api/app-update/web.zip', version: want, checksum: latest.checksum }),
+      120000,
+      'The download took too long. Check the internet and try again.',
+    ))
   return { kind: 'web', id: b.id }
 }
 export async function applyUpdate(id: string) {

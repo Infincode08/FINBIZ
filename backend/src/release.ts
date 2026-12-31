@@ -3,9 +3,13 @@ export type Release = { version?: string; checksum?: string }
 let latest: { at: number; body: unknown } | null = null
 export async function latestRelease() {
   if (!latest || Date.now() - latest.at > 120000) {
-    const r = await fetch('https://github.com/Infincode08/FINBIZ/releases/download/test-apk/latest.json', { signal: AbortSignal.timeout(10000) }).catch(() => null)
+    const r = await fetch('https://github.com/Infincode08/FINBIZ/releases/download/test-apk/latest.json', {
+      signal: AbortSignal.timeout(10000),
+    }).catch(() => null)
     if (r?.ok) latest = { at: Date.now(), body: await r.json().catch(() => null) }
   }
   return (latest?.body ?? null) as Release | null
 }
-export const forgetRelease = () => { latest = null }
+export const forgetRelease = () => {
+  latest = null
+}
