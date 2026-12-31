@@ -1,23 +1,24 @@
 import { Router } from 'express'
 import { must } from '../perm'
 import { csv, rupees } from '../csv'
-import { linesIn, salesIn } from '../sales'
+import { costsIn, linesIn, salesIn } from '../sales'
 import { onBranch, viewBranch } from '../branch'
 import { h, inRange, range } from '../util'
 
 export const reports = Router()
 
 // P&L from real records. Revenue = active bills (net of discounts, before GST). COGS = cost captured on each bill line when sold.
-// Gross profit = revenue − COGS. Net profit = gross profit − expenses (salary payments are expenses). Purchases are stock, not an expense, until sold.
+// Gross profit = revenue − COGS − direct expenses − stock lost. Net profit = gross profit − other expenses (salaries too) − udhaar given up + round-off,
+// the same as the profit and loss account before the entries an accountant makes. Purchases are stock, not an expense, until sold.
 reports.get('/reports', h(async (req, res) => {
   await must(req, 'view_reports'); await must(req, 'see_profit')
   const k = req.db, sid = req.auth.shopId!, r = range(req.query, req.auth.timezone), view = await viewBranch(req)
-  const bills = () => salesIn(k, sid, r, view), lines = () => linesIn(k, sid, r, view), spent = () => k('expenses').where({ shop_id: sid }).whereBetween('spent_on', [r.from, r.to]).modify(onBranch(view))
+  const bills = () => salesIn(k, sid, r, view), lines = () => linesIn(k, sid, r, view), costs = () => costsIn(k, sid, r, view)
   const day = (col: string) => k.raw(`to_char(${col} at time zone ?, 'YYYY-MM-DD') as day`, [r.tz])
-  const [totals, expenses, expDaily, daily, byCategory, topItems, hours, payments, purchases, inventory, credit, byExpCat] = await Promise.all([
-    bills().first(...['total', 'cost', 'profit', 'cgst', 'sgst', 'igst', 'taxable', 'discount', 'returned'].map(c => k.raw(`coalesce(sum(${c}),0)::bigint as ${c}`)), k.raw('coalesce(sum(n),0)::int as bills')),
-    spent().first(k.raw('coalesce(sum(amount),0)::bigint as total')),
-    spent().select(k.raw("to_char(spent_on,'YYYY-MM-DD') as day"), k.raw('sum(amount)::bigint as expenses')).groupByRaw('1'),
+  const [totals, kinds, costDaily, daily, byCategory, topItems, hours, payments, purchases, inventory, credit, byExpCat] = await Promise.all([
+    bills().first(...['total', 'cost', 'profit', 'cgst', 'sgst', 'igst', 'taxable', 'discount', 'returned', 'round_off'].map(c => k.raw(`coalesce(sum(${c}),0)::bigint as ${c}`)), k.raw('coalesce(sum(n),0)::int as bills')),
+    costs().select('kind', k.raw('sum(amount)::bigint as total')).groupBy('kind'),
+    costs().select('day', k.raw("coalesce(sum(amount) filter (where kind in ('direct', 'lost')),0)::bigint as direct"), k.raw("coalesce(sum(amount) filter (where kind not in ('direct', 'lost')),0)::bigint as expenses")).groupBy('day'),
     bills().select(day('at'), k.raw('sum(total)::bigint as sales'), k.raw('sum(profit)::bigint as profit'), k.raw('sum(n)::int as bills')).groupByRaw('1').orderBy('day'),
     lines().leftJoin('items as i', 'i.id', 'x.item_id').select(k.raw("coalesce(i.category,'Other') as category"),
       k.raw('sum(x.sales)::bigint as sales'), k.raw('sum(x.sales - x.cost)::bigint as profit')).groupByRaw('1').orderBy('sales', 'desc'),
@@ -29,18 +30,19 @@ reports.get('/reports', h(async (req, res) => {
     k('purchase_receipts').where({ shop_id: sid }).whereBetween('received_on', [r.from, r.to]).modify(onBranch(view)).first(k.raw('coalesce(sum(total),0)::bigint as total')),
     k('items').where({ shop_id: sid, active: true }).first(k.raw('coalesce(sum(greatest(stock,0) * cost_paise),0)::bigint as at_cost'), k.raw('coalesce(sum(greatest(stock,0) * price_paise),0)::bigint as at_price')),
     k('khata_entries').where({ shop_id: sid }).first(k.raw('coalesce(sum(amount),0)::bigint as outstanding')),
-    k('expenses as e').leftJoin('expense_categories as c', 'c.id', 'e.category_id').where('e.shop_id', sid).whereBetween('e.spent_on', [r.from, r.to]).modify(onBranch(view, 'e.branch_id')).select(k.raw("coalesce(c.name, e.category, 'Other') as category"), k.raw('sum(e.amount)::bigint as total')).groupByRaw('1').orderBy('total', 'desc'),
+    costs().whereNot('kind', 'lost').select('head as category', k.raw('sum(amount)::bigint as total')).groupBy('head').orderBy('total', 'desc'),
   ])
-  const grossProfit = totals.profit
-  const expMap = new Map(expDaily.map((e: { day: string; expenses: number }) => [e.day, e.expenses]))
+  const cost = (kind: string): number => (kinds as unknown as { kind: string; total: number }[]).find(x => x.kind === kind)?.total ?? 0
+  const directExpenses = cost('direct'), stockLoss = cost('lost'), badDebts = cost('bad_debt'), expenses = cost('expense') + badDebts, grossProfit = totals.profit - directExpenses - stockLoss
+  const costOf = new Map((costDaily as unknown as { day: string; direct: number; expenses: number }[]).map(e => [e.day, e]))
   res.json({
     from: r.from, to: r.to, timezone: r.tz, bills: totals.bills,
     revenue: totals.taxable, // sales before GST, after discounts
     billed: totals.total, // what customers were billed, including GST
-    costOfGoods: totals.cost, grossProfit, expenses: expenses.total, netProfit: grossProfit - expenses.total,
+    costOfGoods: totals.cost, directExpenses, stockLoss, grossProfit, expenses, badDebts, roundOff: totals.round_off, netProfit: grossProfit - expenses + totals.round_off,
     gst: { cgst: totals.cgst, sgst: totals.sgst, igst: totals.igst, taxable: totals.taxable }, discounts: totals.discount, returns: totals.returned,
     purchasesReceived: purchases.total, inventoryValue: { atCost: inventory.at_cost, atPrice: inventory.at_price }, creditOutstanding: credit.outstanding,
-    paymentsReceived: payments, daily: daily.map(d => ({ ...d, expenses: expMap.get(d.day) ?? 0 })), byCategory, topItems, hours, expensesByCategory: byExpCat,
+    paymentsReceived: payments, daily: daily.map(d => ({ ...d, profit: d.profit - (costOf.get(d.day)?.direct ?? 0), expenses: costOf.get(d.day)?.expenses ?? 0 })), byCategory, topItems, hours, expensesByCategory: byExpCat,
   })
 }))
 

@@ -53,7 +53,9 @@ export function answer(f: AdviceFacts, topic: Topic, l: Lang): { say: string; ac
       // Sales are bills times the average bill: whichever moved more is the bigger reason.
       const fromBills = (f.now.bills - f.then.bills) * avg(f.then), fromSize = d - fromBills, bills = Math.abs(fromBills) >= Math.abs(fromSize)
       const down = d < 0
-      say = tri(l, `Sales are ${money(d)} ${down ? 'lower' : 'higher'} than in the same days last month. ${bills ? `Mainly the number of bills ${f.now.bills < f.then.bills ? 'fell' : 'rose'}, from ${f.then.bills} to ${f.now.bills}.` : `Mainly the average bill ${avg(f.now) < avg(f.then) ? 'got smaller' : 'got bigger'}, from ${money(avg(f.then))} to ${money(avg(f.now))}.`}`,
+      // A month typed in by hand has no bills to compare with, so only the difference is said.
+      say = !f.then.bills ? tri(l, `Sales are ${money(d)} ${down ? 'lower' : 'higher'} than in the same days last month.`, `बिक्री पिछले महीने इन्हीं दिनों से ${money(d)} ${down ? 'कम' : 'ज़्यादा'} है।`, `Bikri pichle mahine inhi dinon se ${money(d)} ${down ? 'kam' : 'zyada'} hai.`)
+        : tri(l, `Sales are ${money(d)} ${down ? 'lower' : 'higher'} than in the same days last month. ${bills ? `Mainly the number of bills ${f.now.bills < f.then.bills ? 'fell' : 'rose'}, from ${f.then.bills} to ${f.now.bills}.` : `Mainly the average bill ${avg(f.now) < avg(f.then) ? 'got smaller' : 'got bigger'}, from ${money(avg(f.then))} to ${money(avg(f.now))}.`}`,
         `बिक्री पिछले महीने इन्हीं दिनों से ${money(d)} ${down ? 'कम' : 'ज़्यादा'} है। ${bills ? `मुख्य वजह: बिल ${f.then.bills} से ${f.now.bills} हो गए।` : `मुख्य वजह: औसत बिल ${money(avg(f.then))} से ${money(avg(f.now))} हो गया।`}`,
         `Bikri pichle mahine inhi dinon se ${money(d)} ${down ? 'kam' : 'zyada'} hai. ${bills ? `Mukhya wajah: bill ${f.then.bills} se ${f.now.bills} ho gaye.` : `Mukhya wajah: average bill ${money(avg(f.then))} se ${money(avg(f.now))} ho gaya.`}`)
     }

@@ -6,7 +6,7 @@ import { saveUpload } from '../storage'
 import { audit } from '../guard'
 import { h, httpError, inRange, localDate, mobile, parse, email } from '../util'
 import { billNo } from '../bill'
-import { salesIn } from '../sales'
+import { costsIn, salesIn } from '../sales'
 import { onBranch, viewBranch } from '../branch'
 
 export const shop = Router()
@@ -55,8 +55,9 @@ shop.get('/dashboard', h(async (req, res) => {
   const weekAgo = localDate(tz, new Date(Date.now() - 6 * 86400000)), twoWeeks = localDate(tz, new Date(Date.now() - 13 * 86400000)), lastWeekEnd = localDate(tz, new Date(Date.now() - 7 * 86400000)), view = await viewBranch(req)
   const sales = (r: typeof day) => salesIn(k, sid, r, view)
     .first(k.raw('coalesce(sum(total),0)::bigint as sales'), k.raw('coalesce(sum(profit),0)::bigint as profit'), k.raw('coalesce(sum(n),0)::int as bills'))
-  const [t, week, lastWeek, received, udhaar, expenses, low, recent] = await Promise.all([
-    sales(day), sales({ from: weekAgo, to: today, tz }), sales({ from: twoWeeks, to: lastWeekEnd, tz }),
+  const [t, direct, week, lastWeek, received, udhaar, expenses, low, recent] = await Promise.all([
+    sales(day), costsIn(k, sid, day, view).whereIn('kind', ['direct', 'lost']).first(k.raw('coalesce(sum(amount),0)::bigint as n')),
+    sales({ from: weekAgo, to: today, tz }), sales({ from: twoWeeks, to: lastWeekEnd, tz }).where('at', '<=', k.raw("now() - interval '7 days'")), // today is not over, so the week before stops at the same time of day
     k('payments').where({ shop_id: sid }).whereNot({ kind: 'writeoff' }).where(inRange(k, 'received_at', day)).select('mode', k.raw('sum(amount)::bigint as total')).groupBy('mode'),
     k('khata_entries').where({ shop_id: sid }).first(k.raw('coalesce(sum(amount),0)::bigint as due')),
     k('expenses').where({ shop_id: sid, spent_on: today }).modify(onBranch(view)).first(k.raw('coalesce(sum(amount),0)::bigint as total')),
@@ -70,7 +71,7 @@ shop.get('/dashboard', h(async (req, res) => {
   if (udhaar.due > 0) insights.push({ kind: 'udhaar', tone: 'warning', amount: udhaar.due, link: '/customers?segment=due' })
   const cashToday = received.find(r => r.mode === 'cash')?.total ?? 0
   res.json({
-    today: { ...t, profit: showProfit ? t.profit : undefined }, received, cashToday, udhaarDue: udhaar.due, expensesToday: showExpenses ? expenses.total : undefined,
+    today: { ...t, profit: showProfit ? t.profit - direct.n : undefined }, received, cashToday, udhaarDue: udhaar.due, expensesToday: showExpenses ? expenses.total : undefined,
     lowStock: low.n, insights, recent, access: req.auth.access,
   })
 }))

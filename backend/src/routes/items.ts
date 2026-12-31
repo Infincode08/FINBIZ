@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { netPrice } from '../bill'
 import { must, can } from '../perm'
 import { moveStock, newQrCode } from '../stock'
 import { audit } from '../guard'
@@ -24,10 +25,11 @@ const toRow = (b: z.infer<typeof itemBody>) => ({
 })
 /** The columns of a row whose field passes `keep` (cost_paise → costPaise): an update must not wipe what the caller never sent. */
 const only = (row: ReturnType<typeof toRow>, keep: (field: string) => boolean) => Object.fromEntries(Object.entries(row).filter(([c]) => keep(c.replace(/_(\w)/g, (_, x) => x.toUpperCase()))))
+const gstIn = async (req: Parameters<typeof must>[0]) => { const s = await req.db('shops').where({ id: req.auth.shopId }).first('gst_mode', 'prices_include_gst'); return s.gst_mode === 'regular' && s.prices_include_gst }
 /** Profit and margin always come from the stored cost and selling price, never from client input. */
-const withMargin = <T extends { price_paise: number; cost_paise: number }>(it: T, showCost: boolean) => {
-  const profit = it.price_paise - it.cost_paise
-  const out = { ...it, profit_paise: profit, margin_pct: it.price_paise ? Math.round(profit * 1000 / it.price_paise) / 10 : 0 }
+const withMargin = <T extends { price_paise: number; cost_paise: number; gst_rate: number | string }>(it: T, showCost: boolean, gstInside: boolean) => {
+  const net = netPrice(it.price_paise, Number(it.gst_rate), gstInside), profit = net - it.cost_paise // GST in the price is the government's, not the shop's
+  const out = { ...it, profit_paise: profit, margin_pct: net ? Math.round(profit * 1000 / net) / 10 : 0 }
   return showCost ? out : { ...out, cost_paise: undefined, profit_paise: undefined, margin_pct: undefined }
 }
 
@@ -65,7 +67,8 @@ items.get('/items', h(async (req, res) => {
     k('items').where({ shop_id: sid, active: true }).whereNotNull('category').distinct('category').orderBy('category'),
   ])
   const showCost = await can(req, 'see_profit')
-  res.json({ items: rows.map(r => withMargin(r, showCost)), total: Number(total?.n ?? 0), summary: { ...summary, stock_value: showCost ? summary.stock_value : undefined }, categories: categories.map(c => c.category) })
+  const inside = await gstIn(req)
+  res.json({ items: rows.map(r => withMargin(r, showCost, inside)), total: Number(total?.n ?? 0), summary: { ...summary, stock_value: showCost ? summary.stock_value : undefined }, categories: categories.map(c => c.category) })
 }))
 
 // Scan: QR code, barcode or SKU → the product (with live stock). Unknown codes get a clear 404.
@@ -78,7 +81,7 @@ items.get('/items/lookup/:code', h(async (req, res) => {
   const it = await req.db('items as i').where({ shop_id: req.auth.shopId, active: true }).select('i.*', req.db.raw(`${await myStock(req)} as stock`))
     .where(b => b.where('qr_code', code.toUpperCase()).orWhere('barcode', code).orWhereRaw('lower(sku) = lower(?)', [code]).orWhereRaw('lower(product_code) = lower(?)', [code])).first()
   if (!it) throw httpError(404, 'No product in your shop matches this code', 'PRODUCT_NOT_FOUND', { scanned: code })
-  res.json({ item: withMargin(it, await can(req, 'see_profit')) })
+  res.json({ item: withMargin(it, await can(req, 'see_profit'), await gstIn(req)) })
 }))
 
 items.get('/items/:id', h(async (req, res) => {
@@ -88,7 +91,7 @@ items.get('/items/:id', h(async (req, res) => {
   const where = any && !here.pinned ? [{ id: null, name: null, qty: (await k('items as i').where({ shop_id: sid, id: it.id }).first(k.raw(`${stockIn(null, true)} as qty`))).qty },
     ...await k('branches as b').leftJoin('branch_stock as s', j => j.on('s.shop_id', 'b.shop_id').andOn('s.branch_id', 'b.id').andOnVal('s.item_id', it.id)).where({ 'b.shop_id': sid, 'b.active': true }).orderBy('b.id').select('b.id', 'b.name', k.raw('coalesce(s.qty,0) as qty'))] : undefined
   const moves = await req.db('stock_movements').where({ shop_id: req.auth.shopId, item_id: it.id }).orderBy('id', 'desc').limit(30)
-  res.json({ item: withMargin(it, await can(req, 'see_profit')), movements: moves, branches: where })
+  res.json({ item: withMargin(it, await can(req, 'see_profit'), await gstIn(req)), movements: moves, branches: where })
 }))
 
 items.post('/items', h(async (req, res) => {
@@ -97,7 +100,7 @@ items.post('/items', h(async (req, res) => {
   await checkUnique(req, b)
   const [it] = await req.db('items').insert({ ...toRow(b), stock: 0, qr_code: newQrCode(), shop_id: req.auth.shopId }).returning('*')
   if (b.initialStock) it.stock = await moveStock(req.db, { shopId: req.auth.shopId!, itemId: it.id, change: b.initialStock, reason: 'initial', branchId: (await branchOf(req)).id, userId: req.auth.userId })
-  res.status(201).json({ item: withMargin(it, await can(req, 'see_profit')) })
+  res.status(201).json({ item: withMargin(it, await can(req, 'see_profit'), await gstIn(req)) })
 }))
 
 // Edit details. Stock is not edited here: use a stock adjustment so every change has a reason and a history row.
@@ -113,7 +116,7 @@ items.put('/items/:id', h(async (req, res) => {
   const [it] = await req.db('items').where({ id: iid }).update({ ...row, updated_at: req.db.fn.now() }).returning('*')
   const seen = ['name', 'price_paise', 'cost_paise', 'gst_rate'].filter(c => String(was[c]) !== String(it[c]))
   if (seen.length) await audit(req.db, { type: 'user', id: req.auth.userId }, 'item.update', { shopId: req.auth.shopId, targetType: 'item', targetId: iid, meta: { name: it.name, from: Object.fromEntries(seen.map(c => [c, was[c]])), to: Object.fromEntries(seen.map(c => [c, it[c]])) } })
-  res.json({ item: withMargin(it, showCost) })
+  res.json({ item: withMargin(it, showCost, await gstIn(req)) })
 }))
 
 items.post('/items/:id/adjust', h(async (req, res) => {

@@ -173,7 +173,7 @@ const run: Record<Step['tool'], (s: Step, c: Ctx) => Promise<Answer>> = {
     if (f === 'top_items') {
       const l = [...x.topItems].sort((a, b) => b.qty - a.qty)
       return { say: l.length ? tri(c.lang, `Best seller ${w}: ${l[0].name}, ${l[0].qty} sold.`, `${W} सबसे ज़्यादा बिका: ${l[0].name}, ${l[0].qty} पीस।`, `${W} sabse zyada bika: ${l[0].name}, ${l[0].qty} piece.`) : tri(c.lang, `No sales ${w}.`, `${W} कोई बिक्री नहीं हुई।`, `${W} koi bikri nahi hui.`),
-        card: { ...base, title: 'Top products by profit', stats: [], rows: l.slice(0, 10).map(i => ({ title: i.name, sub: `× ${i.qty}`, paise: i.sales })) } }
+        card: { ...base, title: 'Best sellers', stats: [], rows: l.slice(0, 10).map(i => ({ title: i.name, sub: `× ${i.qty}`, paise: i.sales })) } }
     }
     if (f === 'compare') {
       const n = Math.round((+new Date(r.to) - +new Date(r.from)) / 86400000) + 1, to = plus(r.from, -1), from = plus(to, 1 - n)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { del, get, post, put, useApi } from '../lib/api'
+import { netPrice } from '../../../backend/src/bill'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { useKept } from '../lib/kept'
@@ -34,7 +35,7 @@ export function Stock() {
 
 const GST = [0, 3, 5, 12, 18, 28, 40]
 export function ItemForm() {
-  const { t } = useI18n(); const { id } = useParams(); const nav = useNavigate(); const { can, readOnly } = useAuth()
+  const { t } = useI18n(); const { id } = useParams(); const nav = useNavigate(); const { can, readOnly, me } = useAuth()
   const isNew = !id
   const cur = useApi(isNew ? null : `/items/${id}`)
   const sup = useApi('/suppliers')
@@ -54,7 +55,8 @@ export function ItemForm() {
   }
   if (!isNew && cur.loading && !cur.data) return <Page title={t('Product')} back="/stock" nav={false}><Spinner /></Page>
   const price = toPaise(f.price ?? ''), cost = toPaise(f.cost || '0') ?? 0
-  const margin = price ? Math.round(((price - cost) * 1000) / price) / 10 : null
+  // GST inside the price is the government's, so profit is counted without it
+  const net = netPrice(price ?? 0, Number(f.gstRate || 0), me?.shop.gst_mode === 'regular' && me.shop.prices_include_gst), margin = net ? Math.round(((net - cost) * 1000) / net) / 10 : null
   const i = cur.data?.item
   const two = 'grid grid-cols-2 gap-x-3'
   return (
@@ -69,7 +71,7 @@ export function ItemForm() {
             <div className={`${two} -mb-4`}><Field label="Size" value={f.size ?? ''} onChange={set('size')} /><Field label="Colour" value={f.color ?? ''} onChange={set('color')} /></div></Card></Section>
           <Section title="Price and GST"><Card>
             <div className={two}><Field label="Selling price (₹)" inputMode="decimal" value={f.price ?? ''} onChange={set('price')} error={a.fields.pricePaise} />{can('see_profit') && <Field label="Cost price (₹)" inputMode="decimal" value={f.cost ?? ''} onChange={set('cost')} />}</div>
-            {can('see_profit') && margin !== null && price && <p className={`-mt-1 mb-4 text-[15px] font-medium ${price - cost >= 0 ? 'text-green-800' : 'text-red-700'}`}>{t('Profit')} {rs(price - cost)}, {margin}% {t('margin')}</p>}
+            {can('see_profit') && margin !== null && price && <p className={`-mt-1 mb-4 text-[15px] font-medium ${net - cost >= 0 ? 'text-green-800' : 'text-red-700'}`}>{t('Profit')} {rs(net - cost)}, {margin}% {t('margin')}{net !== price && `, ${t('without GST')}`}</p>}
             <div className={two}><Field label="MRP (₹)" inputMode="decimal" value={f.mrp ?? ''} onChange={set('mrp')} /><Select label="GST rate" value={f.gstRate} onChange={set('gstRate')}>{GST.map(g => <option key={g} value={g}>{g}%</option>)}</Select></div>
             {f.gstRate !== '0' && <GstOff className="-mt-1 mb-4" />}
             <div className="-mb-4"><Field label="HSN code" inputMode="numeric" value={f.hsn ?? ''} onChange={set('hsn')} error={a.fields.hsn} /></div></Card></Section>

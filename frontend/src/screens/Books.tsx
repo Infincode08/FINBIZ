@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n'
 import { daysAgo, toPaise, today } from '../lib/money'
 import { Btn, Card, Chip, ChipRow, Empty, Failed, Field, Icon, Page, Section, Spinner, Sum, Tabs, useAction, toast } from '../ui'
 import { Accountant } from './BooksMore'
+import { quarterStart } from '../../../backend/src/days'
 import { yearStart } from './Export'
 
 type Line = { key: string; label: string; amount: number; accounts?: string[]; total?: boolean; info?: boolean }
@@ -16,9 +17,8 @@ export type Range = [string, string]
 export function useRange(init = 'm') {
   const [k, setK] = useState(init), [from, setFrom] = useState(monthStart()), [to, setTo] = useState(today())
   const last = shiftMonth(today().slice(0, 7), -1)
-  const q = String(Math.floor((Number(today().slice(5, 7)) + 8) % 12 / 3) * 3 + 4).padStart(2, '0') // first month of this quarter (April to June is the first)
   const range: Range = k === 'm' ? [monthStart(), today()] : k === 'p' ? [`${last}-01`, new Date(Date.parse(`${monthStart()}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)]
-    : k === 'q' ? [`${Number(today().slice(0, 4)) - (q === '13' ? 1 : 0)}-${q === '13' ? '01' : q}-01`, today()] : k === 'y' ? [yearStart(), today()] : [from, to]
+    : k === 'q' ? [quarterStart(today()), today()] : k === 'y' ? [yearStart(), today()] : [from, to]
   return { range, pick: <RangePick k={k} setK={setK} from={from} to={to} setFrom={setFrom} setTo={setTo} /> }
 }
 function RangePick({ k, setK, from, to, setFrom, setTo }: { k: string; setK: (v: string) => void; from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {

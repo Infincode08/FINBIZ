@@ -22,9 +22,10 @@ export default function Reports() {
       {x && <>
         <Section title="Profit & loss"><Card>
           <Sum l="Sales (before GST)" v={x.revenue} /><Sum l="Cost of goods sold" v={-x.costOfGoods} />
-          <Sum l="Gross profit" v={x.grossProfit} bold rule /><Sum l="Expenses" v={-x.expenses} />
+          {x.directExpenses > 0 && <Sum l="Material, labour and packaging" v={-x.directExpenses} />}{!!x.stockLoss && <Sum l="Stock lost, damaged or miscounted" v={-x.stockLoss} />}
+          <Sum l="Gross profit" v={x.grossProfit} bold rule /><Sum l="Expenses" v={-(x.expenses - (x.badDebts ?? 0))} />{x.badDebts > 0 && <Sum l="Udhaar given up" v={-x.badDebts} />}{!!x.roundOff && <Sum l="Round-off" v={x.roundOff} />}
           <div className="mt-2 flex items-baseline justify-between border-y-[3px] border-double border-slate-900 py-2 font-semibold"><span>{t('Net profit')}</span><span className={`tnum text-2xl leading-tight ${x.netProfit < 0 ? 'text-red-700' : 'text-green-800'}`}>{rs(x.netProfit)}</span></div>
-          <p className="mt-3 text-[13px] text-slate-500">{x.bills} {t('bills')}. {t('Billed to customers (with GST)')}: {rs(x.billed)}. {t('GST collected is not your income.')}</p></Card></Section>
+          <p className="mt-3 text-[13px] text-slate-500">{x.bills} {t('bills')}. {t('Billed to customers (with GST)')}: {rs(x.billed)}. {t('GST collected is not your income.')} {t('Depreciation and other entries made in Accounts are counted only in Profit & loss.')}</p></Card></Section>
         {x.daily.length > 1 && <Section title="Sales by day"><Card><Bars key={r.join()} data={x.daily.map((dd: any) => ({ label: String(Number(dd.day.slice(8))), name: dmy(dd.day), value: Number(dd.sales) }))} /></Card></Section>}
         {x.topItems.length > 0 && <Section title="Top products by profit"><Card className="py-0">{x.topItems.slice(0, 10).map((i: any) => <Row key={i.name} left={i.name} sub={`${i.qty} ${t('sold')}, ${i.margin_pct}% ${t('margin')}`} right={<><div className="tnum font-semibold">{rs(i.profit)}</div><div className="tnum text-sm text-slate-500">{t('Sales')} {rs(i.sales)}</div></>} />)}</Card></Section>}
         {x.byCategory.length > 0 && <Section title="Sales by category"><Card className="py-0">{x.byCategory.map((c: any) => <Row key={c.category} left={c.category} right={<><div className="tnum font-semibold">{rs(c.sales)}</div><div className="tnum text-sm text-slate-500">{t('Profit')} {rs(c.profit)}</div></>} />)}</Card></Section>}

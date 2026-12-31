@@ -33,13 +33,14 @@ function Statement({ canEdit }: { canEdit: boolean }) {
   const show = (v: number | null, pct?: boolean) => (v === null ? '–' : pct ? `${v.toFixed(2)}%` : rs(v))
   const cost = (v: number) => -v // the line-by-line table shows the size of a cost, not its sign
   const rows: Line[] = x?.rows ?? []
-  const amount = (r: Line, v: number) => (r.total || r.key === 'revenue' || /^(4000|4100|4200|closing)$/.test(r.key) ? v : cost(v))
+  const amount = (r: Line, v: number) => (r.total || r.key === 'revenue' || /^(4000|4030|4100|4200|closing)$/.test(r.key) ? v : cost(v))
   const link = (r: Line) => (r.accounts?.length === 1 ? `/books?tab=records&account=${r.accounts[0]}&from=${range[0]}&to=${range[1]}` : null)
   return <>{pick}
     {d.loading && !x && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
     {now && <>
+      {range[0] < x.startsOn && <p className="mb-3 text-[13px] text-slate-500">{t('Counted from {a}, the day your accounts start.', { a: dmy(x.startsOn) })}</p>}
       <div className="mb-4 grid grid-cols-2 gap-3"><Stat icon="sell" label="Revenue" value={rs(now.revenue)} /><Stat icon="savings" label="Net profit" value={rs(now.pat)} /></div>
-      {x.salesWithoutCost > 0 && <p className="mb-3 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950">{t('{n} items sold in these dates have no cost price, so profit looks higher than it is.', { n: x.salesWithoutCost })} <Link to="/analysis?tab=products" className="font-semibold underline">{t('See them')}</Link></p>}
+      {x.salesWithoutCost > 0 && <p className="mb-3 rounded-lg bg-amber-100 p-3 text-[15px] text-amber-950">{t('Goods sold for {a} in these dates have no cost price, so profit looks higher than it is.', { a: rs(x.salesWithoutCost) })} <Link to="/analysis?tab=products" className="font-semibold underline">{t('See them')}</Link></p>}
       <Section title="Profit & loss statement" right={canEdit ? <TextBtn onClick={() => setEditing(true)}>{t(hasPlan ? 'Change plan' : 'Set your plan')}</TextBtn> : undefined}>
         <ChipRow className="mb-2"><Chip on={mode === 'plan'} onClick={() => setAgainst('plan')}>{t('Against plan')}</Chip><Chip on={mode === 'before'} onClick={() => setAgainst('before')}>{t('Against earlier')}</Chip></ChipRow>
         <Card className="!px-0 !py-0"><table className="w-full text-[13px]">

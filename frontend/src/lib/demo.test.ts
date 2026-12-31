@@ -109,3 +109,17 @@ test('books, returns, supplier account and analysis work in the demo, and the bo
   expect((await api('GET', '/books/budgets')).plan).toEqual({ revenue: 500 })
   await api('GET', '/books/unusual'); await api('GET', '/books/gst'); await api('GET', '/books/budgets'); await api('GET', '/books/journal')
 })
+
+test('the demo counts profit the way the server does: Reports, Analysis and Profit & loss agree, and opening stock is not profit', async () => {
+  const start = `${today.slice(0, 7)}-01`, { item } = await api('POST', '/items', { name: 'Diya', pricePaise: 10040, costPaise: 6000, initialStock: 20 })
+  const before = async () => [(await api('GET', `/books/pnl?from=${start}&to=${today}`)).pat, (await api('GET', `/reports?from=${start}&to=${today}`)).netProfit, await net()], net = async () => { const m = (await api('GET', '/analysis/overall')).pairs[1].now; return m.profit - m.expenses + m.round }
+  const a = await before()
+  const sell = async (qty: number) => (await api('POST', '/bills', { idempotencyKey: crypto.randomUUID(), lines: [{ itemId: item.id, qty }], payMode: 'cash' })).bill
+  await sell(4); const x = await sell(1); await api('POST', `/bills/${x.id}/cancel`, { reason: 'mistake' })
+  await api('POST', '/expenses', { title: 'Boxes', amountPaise: 1000, mode: 'cash', spentOn: today, categoryName: 'Packaging' })
+  await api('POST', `/items/${item.id}/adjust`, { change: -1, note: 'broken', kind: 'damage' })
+  const z = await before(), change = z.map((n, i) => n - a[i])
+  expect(change[0]).toBe(change[1]); expect(change[1]).toBe(change[2])
+  expect((await api('GET', `/books/pnl?from=2020-04-01&to=${today}`)).pat).toBe(z[0])
+  const g = await api('GET', `/books/gst?from=${start}&to=${today}`); expect(g.output.cgst).toBe(g.output.sgst); expect(g.result.payTotal).toBeGreaterThanOrEqual(0)
+})

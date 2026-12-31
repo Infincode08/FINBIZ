@@ -22,19 +22,22 @@ export function calcTotals(lines: Line[], discount: number, mode: GstMode, inclu
     left -= share
     const net = amt - share
     const rate = mode === 'regular' ? l.gst : 0
-    const t = inclusive ? net - Math.round(net * 100 / (100 + rate)) : Math.round(net * rate / 100)
+    // inside the state half is CGST and half SGST, each worked out by itself, so the two are always equal
+    const parts = interState ? 1 : 2, t = parts * Math.round(net * rate / (inclusive ? 100 + rate : 100) / parts)
     taxable += inclusive ? net - t : net
     lineTaxable.push(inclusive ? net - t : net)
     tax += t
   })
   const igst = interState ? tax : 0
-  const cgst = interState ? 0 : Math.floor(tax / 2)
-  const sgst = interState ? 0 : tax - cgst
+  const cgst = interState ? 0 : tax / 2, sgst = cgst
   const raw = taxable + tax
   const total = Math.round(raw / 100) * 100 // round to whole rupees
   const cost = lines.reduce((s, l) => s + l.cost * l.qty, 0)
   return { sub: gross, disc, taxable, cgst, sgst, igst, roundOff: total - raw, total, cost, profit: taxable - cost, lineTaxable }
 }
+
+/** What the shop itself gets of a price; a GST shop's price may have the GST inside. */
+export const netPrice = (price: number, rate: number, gstInside: boolean) => (gstInside ? Math.round(price * 100 / (100 + rate)) : price)
 
 export function fyLabel(d = new Date()) {
   const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1

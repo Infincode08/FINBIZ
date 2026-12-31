@@ -1,10 +1,10 @@
 // The demo's share of analysis, accounts, returns and supplier accounts. The arithmetic is the server's own pure modules;
 // this file only gathers the demo's records for them. Bank matching, year closing, CA files and branches need the server.
 import { advise, answer, QUESTIONS, type AdviceFacts, type Lang, type Topic } from '../../../backend/src/advise'
-import { overall, products, type DayRow } from '../../../backend/src/analysis'
-import { accountName, ADJUSTMENTS, adjustmentEntries, balances, balanceSheet, billEntry, cancelEntry, expenseEntry, isAccount, ledger, NEEDS, openingEntry, paymentEntry, profitAndLoss, purchaseEntry, purchaseReturnEntry, returnEntry, stockEntry, supplierPaymentEntry, trialBalance, type Adjustment, type Entry, type Head, type Opening } from '../../../backend/src/books'
-import { addDays, addMonths, monthEnd, monthsIn, sameDay, yearName, yearStart, yearEnd } from '../../../backend/src/days'
-import { gstTables, salesGst, setOff, type GstDoc } from '../../../backend/src/gst'
+import { overall, products, sumOf, type DayRow } from '../../../backend/src/analysis'
+import { accountName, ADJUSTMENTS, adjustmentEntries, balances, balanceSheet, billEntry, cancelEntry, expenseEntry, isAccount, ledger, LOST, NEEDS, openingEntry, paymentEntry, profitAndLoss, purchaseEntry, purchaseReturnEntry, returnEntry, stockEntry, supplierPaymentEntry, trialBalance, type Adjustment, type Entry, type Head, type Opening } from '../../../backend/src/books'
+import { addDays, addMonths, monthEnd, monthsIn, periodBefore, sameDay, yearName, yearStart, yearEnd } from '../../../backend/src/days'
+import { compositionTax, gstTables, halfEach, payMonths, salesGst, type GstDoc } from '../../../backend/src/gst'
 import { headKind } from '../../../backend/src/heads'
 import { health, type HealthFacts } from '../../../backend/src/health'
 import { lineMath, splitGst } from '../../../backend/src/purchase'
@@ -15,6 +15,8 @@ type Any = Record<string, any>
 export type Ctx = {
   db: Any; q: URLSearchParams; today: string; ymd: (d: string) => string; nid: () => number; nowIso: () => string; shop: () => Any
   move: (item: Any, change: number, reason: string, ref?: number, note?: string, refType?: string, value?: number) => void
+  /** Goods coming in at a cost of their own. */
+  moveIn: (item: Any, qty: number, unit: number, reason: string, ref: number, refType: string) => void
   bad: (m: string, field?: string) => Error; missing: (m?: string) => Error; refuse: (status: number, m: string, code: string) => Error; notInDemo: () => Error
 }
 const sum = <T,>(a: T[], f: (x: T) => number) => a.reduce((s, x) => s + f(x), 0)
@@ -45,7 +47,7 @@ function returnBill(c: Ctx, id: number, body: Any) {
   for (const x of body.lines) { const l = b.lines.find((l: Any) => l.id === x.lineId); if (!l || x.qty > l.qty - l.returned_qty) throw c.bad('Check the quantities') }
   const r = returnMath(b.bill, b.lines, body.lines), no = `CN/${String((c.db.returns.length + 1)).padStart(4, '0')}`, rid = c.nid()
   const restocked = body.restock !== false
-  for (const x of r.lines) { const line = x.line as Any; line.returned_qty += x.qty; const it = c.db.items.find((i: Any) => i.id === line.item_id); if (it && restocked) c.move(it, x.qty, 'sale_return', rid, undefined, 'return', x.qty * line.cost_paise) }
+  for (const x of r.lines) { const line = x.line as Any; line.returned_qty += x.qty; const it = c.db.items.find((i: Any) => i.id === line.item_id); if (it && restocked) c.moveIn(it, x.qty, line.cost_paise, 'sale_return', rid, 'return') }
   b.bill.returned += r.total
   b.bill.payment_status = b.bill.amount_paid >= b.bill.total - b.bill.returned ? 'paid' : b.bill.amount_paid > 0 ? 'partial' : 'unpaid'
   if (r.offUdhaar > 0 && b.bill.customer_id) c.db.ledger.push({ id: c.nid(), shop_id: 1, customer_id: b.bill.customer_id, amount: -r.offUdhaar, bill_id: id, mode: 'bill', note: `Return ${no}`, created_at: c.nowIso(), due_date: null, payment_id: null })
@@ -56,26 +58,42 @@ function returnBill(c: Ctx, id: number, body: Any) {
   return { return: row, bill: b.bill }
 }
 
-/** Every line sold, and every line returned as a minus, on the day it happened. */
-function soldLines(c: Ctx) {
-  const active = c.db.bills.filter((b: Any) => b.bill.status === 'active')
+/** Every bill, and every cancelled or returned one as a minus, on the day it happened (the server's salesIn). */
+export function salesRows(c: Ctx) {
+  const keys = ['total', 'taxable', 'cost', 'profit', 'cgst', 'sgst', 'igst', 'discount', 'round_off'] as const
+  const of = (x: Any, at: string, sign: 1 | -1, n = 0) => ({ at, day: c.ymd(at), n, returned: 0, ...Object.fromEntries(keys.map(k => [k, sign * (x[k] ?? 0)])) as Record<typeof keys[number], number> })
   return [
-    ...active.flatMap((b: Any) => b.lines.map((l: Any) => ({ day: c.ymd(b.bill.created_at), item: l.item_id, name: l.name, qty: l.qty, sales: l.taxable_paise, cost: l.qty * l.cost_paise }))),
+    ...c.db.bills.map((b: Any) => of(b.bill, b.bill.created_at, 1, b.bill.status === 'active' ? 1 : 0)),
+    ...c.db.bills.filter((b: Any) => b.bill.status === 'cancelled').map((b: Any) => of(b.bill, b.bill.cancelled_at, -1)),
+    ...c.db.returns.map((r: Any) => ({ ...of({ ...r, profit: r.taxable - r.cost }, r.created_at, -1), returned: r.total })),
+  ] as ReturnType<typeof of>[]
+}
+/** What each day cost besides the goods sold (the server's costsIn). */
+export function costRows(c: Ctx) {
+  const heads = headsOf(c)
+  return [
+    ...c.db.expenses.map((e: Any) => ({ day: e.spent_on, head: e.category_name ?? 'Other', kind: heads.find(h => h.id === e.category_id)?.kind === 'direct' ? 'direct' : 'expense', amount: e.amount })),
+    ...c.db.moves.filter((m: Any) => LOST.includes(m.reason)).map((m: Any) => ({ day: c.ymd(m.created_at), head: 'Stock lost', kind: 'lost', amount: -m.value })),
+  ] as { day: string; head: string; kind: 'direct' | 'expense' | 'lost'; amount: number }[]
+}
+/** Every line sold, and every line cancelled or returned as a minus, on the day it happened. */
+export function soldLines(c: Ctx) {
+  const of = (b: Any, at: string, sign: 1 | -1) => b.lines.map((l: Any) => ({ day: c.ymd(at), item: l.item_id, name: l.name, qty: sign * l.qty, sales: sign * l.taxable_paise, cost: sign * l.qty * l.cost_paise }))
+  return [
+    ...c.db.bills.flatMap((b: Any) => [...of(b, b.bill.created_at, 1), ...(b.bill.status === 'cancelled' ? of(b, b.bill.cancelled_at, -1) : [])]),
     ...c.db.returns.flatMap((r: Any) => r.lines.map((l: Any) => ({ day: c.ymd(r.created_at), item: l.item_id, name: l.name, qty: -l.qty, sales: -l.taxable_paise, cost: -l.cost }))),
   ] as { day: string; item: number | null; name: string; qty: number; sales: number; cost: number }[]
 }
-function dayRows(c: Ctx): DayRow[] {
-  const zero = { branch: null, sales: 0, revenue: 0, bills: 0, profit: 0, expenses: 0 }
+export function dayRows(c: Ctx): DayRow[] {
   return [
-    ...c.db.bills.filter((b: Any) => b.bill.status === 'active').map((b: Any) => ({ ...zero, day: c.ymd(b.bill.created_at), sales: b.bill.total, revenue: b.bill.taxable, bills: 1, profit: b.bill.profit })),
-    ...c.db.returns.map((r: Any) => ({ ...zero, day: c.ymd(r.created_at), sales: -r.total, revenue: -r.taxable, profit: r.cost - r.taxable })),
-    ...c.db.expenses.map((e: Any) => ({ ...zero, day: e.spent_on, expenses: e.amount })),
+    ...salesRows(c).map(r => ({ day: r.day, branch: null, sales: r.total, revenue: r.taxable, bills: r.n, profit: r.profit, expenses: 0, round: r.round_off })),
+    ...costRows(c).map(r => ({ day: r.day, branch: null, sales: 0, revenue: 0, bills: 0, profit: r.kind === 'expense' ? 0 : -r.amount, expenses: r.kind === 'expense' ? r.amount : 0, round: 0 })),
   ]
 }
 function overallOf(c: Ctx) {
   const m0 = c.today.slice(0, 8) + '01', y = addDays(c.today, -1), now = new Date(Date.now() - 864e5).toISOString()
-  const early = c.db.bills.filter((b: Any) => b.bill.status === 'active' && c.ymd(b.bill.created_at) === y && b.bill.created_at <= now)
-  const data = overall({ today: c.today, rows: dayRows(c), hand: c.db.history, branches: [], yesterday: { sales: sum(early, (b: Any) => b.bill.total), revenue: sum(early, (b: Any) => b.bill.taxable), bills: early.length, profit: sum(early, (b: Any) => b.bill.profit), expenses: sum(c.db.expenses.filter((e: Any) => e.spent_on === y), (e: Any) => e.amount) } })
+  const late = salesRows(c).filter(r => r.day === y && r.at > now), rows = dayRows(c), all = sumOf(rows, [], y, y)
+  const data = overall({ today: c.today, rows, hand: c.db.history, branches: [], yesterday: { ...all, sales: all.sales - sum(late, r => r.total), revenue: all.revenue - sum(late, r => r.taxable), bills: all.bills - sum(late, r => r.n), profit: all.profit - sum(late, r => r.profit), round: all.round - sum(late, r => r.round_off) } })
   const khata = (before?: string) => sum(c.db.ledger.filter((l: Any) => !before || c.ymd(l.created_at) < before), (l: Any) => l.amount)
   const stock = sum(c.db.items.filter((i: Any) => i.active), (i: Any) => Math.max(0, i.stock) * i.cost_paise)
   return { ...data, hand: c.db.history, udhaar: { now: khata(), start: khata(m0) }, stock: { now: stock, start: stock - sum(c.db.moves.filter((m: Any) => c.ymd(m.created_at) >= m0), (m: Any) => m.value) } }
@@ -100,7 +118,7 @@ function advice(c: Ctx) {
   const group = (rows: { name: string; n: number; now: boolean }[]) => [...new Set(rows.map(r => r.name))].map(name => ({ name, now: sum(rows.filter(r => r.name === name && r.now), r => r.n), then: sum(rows.filter(r => r.name === name && !r.now), r => r.n) }))
   const inMonths = (d: string) => (d >= m0 && d <= today) || (d >= then0 && d <= thenTo)
   const cats = group(lines.filter(l => inMonths(l.day)).map(l => ({ name: c.db.items.find((i: Any) => i.id === l.item)?.category || 'Other', n: l.sales, now: l.day >= m0 })))
-  const heads = group(c.db.expenses.filter((e: Any) => inMonths(e.spent_on)).map((e: Any) => ({ name: e.category_name ?? 'Other', n: e.amount, now: e.spent_on >= m0 })))
+  const heads = group(costRows(c).filter(e => e.kind === 'expense' && inMonths(e.day)).map(e => ({ name: e.head, n: e.amount, now: e.day >= m0 })))
   const active = c.db.bills.filter((b: Any) => b.bill.status === 'active').map((b: Any) => ({ ...b.bill, day: c.ymd(b.bill.created_at) }))
   const late = active.filter((b: Any) => b.total - b.returned > b.amount_paid && (b.due_date ?? addDays(b.day, 30)) < today)
   const loss = p.bySales.best.concat(p.byProfit.worst).filter((x, i, a) => x.profit < 0 && x.costOf > 0 && a.findIndex(y => y.id === x.id && y.name === x.name) === i)
@@ -111,10 +129,10 @@ function advice(c: Ctx) {
     belowCost: { count: loss.length, loss: -sum(loss, x => x.profit) }, dead: { count: p.dead.count, stuck: p.dead.stuck }, slow: { count: p.slow.count, stuck: p.slow.stuck },
     overdue: { customers: new Set(late.map((b: Any) => b.customer_id)).size, amount: overdue }, noCost: { count: p.noCost.count, sales: p.noCost.sales }, running: { count: running.length, name: running[0]?.name ?? '', monthly: sum(running, x => x.profit) },
   }
-  const recent = active.filter((b: Any) => b.day >= d90), earlier = new Set(active.filter((b: Any) => b.customer_id && b.day >= addDays(today, -119) && b.day < d30).map((b: Any) => b.customer_id)), came = new Set(active.filter((b: Any) => b.day >= d30).map((b: Any) => b.customer_id))
+  const three = sumOf(dayRows(c), [], d90, today), earlier = new Set(active.filter((b: Any) => b.customer_id && b.day >= addDays(today, -119) && b.day < d30).map((b: Any) => b.customer_id)), came = new Set(active.filter((b: Any) => b.day >= d30).map((b: Any) => b.customer_id))
   const marked = c.db.attendance.filter((a: Any) => a.day >= d30)
   const hf: HealthFacts = {
-    sales: { now: month.now.sales, then: month.then.sales }, revenue: sum(recent, (b: Any) => b.taxable), profit: sum(recent, (b: Any) => b.profit), expenses: sum(c.db.expenses.filter((e: Any) => e.spent_on >= d90), (e: Any) => e.amount),
+    sales: { now: month.now.sales, then: month.then.sales }, revenue: three.revenue, profit: three.profit, expenses: three.expenses,
     customers: { before: earlier.size, back: [...earlier].filter(x => came.has(x)).length },
     money: { in: sum(c.db.bills.flatMap((b: Any) => b.payments).filter((x: Any) => c.ymd(x.received_at) >= d90), (x: Any) => x.amount), out: sum(c.db.expenses.filter((e: Any) => e.spent_on >= d90), (e: Any) => e.amount) + sum(c.db.supplierPayments.filter((x: Any) => x.paid_on >= d90), (x: Any) => x.amount) },
     udhaar: { open: Math.max(0, o.udhaar.now), overdue }, stock: { value: o.stock.now, idle: p.dead.stuck + p.slow.stuck },
@@ -158,17 +176,16 @@ function journal(c: Ctx): Written[] {
 }
 
 function pnl(c: Ctx, all: Entry[]) {
-  const heads = headsOf(c), start = c.db.books.startsOn, from = c.q.get('from') ?? c.today.slice(0, 8) + '01', to = c.q.get('to') ?? c.today, by = c.q.get('by') ?? 'none'
+  const heads = headsOf(c), start = c.db.books.startsOn as string, asked = c.q.get('from') ?? c.today.slice(0, 8) + '01', to = c.q.get('to') ?? c.today, by = c.q.get('by') ?? 'none', from = asked < start ? start : asked // counted from the day the accounts start, as on the server
   const column = (label: string, from: string, to: string) => ({ label, from, to, ...profitAndLoss(balances(all, null, addDays(from, -1)), balances(all, from, to), heads) })
-  const n = monthsIn(from, to).length, whole = from.endsWith('-01')
-  const thenFrom = whole ? `${addMonths(from.slice(0, 7), -n)}-01` : addDays(from, -(Date.parse(to) - Date.parse(from)) / 864e5 - 1), thenTo = whole ? sameDay(to, -n) : addDays(from, -1)
-  const then = thenTo >= start ? column('', thenFrom, thenTo) : null, columns: ReturnType<typeof column>[] = []
+  const [thenFrom, thenTo] = periodBefore(asked, to)
+  const then = thenFrom >= start ? column('', thenFrom, thenTo) : null, columns: ReturnType<typeof column>[] = []
   const add = (label: string, a: string, z: string) => columns.push(column(label, a < from ? from : a, z > to ? to : z))
   if (by === 'month') for (const m of monthsIn(from, to).slice(-24)) add(m, `${m}-01`, monthEnd(m))
   if (by === 'quarter') for (let m = yearStart(from).slice(0, 7); `${m}-01` <= to; m = addMonths(m, 3)) { const z = monthEnd(addMonths(m, 2)); if (z >= from) add(`${m} – ${addMonths(m, 2)}`, `${m}-01`, z) }
   if (by === 'year') for (let y = yearStart(from); y <= to; y = addDays(yearEnd(y), 1)) add(yearName(y), y, yearEnd(y))
-  const costless = c.db.bills.filter((b: Any) => b.bill.status === 'active' && c.ymd(b.bill.created_at) >= from && c.ymd(b.bill.created_at) <= to).flatMap((b: Any) => b.lines).filter((l: Any) => !l.cost_paise).length
-  return { ...column('', from, to), previous: then && { from: then.from, to: then.to, rows: then.rows, revenue: then.revenue, pat: then.pat }, columns, salesWithoutCost: costless, startsOn: start, today: c.today, catchingUp: false }
+  const costless = c.db.bills.filter((b: Any) => b.bill.status === 'active' && c.ymd(b.bill.created_at) >= from && c.ymd(b.bill.created_at) <= to).flatMap((b: Any) => b.lines).filter((l: Any) => !l.cost_paise)
+  return { ...column('', from, to), from: asked, previous: then && { from: then.from, to: then.to, rows: then.rows, revenue: then.revenue, pat: then.pat }, columns, salesWithoutCost: sum(costless as Any[], l => l.taxable_paise), startsOn: start, today: c.today, catchingUp: false }
 }
 
 function gst(c: Ctx) {
@@ -182,8 +199,16 @@ function gst(c: Ctx) {
   const total = (rows: Any[]) => { const r = rows.filter(g => inR(g.day)), t = (k: string) => sum(r, g => g[k]), itc = (k: string) => sum(r, g => (g.itc ? g[k] : 0)); return { taxable: t('taxable'), cgst: t('cgst'), sgst: t('sgst'), igst: t('igst'), total: t('total'), itc: true, itc_cgst: itc('cgst'), itc_sgst: itc('sgst'), itc_igst: itc('igst') } }
   const bought = total(c.db.purchases.flatMap((p: Any) => p.got)), returned = total(c.db.purchases.flatMap((p: Any) => p.sent ?? []))
   const output = { cgst: sales.total.cgst, sgst: sales.total.sgst, igst: sales.total.igst }, itc = { cgst: bought.itc_cgst - returned.itc_cgst, sgst: bought.itc_sgst - returned.itc_sgst, igst: bought.itc_igst - returned.itc_igst }
-  const result = setOff(output, itc)
-  return { from, to, mode: shop.gst_mode, gstin: shop.gstin, sales, bought, returned, output, itc, result, turnover: sales.total.taxable, tables: gstTables(sales, { bought, returned }, result, output, itc) }
+  // month by month, with what was left over before, as on the server
+  const months = (a: string, z: string) => {
+    const docs = salesRows(c).filter(r => r.day >= a && r.day <= z), buys = c.db.purchases.flatMap((p: Any) => [...p.got.map((g: Any) => ({ ...g, s: 1 })), ...(p.sent ?? []).map((g: Any) => ({ ...g, s: -1 }))]).filter((g: Any) => g.itc && g.day >= a && g.day <= z)
+    const tax = (rows: Any[], m: string) => { const r = rows.filter(x => x.day.startsWith(m)), t = (k: string) => sum(r, x => (x.s ?? 1) * x[k]); return { cgst: t('cgst'), sgst: t('sgst'), igst: t('igst') } }
+    return [...new Set([...docs, ...buys].map((x: Any) => x.day.slice(0, 7)))].sort().map(m => ({ output: tax(docs, m), input: tax(buys, m) }))
+  }
+  const open = c.db.books?.startsOn <= from ? c.db.books : null
+  const brought = payMonths(months(open?.startsOn ?? '2000-01-01', addDays(from, -1)), halfEach(open?.opening.gstCredit ?? 0)).carry, result = payMonths(months(from, to), brought)
+  const lost = sum(c.db.moves.filter((m: Any) => ['damage', 'theft', 'own_use'].includes(m.reason) && inR(c.ymd(m.created_at))), (m: Any) => -m.value * Number(c.db.items.find((i: Any) => i.id === m.item_id)?.gst_rate ?? 0) / 100)
+  return { from, to, mode: shop.gst_mode, gstin: shop.gstin, sales, bought, returned, output, itc, brought, result, turnover: sales.total.taxable, composition: shop.gst_mode === 'composition' ? compositionTax(sales.total.taxable) : 0, giveBack: shop.gst_mode === 'regular' ? Math.max(0, Math.round(lost)) : 0, tables: gstTables(sales, { bought, returned }, result, output, itc, brought) }
 }
 
 function books(c: Ctx, method: string, seg: string[], body: Any): unknown {

@@ -184,7 +184,7 @@ bills.post('/bills/:id/cancel', h(async (req, res) => {
   if (b.returned) throw httpError(409, 'Some items of this bill were already returned. Return the other items instead of cancelling.', 'HAS_RETURNS')
   await noWriteoff(req, b.id)
   await k('bills').where({ id: b.id }).update({ status: 'cancelled', cancel_reason: reason, cancelled_at: k.fn.now() })
-  for (const l of await k('bill_lines').where({ shop_id: sid, bill_id: b.id }).orderBy('item_id')) if (l.item_id) await moveStock(k, { shopId: sid, itemId: l.item_id, change: l.qty, reason: 'sale_cancel', refType: 'bill', refId: b.id, userId: req.auth.userId, branchId: b.branch_id })
+  for (const l of await k('bill_lines').where({ shop_id: sid, bill_id: b.id }).orderBy('item_id')) if (l.item_id) await moveStock(k, { shopId: sid, itemId: l.item_id, change: l.qty, unitCost: l.cost_paise || undefined, reason: 'sale_cancel', refType: 'bill', refId: b.id, userId: req.auth.userId, branchId: b.branch_id })
   const owed = b.total - b.amount_paid
   if (owed > 0 && b.customer_id) await k('khata_entries').insert({ shop_id: sid, customer_id: b.customer_id, amount: -owed, bill_id: b.id, mode: 'bill', note: `Bill ${b.bill_no} cancelled` })
   // Each payment goes back the way it came in, so the day's cash, UPI and card totals stay right.
@@ -218,7 +218,7 @@ bills.post('/bills/:id/return', h(async (req, res) => {
   await k('bill_return_lines').insert(r.lines.map(x => ({ shop_id: sid, return_id: note.id, bill_line_id: x.line.id, item_id: x.line.item_id, name: x.line.name, hsn: x.line.hsn, gst_rate: x.line.gst_rate, qty: x.qty, taxable_paise: x.taxable, tax_paise: x.tax, cost_paise: x.line.cost_paise, restocked: b.restock })))
   for (const x of r.lines) {
     await k('bill_lines').where({ id: x.line.id }).increment('returned_qty', x.qty)
-    if (b.restock && x.line.item_id) await moveStock(k, { shopId: sid, itemId: x.line.item_id, change: x.qty, reason: 'sale_return', refType: 'return', refId: note.id, userId: req.auth.userId, branchId: bill.branch_id })
+    if (b.restock && x.line.item_id) await moveStock(k, { shopId: sid, itemId: x.line.item_id, change: x.qty, unitCost: x.line.cost_paise || undefined, reason: 'sale_return', refType: 'return', refId: note.id, userId: req.auth.userId, branchId: bill.branch_id })
   }
   const paid = bill.amount_paid - r.refund, returned = bill.returned + r.total
   const [after] = await k('bills').where({ id: bill.id }).update({ returned, amount_paid: paid, payment_status: paid >= bill.total - returned ? 'paid' : paid > 0 ? 'partial' : 'unpaid', updated_at: k.fn.now() }).returning('*')
