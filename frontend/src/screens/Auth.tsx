@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiBase, get, post, setApiBase } from '../lib/api'
-import { setDemo } from '../lib/demo'
+import { setDemo } from '../demo'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { Btn, Field, Mark, Sheet, toast, useAction } from '../ui'

@@ -6,7 +6,7 @@ import { fillPast } from '../db/migrations/20270101_010_branches_returns_purchas
 import { getObject, putObject } from './storage'
 
 // Per-shop logical backup: every tenant table as JSON, gzipped, stored privately. Order matters for restore (foreign keys).
-const BACKUP_TABLES = [
+export const BACKUP_TABLES = [
   'branches',
   'suppliers',
   'expense_categories',
@@ -44,33 +44,37 @@ const BACKUP_TABLES = [
   'year_closings',
 ] as const
 
-export async function createBackup(shopId: number, kind: 'scheduled' | 'manual', userId?: number) {
-  return sys(async k => {
+/** Saves a copy of one shop as `k` sees it, so a change that needs a way back can take it in its own transaction. */
+export async function takeBackup(k: Knex, shopId: number, kind: 'scheduled' | 'manual', userId?: number) {
+  const data: Record<string, unknown[]> = {}
+  const counts: Record<string, number> = {}
+  for (const t of BACKUP_TABLES) {
+    // bill_lines and purchase_lines carry shop_id too, so one filter works for all.
+    data[t] = await k(t).where({ shop_id: shopId })
+    counts[t] = data[t].length
+  }
+  const shop = await k('shops').where({ id: shopId }).first()
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ version: 1, shopId, takenAt: new Date().toISOString(), shop, data })))
+  const key = `backups/shop-${shopId}/${new Date().toISOString().replace(/[:.]/g, '-')}.json.gz`
+  await putObject(key, gz, 'application/gzip')
+  const [b] = await k('backups')
+    .insert({
+      shop_id: shopId,
+      kind,
+      status: 'done',
+      storage_key: key,
+      size_bytes: gz.length,
+      sha256: crypto.createHash('sha256').update(gz).digest('hex'),
+      counts: JSON.stringify(counts),
+      created_by: userId,
+    })
+    .returning('*')
+  return b
+}
+export const createBackup = (shopId: number, kind: 'scheduled' | 'manual', userId?: number) =>
+  sys(async k => {
     try {
-      const data: Record<string, unknown[]> = {}
-      const counts: Record<string, number> = {}
-      for (const t of BACKUP_TABLES) {
-        // bill_lines and purchase_lines carry shop_id too, so one filter works for all.
-        data[t] = await k(t).where({ shop_id: shopId })
-        counts[t] = data[t].length
-      }
-      const shop = await k('shops').where({ id: shopId }).first()
-      const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ version: 1, shopId, takenAt: new Date().toISOString(), shop, data })))
-      const key = `backups/shop-${shopId}/${new Date().toISOString().replace(/[:.]/g, '-')}.json.gz`
-      await putObject(key, gz, 'application/gzip')
-      const [b] = await k('backups')
-        .insert({
-          shop_id: shopId,
-          kind,
-          status: 'done',
-          storage_key: key,
-          size_bytes: gz.length,
-          sha256: crypto.createHash('sha256').update(gz).digest('hex'),
-          counts: JSON.stringify(counts),
-          created_by: userId,
-        })
-        .returning('*')
-      return b
+      return await takeBackup(k, shopId, kind, userId)
     } catch (e) {
       const [b] = await k('backups')
         .insert({ shop_id: shopId, kind, status: 'failed', error: String((e as Error).message).slice(0, 500), created_by: userId })
@@ -78,13 +82,19 @@ export async function createBackup(shopId: number, kind: 'scheduled' | 'manual',
       return b
     }
   })
-}
 
 export async function readBackup(key: string, sha256?: string) {
   const gz = await getObject(key)
   if (sha256 && crypto.createHash('sha256').update(gz).digest('hex') !== sha256)
     throw new Error('Backup file is corrupted (checksum mismatch)')
-  return { gz, json: JSON.parse(zlib.gunzipSync(gz).toString()) as { shopId: number; data: Record<string, Record<string, unknown>[]> } }
+  return {
+    gz,
+    json: JSON.parse(zlib.gunzipSync(gz).toString()) as {
+      shopId: number
+      shop: Record<string, unknown>
+      data: Record<string, Record<string, unknown>[]>
+    },
+  }
 }
 
 /** Replaces one shop's business data with the backup's, all-or-nothing. Same shop only; sequences are moved past restored ids. */

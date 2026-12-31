@@ -27,6 +27,7 @@ import { subscription } from './routes/subscription'
 import { whatsapp, whatsappWebhook } from './routes/whatsapp'
 import { backups } from './routes/backups'
 import { ai } from './routes/ai'
+import { sample } from './routes/sample'
 import { publicRoutes } from './routes/public'
 import { admin } from './routes/admin'
 import { tick } from './jobs'
@@ -125,6 +126,7 @@ app.use(
   subscription,
   whatsapp,
   backups,
+  sample,
   ai,
 )
 
@@ -140,11 +142,9 @@ app.use((err: Error & { status?: number; code?: string; extra?: object }, req: R
   if (err instanceof SyntaxError && 'body' in err) return res.status(400).json({ error: 'Invalid JSON', code: 'BAD_JSON' })
   const status = err.status ?? 500
   if (status >= 500) console.error(req.method, req.path, err)
-  res
-    .status(status)
-    .json({
-      error: status >= 500 && isProd ? 'Something went wrong' : err.message,
-      ...(err.status ? { code: err.code } : {}),
-      ...(err.extra ?? {}),
-    })
+  res.status(status).json({
+    error: status >= 500 && isProd ? 'Something went wrong' : err.message,
+    ...(err.status ? { code: err.code } : {}),
+    ...(err.extra ?? {}),
+  })
 })

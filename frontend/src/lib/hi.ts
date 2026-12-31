@@ -1361,4 +1361,17 @@ export const hi: Record<string, string> = {
     'अनुमान: कुल बिक्री ({a}) का 1%, जो माल बेचने या बनाने वाली दुकानों की दर है। रेस्टोरेंट 5% देते हैं, और व्यापारी टैक्स-फ़्री माल नहीं गिनते।',
   'Goods damaged, stolen or taken for own use get no tax credit. About {a} has to be given back; it is not taken off above. Ask your CA for the exact figure.':
     'ख़राब, चोरी हुए या अपने इस्तेमाल के माल पर टैक्स क्रेडिट नहीं मिलता। करीब {a} लौटाना होगा; यह ऊपर नहीं घटाया गया है। सही आँकड़ा अपने CA से पूछें।',
+  'Add sample data': 'सैंपल डेटा डालें',
+  'Remove sample data': 'सैंपल डेटा हटाएँ',
+  'Add sample data?': 'सैंपल डेटा डालें?',
+  'Remove sample data?': 'सैंपल डेटा हटाएँ?',
+  'Sample data added': 'सैंपल डेटा डल गया',
+  'Sample data removed': 'सैंपल डेटा हट गया',
+  'The shop goes back to how it was just before the sample data was added.': 'दुकान वैसी ही हो जाएगी जैसी सैंपल डेटा डालने से ठीक पहले थी।',
+  'For testing. Your shop gets about four months of made-up products, bills, purchases, staff and accounts, all marked as sample. Your own records stay, and you can take the sample data out again in More.':
+    'जाँच के लिए। आपकी दुकान में करीब चार महीने के बनावटी सामान, बिल, खरीद, स्टाफ़ और खाते आ जाएँगे, सब पर सैंपल लिखा होगा। आपका अपना रिकॉर्ड बना रहेगा, और सैंपल डेटा बाद में "और" से हटा सकते हैं।',
+  'What you entered since then is removed too:': 'उसके बाद जो आपने डाला है वह भी हट जाएगा:',
+  'The sample phone numbers are made up and may belong to someone. Do not call or message them.':
+    'सैंपल फ़ोन नंबर बनावटी हैं और किसी के हो सकते हैं। उन पर कॉल या मैसेज न करें।',
+  'A sample GST number is filled in, so GST can be tested.': 'GST की जाँच के लिए एक सैंपल GST नंबर भर दिया जाएगा।',
 }

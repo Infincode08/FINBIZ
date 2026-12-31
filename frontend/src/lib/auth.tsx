@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, put, token } from './api'
-import { setDemo } from './demo'
+import { setDemo } from '../demo'
 import { useI18n, type Lang } from './i18n'
 import { setShopTz } from './money'
 

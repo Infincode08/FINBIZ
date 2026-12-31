@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { put } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { isDemo, resetDemo } from '../lib/demo'
+import { isDemo, resetDemo } from '../demo'
 import { useI18n } from '../lib/i18n'
 import { isNative } from '../lib/native'
 import { BUILD, checkUpdate } from '../lib/update'
+import SampleData from './Sample'
 import { Card, Confirm, errMsg, Face, Icon, Page, Row, Section, Tile, toast } from '../ui'
 
 type Item = [to: string, icon: string, label: string, show: boolean, note?: string]
@@ -96,7 +97,10 @@ export default function More() {
         return (
           l.length > 0 && (
             <Section key={g} title={g}>
-              <Card className="py-0">{l.map(line)}</Card>
+              <Card className="py-0">
+                {l.map(line)}
+                {g === 'Shop setup' && <SampleData row className={`${LINE} active:bg-slate-50`} onDone={() => nav('/')} />}
+              </Card>
             </Section>
           )
         )

@@ -11,7 +11,7 @@ import {
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError } from './lib/api'
 import { useAuth } from './lib/auth'
-import { isDemo } from './lib/demo'
+import { isDemo } from './demo'
 import { useT } from './lib/i18n'
 import { rs } from './lib/money'
 import { waLink } from './lib/receipt'

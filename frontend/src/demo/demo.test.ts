@@ -7,10 +7,10 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => box.set(k, v),
   removeItem: (k: string) => box.delete(k),
 })
-let api: typeof import('./demo').demoApi, file: typeof import('./demo').demoFile, labels: typeof import('./labels')
+let api: typeof import('./index').demoApi, file: typeof import('./index').demoFile, labels: typeof import('../lib/labels')
 beforeAll(async () => {
-  ;({ demoApi: api, demoFile: file } = await import('./demo'))
-  labels = await import('./labels')
+  ;({ demoApi: api, demoFile: file } = await import('./index'))
+  labels = await import('../lib/labels')
 })
 const today = new Date().toLocaleDateString('en-CA')
 

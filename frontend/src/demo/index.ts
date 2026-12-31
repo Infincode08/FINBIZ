@@ -1,18 +1,18 @@
 // Offline demo: a small working "server" that lives on the phone. It starts EMPTY; everything the user creates (products,
 // customers, bills, expenses...) is stored in this browser's localStorage and survives closing the app until "Reset demo data".
-// Response shapes follow the real API (templates in demo-data.json). No network is used. What needs a server (team invites,
+// Response shapes follow the real API (templates in templates.json). No network is used. What needs a server (team invites,
 // email, payments) answers "Not available in the demo" instead of pretending to work.
 import { billNo, calcTotals } from '../../../backend/src/bill' // the server's own arithmetic, so demo totals and GST cannot drift from it
 import { csv, rupees } from '../../../backend/src/csv'
 import { monthSheet, offDay, type Rules } from '../../../backend/src/attendance'
 import { SECTIONS, stacked, table } from '../../../backend/src/exports'
 import { headKind } from '../../../backend/src/heads'
-import tpl from './demo-data.json'
-import { ApiError } from './api'
-import { costRows, dayRows, moreApi, owed, paySupplier, receiveValue, salesRows, soldLines, upgrade, type Ctx } from './demo-more'
+import tpl from './templates.json'
+import { ApiError } from '../lib/api'
+import { costRows, dayRows, moreApi, owed, paySupplier, receiveValue, salesRows, soldLines, upgrade, type Ctx } from './more'
 import { sumOf } from '../../../backend/src/analysis'
 import { averageCost } from '../../../backend/src/purchase'
-import { today } from './money'
+import { today } from '../lib/money'
 
 const FLAG = 'inf.demo',
   STORE = 'inf.demo.db'

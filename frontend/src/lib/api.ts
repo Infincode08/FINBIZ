@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { demoApi, demoFile, isDemo } from './demo'
+import { demoApi, demoFile, isDemo } from '../demo'
 import { saveFile } from './native'
 import { BRANCH_KEY, token } from './token'
 

@@ -6,6 +6,7 @@ import { hm, rs } from '../lib/money'
 import { Card, Empty, Face, Failed, Icon, Page, Row, Section, Spinner, Tile } from '../ui'
 import { useAssistant } from './Assistant'
 import { statusPill } from './Bills'
+import SampleData from './Sample'
 
 const MODE: Record<string, string> = {
   cash: 'Cash received',
@@ -144,7 +145,10 @@ export default function Home() {
           >
             <Card className="py-0">
               {x.recent.length === 0 ? (
-                <Empty icon="receipt_long" text="No bills yet. Make your first bill." />
+                <>
+                  <Empty icon="receipt_long" text="No bills yet. Make your first bill." />
+                  {!me?.shop.sample && <SampleData className="mb-4 w-full" onDone={d.reload} />}
+                </>
               ) : (
                 x.recent.map((b: any) => (
                   <Row
