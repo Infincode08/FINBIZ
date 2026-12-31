@@ -39,7 +39,7 @@ export function calcTotals(lines: Line[], discount: number, mode: GstMode, inclu
 /** What the shop itself gets of a price; a GST shop's price may have the GST inside. */
 export const netPrice = (price: number, rate: number, gstInside: boolean) => (gstInside ? Math.round(price * 100 / (100 + rate)) : price)
 
-export function fyLabel(d = new Date()) {
+function fyLabel(d = new Date()) {
   const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1
   return `${String(y).slice(2)}-${String(y + 1).slice(2)}`
 }
@@ -48,4 +48,3 @@ export const billNo = (prefix: string, seq: number, d = new Date()) => `${prefix
 
 const whole = new Intl.NumberFormat('en-IN'), dec = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const rs = (paise: number) => (paise < 0 ? '−₹' : '₹') + (paise % 100 ? dec : whole).format(Math.abs(paise) / 100)
-export const toPaise = (rupees: string | number) => Math.round(Number(rupees || 0) * 100)

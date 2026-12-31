@@ -1,4 +1,4 @@
-import { addDays, addMonths, daysBetween, daysIn, monthEnd, monthsIn, sameDay, yearStart } from './days'
+import { addDays, daysBetween, daysIn, monthEnd, monthsIn, sameDay, yearStart } from './days'
 
 // Overall Analysis and Product Analysis. Pure, so the offline demo shows what the server would.
 // Money in paise. `sales` is what customers were billed, `revenue` the same without GST; profit and margins are counted on revenue.
@@ -38,7 +38,7 @@ export function overall(o: { today: string; rows: DayRow[]; hand: History[]; yes
 }
 /** Change in percent, or null when there is nothing to compare with. */
 export const change = (now: number, then: number) => (then > 0 ? Math.round((now - then) * 1000 / then) / 10 : null)
-export const share = (part: number, whole: number) => (whole > 0 ? Math.round(part * 1000 / whole) / 10 : null)
+const share = (part: number, whole: number) => (whole > 0 ? Math.round(part * 1000 / whole) / 10 : null)
 /** The indicator cards for one pair of periods. */
 export function indicators(p: Pair) {
   const of = (s: Sum) => ({ sales: s.sales, bills: s.byHand ? null : s.bills, average: s.byHand ? null : s.bills ? Math.round(s.sales / s.bills) : 0, margin: share(s.profit, s.revenue), expenseShare: s.byHand ? null : share(s.expenses, s.revenue), net: netOf(s) })
@@ -47,7 +47,7 @@ export function indicators(p: Pair) {
 
 // ---------- products ----------
 export type Limits = { deadDays: number; slowDays: number }
-export const LIMITS: Limits = { deadDays: 60, slowDays: 90 }
+const LIMITS: Limits = { deadDays: 60, slowDays: 90 }
 export type ProductRow = {
   id: number | null; name: string; category: string; stock: number; cost: number; price: number; gst: number; created: string; active: boolean
   qty: number; sales: number; costOf: number // in the chosen dates, less returns
@@ -84,4 +84,3 @@ export function products(rows: ProductRow[], o: { today: string; limits?: Partia
     noCost: { count: costless.length, sales: costless.reduce((t, p) => t + p.sales, 0), rows: costless.slice(0, 100) },
   }
 }
-export const lastMonths = (today: string, n: number) => monthsIn(`${addMonths(today.slice(0, 7), 1 - n)}-01`, today)

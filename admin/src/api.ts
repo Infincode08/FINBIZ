@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '')
+const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '')
 // sessionStorage: the owner session ends when the tab closes, and the token is not shared between tabs or kept on disk.
 const KEY = 'inf.admin.token'
 export const token = { get: () => sessionStorage.getItem(KEY), set: (t: string) => sessionStorage.setItem(KEY, t), clear: () => sessionStorage.removeItem(KEY) }

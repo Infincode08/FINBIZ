@@ -6,7 +6,7 @@ import { sys } from './db'
 // the app falls back to a wa.me share link that the shopkeeper sends manually (logged as 'manual_share').
 export const waConfigured = () => !!(config.whatsapp.token && config.whatsapp.phoneNumberId)
 
-export const TEMPLATES = {
+const TEMPLATES = {
   invoice: { name: 'infincode_invoice', params: ['name', 'billNo', 'amount', 'shop'] },
   offer: { name: 'infincode_offer', params: ['name', 'offer', 'code', 'shop'] },
   udhaar_reminder: { name: 'infincode_udhaar_reminder', params: ['name', 'amount', 'shop'] },

@@ -5,15 +5,15 @@ import { useI18n } from '../lib/i18n'
 import { dmy, rs, today } from '../lib/money'
 import { Btn, Card, Empty, ExportLink, Face, Failed, Field, HeadBtn, Icon, IconBtn, Page, Pill, Row, Section, Select, Sheet, Spinner, Tabs, TextBtn, toast, useAction } from '../ui'
 
-export const STATUS = [['present', 'Present', 'bg-green-700 text-white border-green-700'], ['half_day', 'Half day', 'bg-amber-300 text-amber-950 border-amber-300'], ['absent', 'Absent', 'bg-red-700 text-white border-red-700'], ['leave', 'Leave', 'bg-brand text-white border-brand']] as const
+const STATUS = [['present', 'Present', 'bg-green-700 text-white border-green-700'], ['half_day', 'Half day', 'bg-amber-300 text-amber-950 border-amber-300'], ['absent', 'Absent', 'bg-red-700 text-white border-red-700'], ['leave', 'Leave', 'bg-brand text-white border-brand']] as const
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const shift = (day: string, n: number) => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const shiftMonth = (m: string, n: number) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1)).toISOString().slice(0, 7)
-export const monthName = (m: string, lang: string) => new Date(m + '-01T00:00:00').toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { month: 'long', year: 'numeric' })
-export const hoursText = (min: number) => `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ''}`
+const monthName = (m: string, lang: string) => new Date(m + '-01T00:00:00').toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { month: 'long', year: 'numeric' })
+const hoursText = (min: number) => `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ''}`
 
 /** ‹ label › with the arrow forward stopped at the present. */
-export function Step({ label, prev, next }: { label: React.ReactNode; prev: () => void; next?: () => void }) {
+function Step({ label, prev, next }: { label: React.ReactNode; prev: () => void; next?: () => void }) {
   return <div className="mb-4 flex items-center justify-between gap-2"><IconBtn icon="chevron_left" label="Earlier" onClick={prev} className="bg-white border border-slate-300" /><div className="min-w-0 text-center font-semibold">{label}</div><IconBtn icon="chevron_right" label="Later" disabled={!next} onClick={next} className="border border-slate-300 bg-white disabled:opacity-40" /></div>
 }
 

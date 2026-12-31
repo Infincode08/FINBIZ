@@ -16,7 +16,7 @@ export const advice = Router()
 const LANG = z.enum(['en', 'hi', 'hinglish']).default('en')
 const TOPIC = z.enum(QUESTIONS.map(q => q[0]) as [string, ...string[]])
 
-export async function factsOf(req: Request, lang = 'en'): Promise<{ facts: AdviceFacts; health: ReturnType<typeof health> }> {
+async function factsOf(req: Request, lang = 'en'): Promise<{ facts: AdviceFacts; health: ReturnType<typeof health> }> {
   await must(req, 'view_reports'); await must(req, 'see_profit')
   const k = req.db, sid = req.auth.shopId!, tz = req.auth.timezone, today = localDate(tz), view = await viewBranch(req)
   const m0 = today.slice(0, 8) + '01', thenTo = sameDay(today, -1), then0 = thenTo.slice(0, 8) + '01', d90 = addDays(today, -89), d30 = addDays(today, -29)

@@ -9,7 +9,7 @@ import { daysAgo, dmy, fromPaise, rs, toPaise, today } from '../lib/money'
 import { Bars, Btn, Card, Chip, ChipRow, Empty, Failed, Field, Icon, Page, Row, Section, Sheet, Spinner, Tabs, TextBtn, toast, useAction } from '../ui'
 import { yearStart } from './Export'
 
-export const PART_ICONS: Record<string, string> = { growth: 'trending_up', profit: 'savings', customers: 'group', cash: 'account_balance_wallet', udhaar: 'menu_book', stock: 'inventory_2', expenses: 'payments', team: 'event_available' }
+const PART_ICONS: Record<string, string> = { growth: 'trending_up', profit: 'savings', customers: 'group', cash: 'account_balance_wallet', udhaar: 'menu_book', stock: 'inventory_2', expenses: 'payments', team: 'event_available' }
 const pc = (v: number | null) => (v === null ? '–' : `${v}%`)
 
 export default function Analysis() {

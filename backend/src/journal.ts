@@ -5,7 +5,7 @@ import { localDate } from './util'
 
 // Writes into the journal whatever happened in the shop since the last look. Runs before the books are read and once a night,
 // so no screen that sells or buys waits for it, and nothing can be forgotten: an entry is missing until its record is found.
-export const BATCH = 4000 // records per kind in one go; a shop with years of bills catches up over several requests
+const BATCH = 4000 // records per kind in one go; a shop with years of bills catches up over several requests
 type Books = { starts_on: string; opening: Opening; locked_to: string | null }
 
 const liveEntry = "not exists (select 1 from journal_entries z where z.shop_id = j.shop_id and z.reverses_id = j.id) and j.reverses_id is null"

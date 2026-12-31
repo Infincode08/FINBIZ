@@ -193,7 +193,7 @@ export async function openExternal(url: string) {
 export const openChat = (url: string) => { window.open(url, '_blank', 'noopener') }
 
 // ---- Bluetooth thermal printer (BLE only) ----
-// Many cheap 58mm printers use classic Bluetooth (SPP), which the BLE plugin cannot reach. Those need a different plugin; see docs/PRINTER.md.
+// Many cheap 58mm printers use classic Bluetooth (SPP), which the BLE plugin cannot reach. Those need a different plugin.
 const PKEY = 'inf.printer'
 export const savedPrinter = (): { id: string; name: string } | null => { try { return JSON.parse(localStorage.getItem(PKEY) ?? 'null') } catch { return null } }
 export const forgetPrinter = () => localStorage.removeItem(PKEY)

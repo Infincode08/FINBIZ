@@ -11,8 +11,8 @@ export const ACTS = ['whatsapp', 'payment', 'expense', 'customer', 'stock', 'bil
 // Asks a provider what a masked question wants: records to read, work to do, or just talk. It never sees shop records, and never
 // writes a figure or does anything itself: answers come from the tools, work from a draft the owner says yes to (act.ts).
 
-export const TOOLS = ['today', 'report', 'profile', 'customers', 'bills', 'bill', 'stock', 'expenses', 'purchases', 'suppliers', 'offers', 'employees', 'whatsapp', 'tokens', 'qr', 'backups', 'advice'] as const
-export const PERIODS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'this_year', 'dates'] as const
+const TOOLS = ['today', 'report', 'profile', 'customers', 'bills', 'bill', 'stock', 'expenses', 'purchases', 'suppliers', 'offers', 'employees', 'whatsapp', 'tokens', 'qr', 'backups', 'advice'] as const
+const PERIODS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'this_year', 'dates'] as const
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s => !Number.isNaN(+new Date(s)) && new Date(s).toISOString().startsWith(s))
 export const stepBody = z.object({
   tool: z.enum(TOOLS), who: z.string().max(80).nullish(), filter: z.string().max(30).nullish(), period: z.enum(PERIODS).nullish().catch(null),
@@ -33,7 +33,7 @@ const SCHEMA = {
 }
 
 const SPEAK = { en: 'simple English', hi: 'everyday spoken Hindi in Devanagari', hinglish: 'Hindi in English letters, as people text' }
-export const system = (today: string, focus?: string, lang: Lang = 'en') => `You are the helper of an Indian shopkeeper inside a shop app: warm, quick, sensible. Work out what the person really wants and reply with JSON only: {"steps":[{"tool","who","filter","period","from","to"}],"act":string|null,"act_who":string|null,"say":string|null}. Use null for what does not apply.
+const system = (today: string, focus?: string, lang: Lang = 'en') => `You are the helper of an Indian shopkeeper inside a shop app: warm, quick, sensible. Work out what the person really wants and reply with JSON only: {"steps":[{"tool","who","filter","period","from","to"}],"act":string|null,"act_who":string|null,"say":string|null}. Use null for what does not apply.
 The words were reduced to dictionary words, in Hindi or English word order. Labels such as CUSTOMER_1, ITEM_1, NAME_1, UNKNOWN_1, PHONE_1 stand for hidden names. An UNKNOWN label may also be an ordinary word that was misheard: use it as "who" only if the sentence is clearly about one particular person or product, otherwise ignore it. Read the whole sentence before deciding: people begin with small talk, and one odd word never changes what they want. Copy a label into "who" exactly; never invent one. "udhaar" is money customers owe the shop; "collect" is to get it from them, "payable" is what the shop must pay. Lines marked Before are what the person said earlier: use them only to understand the last line.
 steps: records to look up. 1 step, or up to 4 if several things are asked. The app writes those answers itself, so leave "say" null unless advice is wanted too.
 act: only when the person tells you to do something now; act_who is the label of the customer, item, supplier or employee. whatsapp: write a message or reminder to a customer, supplier or employee. payment: a customer paid money. expense: note an expense. customer: add a new customer. stock: add or take off pieces of an item. bill: make a bill, or write udhaar on a customer (act_who is the customer, null for a walk-in). attendance: mark an employee present, absent, half day or on leave. salary: an employee was paid. price: change the selling price of an item. item: add a new product. supplier_payment: the shop paid a supplier. call: phone someone. The app shows a draft and asks for a yes. Never use act for a question.

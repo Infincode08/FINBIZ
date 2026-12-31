@@ -5,7 +5,7 @@ import { localDate } from './util'
 // sub_expires_at stores the exclusive end: local midnight after the last valid day.
 
 /** Local midnight of a YYYY-MM-DD date in a time zone, as an instant. */
-export async function localMidnight(k: Knex, date: string, tz: string): Promise<Date> {
+async function localMidnight(k: Knex, date: string, tz: string): Promise<Date> {
   const { rows } = await k.raw('select (?::date)::timestamp at time zone ? as t', [date, tz])
   return rows[0].t
 }

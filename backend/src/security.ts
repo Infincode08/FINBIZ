@@ -28,7 +28,7 @@ export const newPasswordPair = z.object({ password, confirmPassword: z.string() 
 
 // ---- TOTP (RFC 6238) for optional owner MFA ----
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-export function base32(buf: Buffer) {
+function base32(buf: Buffer) {
   let bits = '', out = ''
   for (const b of buf) bits += b.toString(2).padStart(8, '0')
   for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)]

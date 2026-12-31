@@ -28,7 +28,7 @@ function latin(word: string) {
 }
 
 /** One spelling per sound: aa=a, ee=i, oo=u, sh=s, w=v, z=j, no aspirates, no doubled letters. */
-export const norm = (word: string) => (isHindi(word) ? latin(word) : word.normalize('NFKD').replace(/\p{M}/gu, '')).toLowerCase()
+const norm = (word: string) => (isHindi(word) ? latin(word) : word.normalize('NFKD').replace(/\p{M}/gu, '')).toLowerCase()
   .replace(/chh?/g, 'C').replace(/sh/g, 's').replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/w/g, 'v').replace(/z/g, 'j').replace(/c/g, 'k').replace(/C/g, 'c')
   .replace(/([bgdjkt])h/g, '$1').replace(/ee|ie/g, 'i').replace(/oo|ou|ue/g, 'u').replace(/a+/g, 'a').replace(/ai|ei/g, 'e').replace(/au/g, 'o').replace(/m(?=[pb])/g, 'n')
   .replace(/(.)\1+/g, (m, ch) => (/\d/.test(ch) ? m : ch)).replace(/y$/, 'i')

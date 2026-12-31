@@ -2,7 +2,7 @@ import 'dotenv/config'
 
 const e = process.env
 export const isProd = e.NODE_ENV === 'production'
-export const isTest = e.NODE_ENV === 'test'
+const isTest = e.NODE_ENV === 'test'
 const list = (v?: string) => (v ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
 function secret(name: string, devValue: string) {
@@ -36,7 +36,6 @@ export const config = {
   apiUrl: e.API_URL ?? e.RENDER_EXTERNAL_URL ?? `http://localhost:${e.PORT ?? 4000}`,
   appDeepLink: e.APP_DEEP_LINK ?? 'infincode://subscription',
   shopAppUrl: e.SHOP_APP_URL ?? 'http://localhost:5173',
-  siteUrl: e.SITE_URL ?? 'http://localhost:5175',
   trustProxy: e.TRUST_PROXY ?? (isProd ? '1' : 'loopback'),
 
   sessionHours: Number(e.SESSION_HOURS ?? 12),
@@ -78,13 +77,13 @@ export const config = {
     hearModel: e.AI_HEAR_MODEL ?? 'whisper-large-v3', hearDaily: Number(e.AI_HEAR_DAILY ?? 90), hearShopDaily: Number(e.AI_HEAR_SHOP_DAILY ?? 8),
   },
 
-  /** Run the in-process scheduler (turn off on all but one instance if you prefer the /api/cron endpoint). */
   /** TEST DEPLOYMENTS ONLY. Shows email codes through /api/test/code and activates shops on sign-up, so the app can be tried without SMTP or an owner approving payments. Never set in production. */
   testMode: e.TEST_MODE === '1',
   /** No email service yet: codes are kept for the owner panel (Sign-in codes), and the owner passes them on. Ignored once SMTP_URL is set. */
   ownerCodes: e.OWNER_CODES === '1' && !e.SMTP_URL,
   testActivateDays: Number(e.TEST_ACTIVATE_DAYS ?? 30),
 
+  /** Run the in-process scheduler (turn off on all but one instance if you prefer the /api/internal/tick endpoint). */
   jobsEnabled: e.JOBS_ENABLED !== 'false' && !isTest,
   cronSecret: e.CRON_SECRET,
 }

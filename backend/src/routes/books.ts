@@ -68,7 +68,7 @@ async function twoBalances(k: Knex, sid: number, from: string, to: string, branc
   return Promise.all([balancesOf(k, sid, { to: addDays(day, -1), branch }), balancesOf(k, sid, { from: day, to, branch })])
 }
 
-export async function pnlOf(req: Request, from: string, to: string, branch?: number | null) {
+async function pnlOf(req: Request, from: string, to: string, branch?: number | null) {
   const { k, sid, heads, more } = await ready(req)
   const [before, period] = await twoBalances(k, sid, from, to, branch)
   return { ...profitAndLoss(before, period, heads), from, to, catchingUp: more }
@@ -194,7 +194,7 @@ async function broughtTo(k: Knex, sid: number, day: string, tz: string) {
   const b = await k('books').where({ shop_id: sid }).first('starts_on', 'opening'), known = b && b.starts_on <= day
   return payMonths(await gstMonths(k, sid, { from: known ? b.starts_on : '2000-01-01', to: addDays(day, -1), tz }), halfEach(known ? b.opening.gstCredit ?? 0 : 0)).carry
 }
-export async function gstOf(k: Knex, sid: number, r: { from: string; to: string; tz: string }) {
+async function gstOf(k: Knex, sid: number, r: { from: string; to: string; tz: string }) {
   const inR = (col: string) => k.raw(`(${col} at time zone ?)::date between ?::date and ?::date`, [r.tz, r.from, r.to])
   const lines = (t: string, key: string, cols: string) => k.raw(`(select coalesce(json_agg(json_build_object(${cols}) order by l.id), '[]') from ${t} l where l.shop_id = d.shop_id and l.${key} = d.id) as lines`)
   const sold = () => k('bills as d').where('d.shop_id', sid).select('d.cgst', 'd.sgst', 'd.igst', 'd.total', 'd.round_off', lines('bill_lines', 'bill_id', "'hsn', l.hsn, 'gst_rate', l.gst_rate, 'qty', l.qty, 'taxable_paise', l.taxable_paise"))
@@ -271,7 +271,7 @@ books.post('/books/bank/:id', h(async (req, res) => {
 }))
 
 // ---------- budgets and unusual spending ----------
-export async function budgetsOf(k: Knex, sid: number, month: string) {
+async function budgetsOf(k: Knex, sid: number, month: string) {
   const [set, spent, heads] = await Promise.all([
     k('expense_budgets').where({ shop_id: sid }),
     k('expenses as e').leftJoin('expense_categories as c', { 'c.shop_id': 'e.shop_id', 'c.id': 'e.category_id' }).where('e.shop_id', sid).whereBetween('e.spent_on', [month + '-01', monthEnd(month)]).groupByRaw('1').select(k.raw("coalesce(c.name, e.category, 'Other') as head"), k.raw('sum(e.amount)::bigint as total')),
@@ -298,7 +298,7 @@ books.put('/books/budgets', h(async (req, res) => {
   res.json({ ok: true })
 }))
 
-export async function unusualOf(k: Knex, sid: number, tz: string) {
+async function unusualOf(k: Knex, sid: number, tz: string) {
   const today = localDate(tz), month = today.slice(0, 7), since = addMonths(month, -3) + '-01', recent = addDays(today, -44)
   const exp = () => k('expenses as e').leftJoin('expense_categories as c', { 'c.shop_id': 'e.shop_id', 'c.id': 'e.category_id' }).where('e.shop_id', sid)
   const head = k.raw("coalesce(c.name, e.category, 'Other') as head")
@@ -379,7 +379,7 @@ books.post('/books/reopen', h(async (req, res) => {
 
 // ---------- files for the CA ----------
 /** Every paper of a period as tables: the app draws the PDF from them, and the server writes the Excel file. */
-export async function caPack(req: Request): Promise<{ from: string; to: string; tables: Table[] }> {
+async function caPack(req: Request): Promise<{ from: string; to: string; tables: Table[] }> {
   const { k, sid, heads, today } = await ready(req)
   await must(req, 'export_data')
   const r = range(req.query, req.auth.timezone), start = await starts(k, sid), from = r.from < start ? start : r.from, to = r.to > today ? today : r.to

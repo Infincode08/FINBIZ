@@ -22,7 +22,7 @@ const finish = (k: Knex, id: number, status: 'done' | 'failed', result: object) 
 const localHour = (tz: string, d = new Date()) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(d)) % 24
 
 /** Push to every registered device of a shop's users who allow it; records the outcome on the notification. */
-export async function deliver(k: Knex, shopId: number, notificationId: number, n: { title: string; body: string; kind: string; user_id?: number | null }) {
+async function deliver(k: Knex, shopId: number, notificationId: number, n: { title: string; body: string; kind: string; user_id?: number | null }) {
   const prefKey = ({ sales_summary: 'sales_summary', low_stock: 'low_stock', udhaar: 'udhaar', subscription: 'subscription' } as Record<string, string>)[n.kind]
   const devs = await k('device_tokens as d').join('shop_members as m', f => f.on('m.user_id', 'd.user_id').andOn('m.shop_id', 'd.shop_id')).where({ 'd.shop_id': shopId, 'm.active': true, ...(n.user_id && { 'd.user_id': n.user_id }) }).select('d.token', 'm.notification_prefs as p')
   const tokens = devs.filter(d => d.p?.push !== false && (!prefKey || d.p?.[prefKey] !== false)).map(d => d.token)
@@ -96,7 +96,7 @@ export async function expiryReminders(now = new Date()) {
 }
 
 /** Brings the accounting books of every shop up to date once a day, each shop on its own: one that fails does not hold back the rest. */
-export async function nightlyBooks(now = new Date()) {
+async function nightlyBooks(now = new Date()) {
   const shops = await sys(k => k('books as b').join('shops as s', 's.id', 'b.shop_id').where('s.status', 'active').select('s.id', 's.timezone'))
   for (const s of shops) {
     const id = await sys(k => claim(k, 'books', s.id, localDate(s.timezone, now)))

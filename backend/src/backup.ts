@@ -6,7 +6,7 @@ import { fillPast } from '../db/migrations/20270101_010_branches_returns_purchas
 import { getObject, putObject } from './storage'
 
 // Per-shop logical backup: every tenant table as JSON, gzipped, stored privately. Order matters for restore (foreign keys).
-export const BACKUP_TABLES = ['branches', 'suppliers', 'expense_categories', 'items', 'branch_stock', 'customers', 'offers', 'bills', 'bill_lines', 'bill_returns', 'bill_return_lines', 'payments', 'khata_entries', 'tokens',
+const BACKUP_TABLES = ['branches', 'suppliers', 'expense_categories', 'items', 'branch_stock', 'customers', 'offers', 'bills', 'bill_lines', 'bill_returns', 'bill_return_lines', 'payments', 'khata_entries', 'tokens',
   'purchases', 'purchase_lines', 'purchase_receipts', 'purchase_returns', 'supplier_payments', 'expenses', 'recurring_expenses', 'expense_budgets', 'employees', 'salary_payments', 'attendance', 'holidays', 'stock_movements', 'automation_rules',
   'monthly_history', 'books', 'journal_entries', 'journal_lines', 'adjustments', 'bank_lines', 'year_closings'] as const
 

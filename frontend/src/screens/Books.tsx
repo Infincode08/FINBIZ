@@ -9,7 +9,7 @@ import { quarterStart } from '../../../backend/src/days'
 import { yearStart } from './Export'
 
 type Line = { key: string; label: string; amount: number; accounts?: string[]; total?: boolean; info?: boolean }
-export const monthStart = () => today().slice(0, 8) + '01'
+const monthStart = () => today().slice(0, 8) + '01'
 const shiftMonth = (m: string, n: number) => { const d = new Date(`${m}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7) }
 export type Range = [string, string]
 

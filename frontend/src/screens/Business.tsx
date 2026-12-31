@@ -10,7 +10,7 @@ import { Btn, Card, Chip, ChipRow, Empty, errMsg, Failed, HeadBtn, Icon, Page, S
 
 type Lang = 'en' | 'hi' | 'hinglish'
 /** Which question was asked, from the words. Buttons are the sure way; this is for typed and spoken questions. */
-export function topicOf(q: string): string {
+function topicOf(q: string): string {
   const s = q.toLowerCase()
   if (/(expense|cost|kharch|खर्च)/.test(s)) return 'why_costs'
   if (/(sale|revenue|income|bikri|बिक्री|आमदनी)/.test(s) && /(why|kyu|kyon|kyun|down|drop|less|decreas|kam|घट|कम|क्यों)/.test(s)) return 'why_sales'
@@ -20,7 +20,7 @@ export function topicOf(q: string): string {
 }
 
 /** The language of the app's own fixed answers for a typed question; outside AI answers in any language. */
-export const langOf = (q: string, ui: Lang): Lang => (/[\u0900-\u097F]/.test(q) ? 'hi' : /\b(kya|kyu|kyun|kyon|kaise|kaisa|hai|hain|mera|meri|mere|kharch|kharcha|bikri|munafa|kamai|batao|bataiye)\b/i.test(q) ? 'hinglish' : /[a-z]/i.test(q) ? 'en' : ui)
+const langOf = (q: string, ui: Lang): Lang => (/[\u0900-\u097F]/.test(q) ? 'hi' : /\b(kya|kyu|kyun|kyon|kaise|kaisa|hai|hain|mera|meri|mere|kharch|kharcha|bikri|munafa|kamai|batao|bataiye)\b/i.test(q) ? 'hinglish' : /[a-z]/i.test(q) ? 'en' : ui)
 
 const ICONS: Record<string, string> = { why_sales: 'trending_up', why_costs: 'payments', improve: 'build', profit: 'savings', focus: 'flag' }
 const Bot = () => <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-white"><Icon n="auto_awesome" className="text-[20px]" /></span>

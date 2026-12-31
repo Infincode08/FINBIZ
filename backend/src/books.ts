@@ -157,7 +157,7 @@ export function profitAndLoss(before: Balances, period: Balances, heads: Head[])
   const pat = total('pat', 'Net profit after tax', pbt + line('6900') + headsOf('tax'))
   return { rows, revenue, cogs: -cogs, gross, ebitda, ebit, pbt, pat, grossMargin: pct(gross, revenue), netMargin: pct(pat, revenue), opening, closing }
 }
-export const profitOf = (b: Balances) => -Object.entries(b).reduce((s, [a, v]) => s + (['income', 'cost'].includes(accountType(a)) ? v : 0), 0)
+const profitOf = (b: Balances) => -Object.entries(b).reduce((s, [a, v]) => s + (['income', 'cost'].includes(accountType(a)) ? v : 0), 0)
 
 export function trialBalance(b: Balances, heads: Head[]) {
   const rows = Object.entries(b).filter(([, v]) => v).sort(([a], [z]) => (a.startsWith('exp') ? 1 : 0) - (z.startsWith('exp') ? 1 : 0) || a.localeCompare(z, 'en', { numeric: true })).map(([account, v]) => ({ account, name: accountName(account, heads), debit: Math.max(0, v), credit: Math.max(0, -v) }))

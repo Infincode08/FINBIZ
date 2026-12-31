@@ -1,6 +1,6 @@
 /** Expense heads offered to every shop, and where each stands in the profit and loss account. */
 export type HeadKind = 'direct' | 'operating' | 'interest' | 'tax'
-export const HEADS: [string, HeadKind][] = [
+const HEADS: [string, HeadKind][] = [
   ['Rent', 'operating'], ['Salaries', 'operating'], ['Electricity', 'operating'], ['Marketing', 'operating'], ['Transportation', 'operating'], ['Maintenance', 'operating'], ['Administrative', 'operating'], ['Bank charges', 'operating'],
   ['Material', 'direct'], ['Labour', 'direct'], ['Packaging', 'direct'], ['Loan interest', 'interest'], ['Income tax', 'tax'],
 ]
