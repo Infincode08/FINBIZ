@@ -69,7 +69,7 @@ export default function Assistant() {
 
   if (mode === 'voice') return <VoiceAgent tabs={tabs} turns={turns} ask={ask} body={body} hear={!!status.data?.hear} type={text => { setMode('text'); setQ(text) }}>{off}{count}</VoiceAgent>
   return (
-    <Page title={t('Assistant')} back="/" nav={false} tools={tabs} foot={<form onSubmit={e => { e.preventDefault(); ask(q, 'text') }} className="flex gap-2">
+    <Page title={t('AI assistant')} back="/" nav={false} tools={tabs} foot={<form onSubmit={e => { e.preventDefault(); ask(q, 'text') }} className="flex gap-2">
         <input value={q} onChange={e => setQ(e.target.value)} maxLength={500} enterKeyHint="send" autoComplete="off" placeholder={t('Ask about your shop')} aria-label={t('Ask about your shop')} className="h-12 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 focus:border-brand focus:ring-1 focus:ring-brand" />
         <button disabled={busy || !q.trim()} aria-label={t('Send')} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-brand text-white active:bg-brand-dark disabled:opacity-50"><Icon n="send" /></button>
       </form>}>

@@ -33,7 +33,7 @@ export default function Home() {
           </dl>
           {trend && <Link to="/reports" className="-mb-2 mt-3 flex min-h-11 items-center gap-2 border-t border-slate-200 text-[15px]"><Icon n={trend.pct < 0 ? 'trending_down' : 'trending_up'} className={`text-[22px] ${trend.pct < 0 ? 'text-red-700' : 'text-green-800'}`} /><span className="flex-1">{t('Sales compared to last week')}</span><b className={`tnum font-semibold ${trend.pct < 0 ? 'text-red-700' : 'text-green-800'}`}>{trend.pct > 0 ? '+' : ''}{trend.pct}%</b></Link>}
         </Card>
-        {assistant && <Link to="/assistant" className="mb-3 flex min-h-14 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 active:bg-slate-50"><Tile n="forum" /><span className="flex-1 font-medium">{t('Ask about your shop')}</span><Icon n="chevron_right" className="-mr-2 text-[22px] text-slate-400" /></Link>}
+        {assistant && <Link to="/assistant" className="mb-3 flex min-h-14 items-center gap-3 rounded-xl border border-purple-300 bg-purple-100 px-4 active:bg-purple-200"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-purple-700"><Icon n="forum" className="text-[22px]" /></span><span className="flex-1 font-medium text-purple-950">{t('AI assistant')}</span><Icon n="chevron_right" className="-mr-2 text-[22px] text-purple-500" /></Link>}
         {(x.udhaarDue > 0 || x.lowStock > 0) && <div className="mb-3 flex gap-3">
           {x.udhaarDue > 0 && <Look to="/customers?segment=due" l="Udhaar to collect" v={rs(x.udhaarDue)} tone="border-red-200 bg-red-50 text-red-700" />}
           {x.lowStock > 0 && <Look to="/stock?filter=low" l="Low stock items" v={String(x.lowStock)} tone="border-amber-200 bg-amber-50 text-amber-900" />}
