@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { change, indicators, type Pair } from '../../../backend/src/analysis'
+import { change, indicators, netOf, type Pair } from '../../../backend/src/analysis'
 import { Arrow, Donut, Meter, RankBars, Ring, Stat } from '../charts'
 import { post, put, useApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -26,9 +26,9 @@ function Overall() {
   if (d.loading && !d.data) return <Spinner />
   if (d.error) return <Failed e={d.error} retry={d.reload} />
   const x = d.data, pair: Pair = x.pairs.find((p: Pair) => p.key === key), { now, then } = indicators(pair), h = a.data?.health
-  const card = (icon: string, label: string, value: string, n: number | null, o: number | null, goodDown?: boolean, asPoints?: boolean) => {
+  const card = (icon: string, label: string, value: string | null, n: number | null, o: number | null, goodDown?: boolean, asPoints?: boolean) => {
     const c = n === null || o === null ? null : asPoints ? Math.round((n - o) * 10) / 10 : change(n, o)
-    return <Stat icon={icon} label={label} value={value}><div className="mt-1 flex items-center gap-1.5">{c === null ? <span className="text-[13px] text-slate-500">{t('Nothing to compare')}</span> : <><Arrow now={n!} then={o!} goodDown={goodDown} /><span className="tnum text-[13px] font-medium">{c > 0 ? '+' : ''}{c}{asPoints ? ` ${t('points')}` : '%'}</span></>}</div></Stat>
+    return <Stat icon={icon} label={label} value={value ?? '–'}><div className="mt-1 flex items-center gap-1.5">{c === null ? <span className="text-[13px] text-slate-500">{t('Nothing to compare')}</span> : <><Arrow now={n!} then={o!} goodDown={goodDown} /><span className="tnum text-[13px] font-medium">{c > 0 ? '+' : ''}{c}{asPoints ? ` ${t('points')}` : '%'}</span></>}</div></Stat>
   }
   const versus = key === 'day' ? 'Compared with yesterday up to this time' : key === 'month' ? 'Compared with the same days of last month' : 'Compared with the same days of last year'
   return <>
@@ -39,24 +39,25 @@ function Overall() {
 
     <Section title="Compare">
       <ChipRow className="mb-2">{([['day', 'Today'], ['month', 'This month'], ['year', 'This financial year']] as const).map(([k, l]) => <Chip key={k} on={key === k} onClick={() => setKey(k)}>{t(l)}</Chip>)}</ChipRow>
-      <p className="mb-2 text-[13px] text-slate-500">{t(versus)}{(pair.then.byHand || pair.now.byHand) && `. ${t('Includes figures typed in by you.')}`}</p>
+      <p className="mb-2 text-[13px] text-slate-500">{t(versus)}{(pair.then.byHand || pair.now.byHand) && `. ${t('Includes figures typed in by you.')} ${t('Bills and profit of those months are not known.')}`}</p>
       <div className="grid grid-cols-2 gap-3">
         {card('sell', 'Sales', rs(now.sales), now.sales, then.sales)}
-        {card('receipt_long', 'Bills', String(now.bills), now.bills, then.bills)}
-        {card('shopping_bag', 'Average bill', rs(now.average), now.average, then.average)}
+        {card('receipt_long', 'Bills', now.bills === null ? null : String(now.bills), now.bills, then.bills)}
+        {card('shopping_bag', 'Average bill', now.average === null ? null : rs(now.average), now.average, then.average)}
         {card('percent', 'Gross margin', pc(now.margin), now.margin, then.margin, false, true)}
         {card('payments', 'Expenses as part of sales', pc(now.expenseShare), now.expenseShare, then.expenseShare, true, true)}
-        {card('savings', 'Net profit', rs(now.net), now.net, then.net)}
+        {card('savings', 'Net profit', now.net === null ? null : rs(now.net), now.net, then.net)}
         {card('menu_book', 'Udhaar pending', rs(x.udhaar.now), key === 'month' ? x.udhaar.now : null, key === 'month' ? x.udhaar.start : null, true)}
         {card('inventory_2', 'Stock value', rs(x.stock.now), key === 'month' && x.stock.start !== null ? x.stock.now : null, key === 'month' ? x.stock.start : null, true)}
-      </div></Section>
+      </div>
+      <p className="mt-2 text-[13px] text-slate-500">{t('Sales include GST; margin and profit are counted without it.')} {t('Depreciation and other entries made in Accounts are counted only in Profit & loss.')}</p></Section>
 
     <Section title="Month by month"><Card>
       <ChipRow className="mb-3">{([['sales', 'Sales'], ['net', 'Net profit'], ['expenses', 'Expenses']] as const).map(([k, l]) => <Chip key={k} on={metric === k} onClick={() => setMetric(k)}>{t(l)}</Chip>)}</ChipRow>
-      <Bars key={metric} data={x.months.map((m: any) => ({ label: new Date(`${m.month}-01`).toLocaleDateString('en-IN', { month: 'short' }), name: new Date(`${m.month}-01`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + (m.byHand ? ` (${t('typed in')})` : ''), value: metric === 'net' ? m.profit - m.expenses : m[metric] }))} />
+      <Bars key={metric} data={x.months.filter((m: any) => metric !== 'net' || !m.byHand).map((m: any) => ({ label: new Date(`${m.month}-01`).toLocaleDateString('en-IN', { month: 'short' }), name: new Date(`${m.month}-01`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + (m.byHand ? ` (${t('typed in')})` : ''), value: metric === 'net' ? netOf(m) ?? 0 : m[metric] }))} />
       {metric === 'net' && <p className="mt-2 text-[13px] text-slate-500">{t('A month with a loss shows as a flat bar; tap it to read the figure.')}</p>}</Card></Section>
 
-    {x.branches.length > 0 && <Section title="Branches this month"><Card><RankBars data={x.branches.map((b: any) => ({ key: b.id ?? 0, name: b.name, value: b.now.sales, right: rs(b.now.sales), sub: `${t('Profit after expenses')} ${rs(b.now.profit - b.now.expenses)}${change(b.now.sales, b.then.sales) === null ? '' : `, ${change(b.now.sales, b.then.sales)! > 0 ? '+' : ''}${change(b.now.sales, b.then.sales)}% ${t('on last month')}`}` }))} /></Card></Section>}
+    {x.branches.length > 0 && <Section title="Branches this month"><Card><RankBars data={x.branches.map((b: any) => ({ key: b.id ?? 0, name: b.name, value: b.now.sales, right: rs(b.now.sales), sub: `${t('Profit after expenses')} ${rs(netOf(b.now)!)}${change(b.now.sales, b.then.sales) === null ? '' : `, ${change(b.now.sales, b.then.sales)! > 0 ? '+' : ''}${change(b.now.sales, b.then.sales)}% ${t('on last month')}`}` }))} /></Card></Section>}
 
     {can('manage_settings') && <Section title="Sales before this app"><Card><p className="text-[15px] text-slate-600">{t('Type in the monthly sales and expenses from before you started, so there is something to compare with.')}</p><TextBtn className="mt-2" onClick={() => setHand(true)}>{t('Enter figures')}</TextBtn></Card></Section>}
     {hand && <HistorySheet rows={x.hand} onClose={() => setHand(false)} done={() => { setHand(false); d.reload() }} />}
@@ -98,7 +99,7 @@ function Products() {
     {range === 'c' && <Card className="mb-6"><div className="-mb-4 grid grid-cols-2 gap-3"><Field label="From" type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /><Field label="To" type="date" value={to} max={today()} onChange={e => e.target.value && setTo(e.target.value)} /></div></Card>}
     {d.loading && !x && <Spinner />}{d.error && <Failed e={d.error} retry={d.reload} />}
     {x && <>
-      <div className="mb-6 grid grid-cols-2 gap-3"><Stat icon="sell" label="Sales" value={rs(x.total.sales)} /><Stat icon="savings" label="Gross profit" value={rs(x.total.profit)} /><Stat icon="shopping_bag" label="Pieces sold" value={String(x.total.qty)} /><Stat icon="inventory_2" label="Products sold" value={String(x.total.products)} /></div>
+      <div className="mb-6 grid grid-cols-2 gap-3"><Stat icon="sell" label="Sales (before GST)" value={rs(x.total.sales)} /><Stat icon="savings" label="Gross profit" value={rs(x.total.profit)} /><Stat icon="shopping_bag" label="Pieces sold" value={String(x.total.qty)} /><Stat icon="inventory_2" label="Products sold" value={String(x.total.products)} /></div>
       {!x.total.products && <Empty icon="bar_chart" text="No sales in these dates." />}
       {x.categories.length > 0 && <Section title="Sales by category"><Card><Donut data={x.categories.map((c: any) => ({ name: c.category, value: c.sales }))} total="Sales" /></Card></Section>}
       {x.categories.some((c: any) => c.profit > 0) && <Section title="Profit by category"><Card><Donut data={x.categories.map((c: any) => ({ name: c.category, value: c.profit }))} total="Profit" /></Card></Section>}

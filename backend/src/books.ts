@@ -69,6 +69,8 @@ export const expenseEntry = (e: { id: number; day: string; amount: number; mode:
 
 /** Against which account a stock change is booked, by its reason. */
 const AGAINST: Record<string, string> = { sale: '5100', sale_cancel: '5100', sale_return: '5100', purchase: '5100', purchase_return: '5100', damage: '5200', theft: '5200', count: '5200', adjust: '5200', own_use: '3015', transfer: '3030' }
+/** Stock changes that are a loss (or, when counted up, a gain) of the shop. */
+export const LOST = Object.keys(AGAINST).filter(r => AGAINST[r] === '5200')
 const WHY: Record<string, string> = { purchase: 'Goods received into stock', purchase_return: 'Goods sent back out of stock', damage: 'Stock damaged', theft: 'Stock lost or stolen', count: 'Stock count corrected', adjust: 'Stock count corrected', own_use: 'Goods taken for own use', transfer: 'Stock moved between branches', initial: 'First stock of new products', import: 'Stock added by import', added: 'Stock added', revalue: 'Cost price corrected', sale_return: 'Returned goods back in stock' }
 /** Movements of one day and reason together. */
 export const stockEntry = (m: { id: number; day: string; reason: string; value: number; branch_id: number | null; name?: string | null }): Entry =>

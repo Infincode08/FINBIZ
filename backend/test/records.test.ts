@@ -3,8 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { sys } from '../src/db'
 import { createBackup, readBackup, restoreBackup } from '../src/backup'
 import { lineTaxes, returnMath } from '../src/returns'
-import { lineMath } from '../src/purchase'
-import { averageCost } from '../src/stock'
+import { averageCost, lineMath } from '../src/purchase'
 import { api, auth, closeDb, newShop, resetDb, type Shop } from './helpers'
 beforeAll(resetDb); afterAll(closeDb)
 

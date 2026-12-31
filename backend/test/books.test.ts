@@ -99,7 +99,7 @@ describe('the books write themselves from the shop\'s records', () => {
     const tb = await get(s, '/api/books/trial-balance'); expect(tb.equal).toBe(true)
     const bs = await get(s, '/api/books/balance-sheet'); expect(bs.equal).toBe(true); expect(bs.checks).toEqual({ stock: 0, customers: 0, suppliers: 0 })
     const gst = await get(s, `/api/books/gst?from=${start()}&to=${today()}`)
-    expect(gst.output).toEqual({ cgst: 2633, sgst: 2632, igst: 0 }); expect(gst.itc).toEqual({ cgst: 7200, sgst: 7200, igst: 0 }); expect(gst.result.payTotal).toBe(0)
+    expect(gst.output).toEqual({ cgst: 2632, sgst: 2632, igst: 0 }); expect(gst.itc).toEqual({ cgst: 7200, sgst: 7200, igst: 0 }); expect(gst.result.payTotal).toBe(0)
     const led = await get(s, `/api/books/ledger/2000?from=${start()}&to=${today()}`)
     expect(led.closing).toBe(-54400) // ₹944 bought, ₹400 paid
     const j = await get(s, `/api/books/journal?from=${start()}&to=${today()}`)

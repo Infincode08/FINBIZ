@@ -8,7 +8,7 @@ import { health } from '../src/health'
 import { api, auth, closeDb, newShop, resetDb } from './helpers'
 beforeAll(resetDb); afterAll(closeDb)
 
-const row = (day: string, sales: number, x: Partial<DayRow> = {}): DayRow => ({ day, branch: null, sales, revenue: sales, bills: 1, profit: sales / 4, expenses: 0, ...x })
+const row = (day: string, sales: number, x: Partial<DayRow> = {}): DayRow => ({ day, branch: null, sales, revenue: sales, bills: 1, profit: sales / 4, expenses: 0, round: 0, ...x })
 
 describe('overall', () => {
   test('dates: short months, leap years, the April to March year', () => {
@@ -18,7 +18,7 @@ describe('overall', () => {
   test('an unfinished month is compared with the same days of the last one; hand-typed months fill the gaps by their share of days', () => {
     const rows = [row('2026-06-02', 1000), row('2026-06-10', 500, { bills: 3, expenses: 100 }), row('2026-05-05', 900), row('2026-05-25', 7000)]
     const hand = [{ month: '2025-06', sales: 3000, expenses: 300 }, { month: '2025-05', sales: 100, expenses: 0 }, { month: '2026-05', sales: 999999, expenses: 0 }]
-    const o = overall({ today: '2026-06-10', rows, hand, yesterday: { sales: 0, revenue: 0, bills: 0, profit: 0, expenses: 0 }, branches: [{ id: null, name: 'Main' }] })
+    const o = overall({ today: '2026-06-10', rows, hand, yesterday: { sales: 0, revenue: 0, bills: 0, profit: 0, expenses: 0, round: 0 }, branches: [{ id: null, name: 'Main' }] })
     const [, month, year] = o.pairs
     expect(month.now.sales).toBe(1500); expect(month.then.sales).toBe(900) // the 25 May sale is not counted yet
     expect(change(1500, 900)).toBe(66.7); expect(change(5, 0)).toBeNull()
@@ -55,7 +55,7 @@ test('through the server: real figures, owner limits, typed history, another sho
   await api().post('/api/bills').set(H).send({ idempotencyKey: randomUUID(), payMode: 'cash', lines: [{ itemId: it.id, qty: 3 }] }).expect(201)
   await api().put('/api/analysis/history').set(H).send({ months: [{ month: '2020-05', sales: 100, expenses: 5 }, { month: '2020-06', sales: 0, expenses: 0 }] }).expect(200)
   const o = (await api().get('/api/analysis/overall').set(H).expect(200)).body
-  expect(o.pairs.map((p: { now: object }) => p.now)).toEqual(Array(3).fill({ sales: 30000, revenue: 30000, bills: 1, profit: 12000, expenses: 0, byHand: false }))
+  expect(o.pairs.map((p: { now: object }) => p.now)).toEqual(Array(3).fill({ sales: 30000, revenue: 30000, bills: 1, profit: 12000, expenses: 0, round: 0, byHand: false }))
   expect(o.stock).toEqual({ now: 42000, start: 0 }); expect(o.hand).toHaveLength(1)
   await api().put('/api/analysis/settings').set(H).send({ deadDays: 45, slowDays: 60 }).expect(200)
   const p = (await api().get('/api/analysis/products').set(H).expect(200)).body

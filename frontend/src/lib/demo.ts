@@ -9,7 +9,9 @@ import { SECTIONS, stacked, table } from '../../../backend/src/exports'
 import { headKind } from '../../../backend/src/heads'
 import tpl from './demo-data.json'
 import { ApiError } from './api'
-import { moreApi, owed, paySupplier, receiveValue, upgrade, type Ctx } from './demo-more'
+import { costRows, dayRows, moreApi, owed, paySupplier, receiveValue, salesRows, soldLines, upgrade, type Ctx } from './demo-more'
+import { sumOf } from '../../../backend/src/analysis'
+import { averageCost } from '../../../backend/src/purchase'
 import { today } from './money'
 
 const FLAG = 'inf.demo', STORE = 'inf.demo.db'
@@ -81,6 +83,13 @@ function stockMove(it: Any, change: number, reason: string, ref?: number, note?:
   it.stock += change; it.updated_at = nowIso()
   db.moves.push({ id: nid(), shop_id: 1, item_id: it.id, change, stock_after: it.stock, value, reason, ref_type: ref ? refType : null, ref_id: ref ?? null, note: note ?? null, created_by: 1, created_at: nowIso() })
 }
+/** Goods coming in at a cost of their own: bought, or taken back from a customer (the server's moveStock). */
+function stockIn(it: Any, qty: number, unit: number, reason: string, ref: number, refType: string) {
+  if (!unit || (it.stock < 0 && reason !== 'purchase')) return stockMove(it, qty, reason, ref, undefined, refType)
+  if (!it.cost_paise && it.stock > 0) { stockMove(it, 0, 'revalue', undefined, 'Cost price now known', undefined, it.stock * unit); it.cost_paise = unit }
+  const was = it.stock * it.cost_paise; it.cost_paise = averageCost(it.stock, it.cost_paise, qty, unit)
+  stockMove(it, qty, reason, ref, undefined, refType, (it.stock + qty) * it.cost_paise - was)
+}
 
 function createBill(body: Any) {
   const p = price(body), x = p.totals
@@ -106,23 +115,23 @@ function dashboard() {
   const by = (mode: string) => sum(pays.filter(x => x.mode === mode), x => x.amount), modes = [...new Set(pays.map(x => x.mode))]
   const due = sum(db.customers, c => Math.max(0, balance(c.id))), low = itemSummary().low, ins: Any[] = []
   if (low) ins.push({ kind: 'low_stock', tone: 'warning', count: low, link: '/stock?filter=low' }); if (due) ins.push({ kind: 'udhaar', tone: 'warning', amount: due, link: '/customers?segment=due' })
-  return { today: { sales: sum(today, b => b.bill.total), profit: sum(today, b => b.bill.profit), bills: today.length }, received: modes.map(m => ({ mode: m, total: by(m) })), cashToday: by('cash'), udhaarDue: due,
+  return { today: (({ sales, profit, bills }) => ({ sales, profit, bills }))(sumOf(dayRows(ctx()), [], td, td)), received: modes.map(m => ({ mode: m, total: by(m) })), cashToday: by('cash'), udhaarDue: due,
     expensesToday: sum(db.expenses.filter(e => e.spent_on === td), e => e.amount), lowStock: low, insights: ins, access: T('/me').access,
     recent: [...db.bills].reverse().slice(0, 5).map(b => ({ id: b.bill.id, bill_no: b.bill.bill_no, customer_name: b.bill.customer_name, total: b.bill.total, pay_mode: b.bill.pay_mode, payment_status: b.bill.payment_status, status: b.bill.status, created_at: b.bill.created_at })) }
 }
 
 function report(from: string, to: string) {
-  const bs = db.bills.filter(b => b.bill.status === 'active' && inRange(b.bill.created_at, from, to)), ex = db.expenses.filter(e => e.spent_on >= from && e.spent_on <= to)
-  const revenue = sum(bs, b => b.bill.taxable), cogs = sum(bs, b => b.bill.cost), exp = sum(ex, e => e.amount)
-  const ls = bs.flatMap(b => b.lines.map((l: Any) => ({ ...l, cat: db.items.find(i => i.id === l.item_id)?.category ?? 'Other', cost: l.qty * l.cost_paise, sales: l.taxable_paise })))
+  const inR = (r: { day: string }) => r.day >= from && r.day <= to, c = ctx(), bs = salesRows(c).filter(inR), rows = dayRows(c), costs = costRows(c).filter(inR), all = sumOf(rows, [], from, to)
+  const of = (k: 'total' | 'cost' | 'cgst' | 'sgst' | 'igst' | 'discount' | 'returned') => sum(bs, b => b[k]), kind = (k: string) => sum(costs.filter(x => x.kind === k), x => x.amount)
+  const ls = soldLines(c).filter(inR).map(l => ({ ...l, cat: db.items.find(i => i.id === l.item)?.category ?? 'Other' }))
   const group = (key: (l: Any) => string) => { const m = new Map<string, Any>(); ls.forEach(l => { const k = key(l), x = m.get(k) ?? { qty: 0, sales: 0, profit: 0 }; x.qty += l.qty; x.sales += l.sales; x.profit += l.sales - l.cost; m.set(k, x) }); return m }
-  const days = [...new Set([...bs.map(b => ymd(b.bill.created_at)), ...ex.map(e => e.spent_on)])].sort()
-  const pm = new Map<string, number>(); bs.flatMap(b => b.payments).forEach(x => pm.set(x.mode, (pm.get(x.mode) ?? 0) + x.amount))
-  const hours = new Map<number, number>(); bs.forEach(b => { const h = new Date(b.bill.created_at).getHours(); hours.set(h, (hours.get(h) ?? 0) + 1) })
-  const ec = new Map<string, number>(); ex.forEach(e => ec.set(e.category_name, (ec.get(e.category_name) ?? 0) + e.amount))
-  return { from, to, timezone: 'Asia/Kolkata', bills: bs.length, revenue, billed: sum(bs, b => b.bill.total), costOfGoods: cogs, grossProfit: revenue - cogs, expenses: exp, netProfit: revenue - cogs - exp, gst: { cgst: sum(bs, b => b.bill.cgst), sgst: sum(bs, b => b.bill.sgst), igst: sum(bs, b => b.bill.igst), taxable: revenue }, discounts: sum(bs, b => b.bill.discount), purchasesReceived: sum(db.purchases.filter(p => ['received', 'partial'].includes(p.status) && p.bill_date >= from && p.bill_date <= to), p => p.total),
+  const days = [...new Set([...bs, ...costs].map(r => r.day))].sort()
+  const pm = new Map<string, number>(); db.bills.flatMap(b => b.payments).filter(x => inRange(x.received_at, from, to)).forEach(x => pm.set(x.mode, (pm.get(x.mode) ?? 0) + x.amount))
+  const hours = new Map<number, number>(); bs.filter(b => b.n).forEach(b => { const h = new Date(b.at).getHours(); hours.set(h, (hours.get(h) ?? 0) + 1) })
+  const ec = new Map<string, number>(); costs.filter(e => e.kind !== 'lost').forEach(e => ec.set(e.head, (ec.get(e.head) ?? 0) + e.amount))
+  return { from, to, timezone: 'Asia/Kolkata', bills: all.bills, revenue: all.revenue, billed: all.sales, costOfGoods: of('cost'), directExpenses: kind('direct'), stockLoss: kind('lost'), grossProfit: all.profit, expenses: all.expenses, badDebts: 0, roundOff: all.round, netProfit: all.profit - all.expenses + all.round, gst: { cgst: of('cgst'), sgst: of('sgst'), igst: of('igst'), taxable: all.revenue }, discounts: of('discount'), returns: of('returned'), purchasesReceived: sum(db.purchases.filter(p => ['received', 'partial'].includes(p.status) && p.bill_date >= from && p.bill_date <= to), p => p.total),
     inventoryValue: { atCost: sum(db.items.filter(i => i.active), i => i.stock * i.cost_paise), atPrice: sum(db.items.filter(i => i.active), i => i.stock * i.price_paise) }, creditOutstanding: sum(db.customers, c => Math.max(0, balance(c.id))),
-    paymentsReceived: [...pm].map(([mode, total]) => ({ mode, kind: 'bill', total })), daily: days.map(d => { const b = bs.filter(x => ymd(x.bill.created_at) === d); return { day: d, sales: sum(b, x => x.bill.taxable), profit: sum(b, x => x.bill.profit), bills: b.length, expenses: sum(ex.filter(e => e.spent_on === d), e => e.amount) } }),
+    paymentsReceived: [...pm].map(([mode, total]) => ({ mode, kind: 'bill', total })), daily: days.map(d => { const { sales, profit, bills, expenses } = sumOf(rows, [], d, d); return { day: d, sales, profit, bills, expenses } }),
     byCategory: [...group(l => l.cat)].map(([category, v]) => ({ category, sales: v.sales, profit: v.profit })), hours: [...hours].map(([hour, n]) => ({ hour, bills: n })),
     topItems: [...group(l => l.name)].map(([name, v]) => ({ name, qty: v.qty, sales: v.sales, profit: v.profit, margin_pct: v.sales ? Math.round(v.profit / v.sales * 1000) / 10 : 0 })).sort((a, b) => b.profit - a.profit).slice(0, 10),
     expensesByCategory: [...ec].map(([category, total]) => ({ category, total })) }
@@ -176,9 +185,7 @@ function receive(p: Any, b: Any) {
   const got = (b.lines as Any[]).map(r => { const l = p.lines.find((x: Any) => x.id === r.lineId); if (!l) throw bad('Line does not belong to this order'); if (l.received + r.qty > l.qty) throw new ApiError(409, `${l.name}: only ${l.qty - l.received} left to receive`, 'OVER_RECEIVE'); return { l, qty: r.qty } })
   for (const { l, qty, m } of receiveValue(ctx(), p, got, b.receivedOn ?? today())) {
     l.received += qty; const it = db.items.find(i => i.id === l.itemId); if (!it) continue
-    const had = Math.max(0, it.stock) // cost price is the weighted average of what is in stock and what came in
-    it.cost_paise = had + qty ? Math.round((had * it.cost_paise + qty * m.unit) / (had + qty)) : m.unit
-    stockMove(it, qty, 'purchase', p.id, undefined, 'purchase', qty * m.unit)
+    stockIn(it, qty, m.unit, 'purchase', p.id, 'purchase')
   }
   p.receipts.push(b.idempotencyKey); p.status = p.lines.every((l: Any) => l.received >= l.qty) ? 'received' : 'partial'
   if (b.paidPaise > 0) { paySupplier(ctx(), p.supplier_id, p.id, { amountPaise: b.paidPaise, mode: b.mode, paidOn: b.receivedOn }); p.paid += b.paidPaise }
@@ -238,7 +245,7 @@ export function demoFile(path: string): Blob {
 }
 
 const ctx = (q = new URLSearchParams()): Ctx => ({
-  db, q, today: today(), ymd, nid, nowIso, shop: shopRow, move: stockMove, bad, missing: notFound, notInDemo, refuse: (s, m, code) => new ApiError(s, m, code),
+  db, q, today: today(), ymd, nid, nowIso, shop: shopRow, move: stockMove, moveIn: stockIn, bad, missing: notFound, notInDemo, refuse: (s, m, code) => new ApiError(s, m, code),
 })
 
 export async function demoApi(method: string, path: string, body: Any = {}): Promise<any> {
@@ -286,11 +293,11 @@ export async function demoApi(method: string, path: string, body: Any = {}): Pro
     if (p === '/bills/preview') { const x = price(body); return { totals: x.totals, couponDiscount: x.coupon, offerId: x.offerId } }
     if (p === '/bills') return createBill(body)
     if (seg[0] === 'bills' && seg[2] === 'payments') { const b = db.bills.find(x => x.bill.id === id); if (!b) throw notFound(); const a = Math.min(body.amountPaise, b.bill.total - b.bill.returned - b.bill.amount_paid); if (a <= 0) throw bad('Nothing is due on this bill'); b.bill.amount_paid += a; b.bill.payment_status = b.bill.amount_paid >= b.bill.total ? 'paid' : 'partial'; b.payments.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, bill_id: id, amount: a, mode: body.mode, kind: 'udhaar', reference: body.reference ?? null, note: null, created_by: 1, received_at: nowIso() }); if (b.bill.customer_id) db.ledger.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, amount: -a, bill_id: id, mode: body.mode, note: 'Payment received', created_at: nowIso(), due_date: null, payment_id: null }); return { ok: true } }
-    if (seg[0] === 'bills' && seg[2] === 'cancel') { const b = db.bills.find(x => x.bill.id === id); if (!b) throw notFound(); if (b.bill.status === 'cancelled') return { ok: true }; if (b.bill.returned) throw new ApiError(409, 'Some items of this bill were already returned. Return the other items instead of cancelling.', 'HAS_RETURNS'); b.bill.status = 'cancelled'; b.bill.cancel_reason = body.reason; b.bill.cancelled_at = nowIso(); b.lines.forEach((l: Any) => { const it = db.items.find(i => i.id === l.item_id); if (it) stockMove(it, l.qty, 'cancel', id) }); const owed = b.bill.total - b.bill.amount_paid; if (owed > 0 && b.bill.customer_id) db.ledger.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, amount: -owed, bill_id: id, mode: 'bill', note: `Bill ${b.bill.bill_no} cancelled`, created_at: nowIso(), due_date: null, payment_id: null }); if (b.bill.amount_paid > 0) b.payments.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, bill_id: id, amount: -b.bill.amount_paid, mode: 'other', kind: 'refund', reference: null, note: null, created_by: 1, received_at: nowIso() }); return { ok: true } }
+    if (seg[0] === 'bills' && seg[2] === 'cancel') { const b = db.bills.find(x => x.bill.id === id); if (!b) throw notFound(); if (b.bill.status === 'cancelled') return { ok: true }; if (b.bill.returned) throw new ApiError(409, 'Some items of this bill were already returned. Return the other items instead of cancelling.', 'HAS_RETURNS'); b.bill.status = 'cancelled'; b.bill.cancel_reason = body.reason; b.bill.cancelled_at = nowIso(); b.lines.forEach((l: Any) => { const it = db.items.find(i => i.id === l.item_id); if (it) stockIn(it, l.qty, l.cost_paise, 'cancel', id, 'bill') }); const owed = b.bill.total - b.bill.amount_paid; if (owed > 0 && b.bill.customer_id) db.ledger.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, amount: -owed, bill_id: id, mode: 'bill', note: `Bill ${b.bill.bill_no} cancelled`, created_at: nowIso(), due_date: null, payment_id: null }); if (b.bill.amount_paid > 0) b.payments.push({ id: nid(), shop_id: 1, customer_id: b.bill.customer_id, bill_id: id, amount: -b.bill.amount_paid, mode: 'other', kind: 'refund', reference: null, note: null, created_by: 1, received_at: nowIso() }); return { ok: true } }
     if (p === '/items' && method === 'POST') { const it = itemFrom(body); it.stock = 0; db.items.push(it); if (body.initialStock > 0) stockMove(it, body.initialStock, 'initial'); return { item: itemView(it) } }
     if (p === '/items/import') return importItems(body)
     if (p === '/qr/labels') return { labels: db.items.filter(i => i.active && body.itemIds.includes(i.id)).map(label) }
-    if (seg[0] === 'items' && id && method === 'PUT') { const it = find(db.items); if (!it) throw notFound(); Object.assign(it, itemFrom(body, it)); return { item: itemView(it) } }
+    if (seg[0] === 'items' && id && method === 'PUT') { const it = find(db.items); if (!it) throw notFound(); const was = it.cost_paise; Object.assign(it, itemFrom(body, it)); if (it.stock && it.cost_paise !== was) stockMove(it, 0, 'revalue', undefined, 'Cost price changed', undefined, it.stock * (it.cost_paise - was)); return { item: itemView(it) } }
     if (seg[0] === 'items' && id && seg[2] === 'adjust') { const it = find(db.items); if (!it) throw notFound(); if (it.stock + body.change < 0) throw bad('Stock cannot go below zero', 'change'); stockMove(it, body.change, body.kind ?? 'adjust', undefined, body.note); return { item: itemView(it) } }
     if (seg[0] === 'items' && id && method === 'DELETE') { const it = find(db.items); if (it) it.active = false; return undefined }
     if (p === '/customers' && method === 'POST') { if (!body.name?.trim()) throw bad('Enter the name', 'name'); const c = { id: nid(), shop_id: 1, name: body.name.trim(), mobile: body.mobile ?? '', whatsapp: body.whatsapp || null, email: body.email || null, address: body.address || null, birthday: body.birthday ?? null, anniversary: body.anniversary ?? null, loyalty_points: 0, udhaar_reminders: true, whatsapp_opt_in: false, created_at: nowIso(), updated_at: nowIso() }; db.customers.push(c); return { customer: custView(c) } }

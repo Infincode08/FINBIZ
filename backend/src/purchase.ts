@@ -9,3 +9,6 @@ export function lineMath(qty: number, cost: number, rate: number, type: GstType,
   return { taxable, tax, total, unit: qty ? Math.round((claim ? taxable : total) / qty) : 0 }
 }
 export const splitGst = (tax: number, inter: boolean) => (inter ? { cgst: 0, sgst: 0, igst: tax } : { cgst: Math.floor(tax / 2), sgst: tax - Math.floor(tax / 2), igst: 0 })
+
+/** Weighted average cost after pieces come in at `unit` each. Missing cost (0) or no stock: the new cost is the only one known. */
+export const averageCost = (stock: number, cost: number, qty: number, unit: number) => (stock <= 0 || !cost ? unit : !unit ? cost : Math.round((stock * cost + qty * unit) / (stock + qty)))

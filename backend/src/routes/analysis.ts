@@ -1,11 +1,11 @@
 import { Router, type Request } from 'express'
 import type { Knex } from 'knex'
 import { z } from 'zod'
-import { overall, products, type DayRow } from '../analysis'
-import { hasBranches, onBranch, stockIn, viewBranch } from '../branch'
+import { overall, products, sumOf, type DayRow } from '../analysis'
+import { hasBranches, stockIn, viewBranch } from '../branch'
 import { addDays, sameDay, yearStart } from '../days'
 import { can, must } from '../perm'
-import { linesIn, salesIn } from '../sales'
+import { costsIn, linesIn, salesIn } from '../sales'
 import { h, httpError, localDate, paise, parse, range } from '../util'
 
 export const analysis = Router()
@@ -15,28 +15,34 @@ export async function branchNames(k: Knex, sid: number) {
   const [s, b] = await Promise.all([k('shops').where({ id: sid }).first('main_branch'), k('branches').where({ shop_id: sid }).orderBy('id').select('id', 'name')])
   return [{ id: null as number | null, name: (s.main_branch ?? 'Main shop') as string }, ...b as { id: number; name: string }[]]
 }
+const NONE = { sales: 0, revenue: 0, bills: 0, profit: 0, expenses: 0, round: 0 }
+/** What each day cost besides the goods sold, in the place the accounts give it. */
+async function costRows(k: Knex, sid: number, from: string, to: string, tz: string, view?: number | null): Promise<DayRow[]> {
+  const rows = await costsIn(k, sid, { from, to, tz }, view).select('day', 'branch_id as branch', k.raw("coalesce(sum(amount) filter (where kind in ('direct', 'lost')),0)::bigint as direct"), k.raw("coalesce(sum(amount) filter (where kind not in ('direct', 'lost')),0)::bigint as expenses")).groupByRaw('1, 2')
+  return (rows as unknown as { day: string; branch: number | null; direct: number; expenses: number }[]).map(r => ({ ...NONE, day: r.day, branch: r.branch, profit: -r.direct, expenses: r.expenses }))
+}
 /** Sales, profit and expenses of every day since `from`, for each branch. */
 export async function dayRows(k: Knex, sid: number, from: string, to: string, tz: string, view?: number | null): Promise<DayRow[]> {
   const [sales, spent] = await Promise.all([
-    salesIn(k, sid, { from, to, tz }, view).select(k.raw("to_char(at at time zone ?, 'YYYY-MM-DD') as day", [tz]), 'branch_id as branch', ...['total as sales', 'taxable as revenue', 'n as bills', 'profit as profit'].map(c => k.raw(`sum(${c.split(' as ')[0]})::bigint as ${c.split(' as ')[1]}`))).groupByRaw('1, 2'),
-    k('expenses').where({ shop_id: sid }).whereBetween('spent_on', [from, to]).modify(onBranch(view)).select('spent_on as day', 'branch_id as branch', k.raw('sum(amount)::bigint as expenses')).groupByRaw('1, 2'),
+    salesIn(k, sid, { from, to, tz }, view).select(k.raw("to_char(at at time zone ?, 'YYYY-MM-DD') as day", [tz]), 'branch_id as branch', ...['total as sales', 'taxable as revenue', 'n as bills', 'profit as profit', 'round_off as round'].map(c => k.raw(`sum(${c.split(' as ')[0]})::bigint as ${c.split(' as ')[1]}`))).groupByRaw('1, 2'),
+    costRows(k, sid, from, to, tz, view),
   ])
-  return [...sales.map(r => ({ ...r, expenses: 0 })), ...spent.map((r: { day: string; branch: number | null; expenses: number }) => ({ ...r, sales: 0, revenue: 0, bills: 0, profit: 0 }))]
+  return [...sales.map(r => ({ ...r, expenses: 0 })), ...spent]
 }
 
 export async function overallOf(req: Request, view?: number | null) {
   const k = req.db, sid = req.auth.shopId!, tz = req.auth.timezone, today = localDate(tz), start = yearStart(sameDay(today, -12)), m0 = today.slice(0, 8) + '01', y = addDays(today, -1)
   const [rows, so, spentY, hand, branches, khata, stock, moved] = await Promise.all([
     dayRows(k, sid, start, today, tz, view),
-    salesIn(k, sid, { from: y, to: y, tz }, view).where('at', '<=', k.raw("now() - interval '1 day'")).first(k.raw('coalesce(sum(total),0)::bigint as sales'), k.raw('coalesce(sum(taxable),0)::bigint as revenue'), k.raw('coalesce(sum(n),0)::int as bills'), k.raw('coalesce(sum(profit),0)::bigint as profit')),
-    k('expenses').where({ shop_id: sid, spent_on: y }).modify(onBranch(view)).first(k.raw('coalesce(sum(amount),0)::bigint as expenses')),
+    salesIn(k, sid, { from: y, to: y, tz }, view).where('at', '<=', k.raw("now() - interval '1 day'")).first(k.raw('coalesce(sum(total),0)::bigint as sales'), k.raw('coalesce(sum(taxable),0)::bigint as revenue'), k.raw('coalesce(sum(n),0)::int as bills'), k.raw('coalesce(sum(profit),0)::bigint as profit'), k.raw('coalesce(sum(round_off),0)::bigint as round')),
+    costRows(k, sid, y, y, tz, view),
     k('monthly_history').where({ shop_id: sid }).orderBy('month').select('month', 'sales', 'expenses'),
     branchNames(k, sid),
     k('khata_entries').where({ shop_id: sid }).first(k.raw('coalesce(sum(amount),0)::bigint as now'), k.raw('coalesce(sum(amount) filter (where created_at < (?::date)::timestamp at time zone ?),0)::bigint as start', [m0, tz])),
     k('items as i').where({ 'i.shop_id': sid, 'i.active': true }).first(k.raw(`coalesce(sum(greatest(${stockIn(view ?? null, view !== undefined && await hasBranches(k, sid))},0) * i.cost_paise),0)::bigint as now`)),
     k('stock_movements').where({ shop_id: sid }).whereRaw('created_at >= (?::date)::timestamp at time zone ?', [m0, tz]).first(k.raw('coalesce(sum(value),0)::bigint as value')),
   ])
-  const data = overall({ today, rows, hand: view === undefined ? hand : [], yesterday: { ...so, expenses: spentY.expenses }, branches: view === undefined ? branches : [] })
+  const data = overall({ today, rows, hand: view === undefined ? hand : [], yesterday: sumOf([...spentY, { ...NONE, ...so, day: y, branch: null }], [], y, y), branches: view === undefined ? branches : [] })
   // The change is only known for the whole shop: goods moved between branches would look like bought or sold.
   return { ...data, hand, udhaar: { now: khata.now, start: khata.start }, stock: { now: stock.now, start: view === undefined ? stock.now - moved.value : null } }
 }

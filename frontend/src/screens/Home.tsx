@@ -25,7 +25,7 @@ export default function Home() {
         <Card className="mb-3">
           <div className="flex justify-between text-sm text-slate-500"><span>{t("Today's sales")}</span><span>{date}</span></div>
           <p className="tnum mt-1 text-[40px] font-semibold leading-none tracking-tight">{rs(x.today.sales)}</p>
-          <p className="mb-3 mt-2 text-[15px] text-slate-600">{x.today.bills} {t('bills')}{x.today.profit !== undefined && <>, {t('profit')} <span className="tnum font-semibold text-green-800">{rs(x.today.profit)}</span></>}</p>
+          <p className="mb-3 mt-2 text-[15px] text-slate-600">{x.today.bills} {t('bills')}{x.today.profit !== undefined && <>, {t('gross profit')} <span className="tnum font-semibold text-green-800">{rs(x.today.profit)}</span></>}</p>
           <dl className={`grid ${x.received.length % 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-x-3 gap-y-3 border-t border-slate-200 pt-3`}>
             {x.received.length === 0 && <Fig l="Cash received" v={x.cashToday} tone="text-green-800" />}
             {x.received.map((r: any) => <Fig key={r.mode} l={MODE[r.mode] ?? r.mode} v={r.total} tone="text-green-800" />)}

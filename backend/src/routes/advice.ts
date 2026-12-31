@@ -2,14 +2,15 @@ import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { advise, answer, QUESTIONS, totalsOnly, type AdviceFacts, type Lang } from '../advise'
 import { aiReady, answerAny, explain } from '../ai/models'
-import { onBranch, viewBranch } from '../branch'
+import { viewBranch } from '../branch'
 import { config } from '../config'
+import { sumOf } from '../analysis'
 import { addDays, sameDay } from '../days'
 import { health, type HealthFacts } from '../health'
 import { can, must } from '../perm'
-import { linesIn, salesIn } from '../sales'
+import { costsIn, linesIn } from '../sales'
 import { h, httpError, localDate, parse } from '../util'
-import { overallOf, productsOf } from './analysis'
+import { dayRows, overallOf, productsOf } from './analysis'
 
 export const advice = Router()
 const LANG = z.enum(['en', 'hi', 'hinglish']).default('en')
@@ -21,11 +22,10 @@ export async function factsOf(req: Request, lang = 'en'): Promise<{ facts: Advic
   const m0 = today.slice(0, 8) + '01', thenTo = sameDay(today, -1), then0 = thenTo.slice(0, 8) + '01', d90 = addDays(today, -89), d30 = addDays(today, -29)
   const [o, p] = [await overallOf(req, view), await productsOf(req, { from: d30, to: today, tz }, view)]
   const cats = (from: string, to: string) => linesIn(k, sid, { from, to, tz }, view).leftJoin('items as i', 'i.id', 'x.item_id').groupByRaw('1').select(k.raw("coalesce(i.category,'Other') as name"), k.raw('sum(x.sales)::bigint as n'))
-  const heads = (from: string, to: string) => k('expenses as e').leftJoin('expense_categories as c', { 'c.shop_id': 'e.shop_id', 'c.id': 'e.category_id' }).where('e.shop_id', sid).whereBetween('e.spent_on', [from, to]).modify(onBranch(view, 'e.branch_id')).groupByRaw('1').select(k.raw("coalesce(c.name, e.category, 'Other') as name"), k.raw('sum(e.amount)::bigint as n'))
-  const [cNow, cThen, hNow, hThen, three, spent, money, overdue, open, staff, before, back] = await Promise.all([
+  const heads = (from: string, to: string) => costsIn(k, sid, { from, to, tz }, view).whereIn('kind', ['expense', 'bad_debt']).groupBy('head').select('head as name', k.raw('sum(amount)::bigint as n'))
+  const [cNow, cThen, hNow, hThen, days, money, overdue, open, staff, before, back] = await Promise.all([
     cats(m0, today), cats(then0, thenTo), heads(m0, today), heads(then0, thenTo),
-    salesIn(k, sid, { from: d90, to: today, tz }, view).first(k.raw('coalesce(sum(taxable),0)::bigint as revenue'), k.raw('coalesce(sum(profit),0)::bigint as profit')),
-    k('expenses').where({ shop_id: sid }).whereBetween('spent_on', [d90, today]).modify(onBranch(view)).first(k.raw('coalesce(sum(amount),0)::bigint as n')),
+    dayRows(k, sid, d90, today, tz, view),
     k.raw(`select (select coalesce(sum(amount),0) from payments where shop_id = :sid and kind <> 'writeoff' and received_at >= (:d::date)::timestamp at time zone :tz)::bigint as inn,
       ((select coalesce(sum(amount),0) from expenses where shop_id = :sid and spent_on >= :d) + (select coalesce(sum(amount),0) from supplier_payments where shop_id = :sid and paid_on >= :d))::bigint as out`, { sid, d: d90, tz }),
     k('bills').where({ shop_id: sid, status: 'active' }).whereRaw('total - returned > amount_paid').whereRaw('coalesce(due_date, (created_at at time zone ?)::date + 30) < ?::date', [tz, today]).first(k.raw('count(distinct customer_id)::int as n'), k.raw('coalesce(sum(total - returned - amount_paid),0)::bigint as amt')),
@@ -34,7 +34,7 @@ export async function factsOf(req: Request, lang = 'en'): Promise<{ facts: Advic
     k('bills').where({ shop_id: sid, status: 'active' }).whereNotNull('customer_id').whereRaw('(created_at at time zone ?)::date between ?::date and ?::date', [tz, addDays(today, -119), d30]).distinct('customer_id'),
     k('bills').where({ shop_id: sid, status: 'active' }).whereNotNull('customer_id').whereRaw('(created_at at time zone ?)::date >= ?::date', [tz, d30]).distinct('customer_id'),
   ])
-  const month = o.pairs[1]
+  const month = o.pairs[1], three = sumOf(days, [], d90, today)
   const merge = (now: { name: string; n: number }[], then: { name: string; n: number }[]) => [...new Set([...now, ...then].map(x => x.name))].map(name => ({ name, now: now.find(x => x.name === name)?.n ?? 0, then: then.find(x => x.name === name)?.n ?? 0 }))
   const loss = p.bySales.best.concat(p.byProfit.worst).filter((x, i, a) => x.profit < 0 && x.costOf > 0 && a.findIndex(y => y.id === x.id && y.name === x.name) === i)
   const running = p.byProfit.best.filter(x => x.id && x.profit > 0 && x.cover !== null && x.cover < 15)
@@ -45,7 +45,7 @@ export async function factsOf(req: Request, lang = 'en'): Promise<{ facts: Advic
   }
   const came = new Set(back.map((x: { customer_id: number }) => x.customer_id))
   const hf: HealthFacts = {
-    sales: { now: month.now.sales, then: month.then.sales }, revenue: three.revenue, profit: three.profit, expenses: spent.n,
+    sales: { now: month.now.sales, then: month.then.sales }, revenue: three.revenue, profit: three.profit, expenses: three.expenses,
     customers: { before: before.length, back: before.filter((x: { customer_id: number }) => came.has(x.customer_id)).length },
     money: { in: money.rows[0].inn, out: money.rows[0].out }, udhaar: { open: Math.max(0, open.n), overdue: overdue.amt },
     stock: { value: o.stock.now, idle: p.dead.stuck + p.slow.stuck }, staff: { days: staff.days, present: staff.present },

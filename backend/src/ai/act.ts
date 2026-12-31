@@ -290,7 +290,8 @@ export async function propose(d: Draft, x: Ctx & { post: Send }): Promise<Propos
   const { item: i } = await x.get(`/items/${d.who}`), n = i.name
   if (d.do === 'price') {
     if (!d.paise) return ask(tri(l, `What is the new price of ${n}?`, `${n} का नया भाव कितना रखूँ?`, `${n} ka naya bhav kitna rakhoon?`))
-    const low = i.cost_paise && d.paise < i.cost_paise ? tri(l, `This is below its cost of ${rs(i.cost_paise)}. `, `यह ख़रीद भाव ${rs(i.cost_paise)} से कम है। `, `Yeh khareed bhav ${rs(i.cost_paise)} se kam hai. `) : ''
+    const low = i.cost_paise && d.paise * (i.cost_paise + i.profit_paise) < i.cost_paise * i.price_paise ? // without the GST in the price
+      tri(l, `This is below its cost of ${rs(i.cost_paise)}. `, `यह ख़रीद भाव ${rs(i.cost_paise)} से कम है। `, `Yeh khareed bhav ${rs(i.cost_paise)} se kam hai. `) : ''
     return show(low + tri(l, `Price of ${n} from ${rs(i.price_paise)} to ${rs(d.paise)}. Shall I change it?`, `${n} का भाव ${rs(i.price_paise)} से ${rs(d.paise)} कर दूँ?`, `${n} ka bhav ${rs(i.price_paise)} se ${rs(d.paise)} kar doon?`), 'Product', { name: n, stats: [{ label: 'Price now', paise: i.price_paise }, { label: 'New price', paise: d.paise }] })
   }
   if (!d.qty) return ask(tri(l, `How many pieces of ${n}?`, `${n} के कितने पीस?`, `${n} ke kitne piece?`))

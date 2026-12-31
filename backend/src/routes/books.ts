@@ -6,9 +6,9 @@ import { parseBankCsv, suggest } from '../bank'
 import { openDay } from '../books-lock'
 import { onBranch, viewBranch } from '../branch'
 import { csv } from '../csv'
-import { addDays, addMonths, monthEnd, monthsIn, sameDay, yearEnd, yearName, yearStart } from '../days'
+import { addDays, addMonths, monthEnd, monthsIn, periodBefore, yearEnd, yearName, yearStart } from '../days'
 import { SECTIONS, stacked, type Table } from '../exports'
-import { gstTables, salesGst, setOff, type GstDoc, type Tax } from '../gst'
+import { compositionTax, gstTables, halfEach, payMonths, salesGst, type GstDoc, type Tax } from '../gst'
 import { audit } from '../guard'
 import { balancesOf, checks, headsOf, known, monthlyBalances, sync } from '../journal'
 import { can, must } from '../perm'
@@ -61,8 +61,12 @@ books.post('/books/open', h(async (req, res) => {
 
 // ---------- profit and loss ----------
 const starts = async (k: Knex, sid: number) => (await k('books').where({ shop_id: sid }).first('starts_on')).starts_on as string
-/** Balances of a period and everything before it. */
-const twoBalances = (k: Knex, sid: number, from: string, to: string, branch?: number | null) => Promise.all([balancesOf(k, sid, { to: addDays(from, -1), branch }), balancesOf(k, sid, { from, to, branch })])
+/** Balances of a period and everything before it. The opening balances are written on the evening before the accounts start, so a period that
+ * begins earlier is counted from their start: otherwise the owner's stock and money of that day would look earned in it. */
+async function twoBalances(k: Knex, sid: number, from: string, to: string, branch?: number | null) {
+  const start = await starts(k, sid), day = from < start ? start : from
+  return Promise.all([balancesOf(k, sid, { to: addDays(day, -1), branch }), balancesOf(k, sid, { from: day, to, branch })])
+}
 
 export async function pnlOf(req: Request, from: string, to: string, branch?: number | null) {
   const { k, sid, heads, more } = await ready(req)
@@ -75,14 +79,13 @@ books.get('/books/pnl', h(async (req, res) => {
   const r = range(req.query, req.auth.timezone), view = await viewBranch(req), by = parse(z.enum(['month', 'quarter', 'year', 'branch', 'none']).default('none'), req.query.by)
   const start = await starts(k, sid)
   const column = async (label: string, from: string, to: string, branch = view) => { const [b, p] = await twoBalances(k, sid, from, to, branch); return { label, from, to, ...profitAndLoss(b, p, heads) } }
-  // The same number of days just before, for the arrows. Nothing before the start of the accounts is compared.
-  const days = monthsIn(r.from, r.to).length, thenFrom = r.from.endsWith('-01') ? `${addMonths(r.from.slice(0, 7), -days)}-01` : addDays(r.from, -(Date.parse(r.to) - Date.parse(r.from)) / 86400000 - 1)
-  const thenTo = r.from.endsWith('-01') ? sameDay(r.to, -days) : addDays(r.from, -1)
+  // For the arrows. A stretch that began before the accounts did is only partly known, so it is not compared.
+  const [thenFrom, thenTo] = periodBefore(r.from, r.to)
   // columns start where the accounts do: a very old From date must not ask for thousands of empty quarters
   const lo = r.from < start ? start : r.from
-  const main = await column('', r.from, r.to), then = thenTo >= start ? await column('', thenFrom, thenTo) : null
+  const main = await column('', r.from, r.to), then = thenFrom >= start ? await column('', thenFrom, thenTo) : null
   let columns: Awaited<ReturnType<typeof column>>[] = []
-  if (by === 'month') for (const m of monthsIn(r.from, r.to).slice(-24)) columns.push(await column(m, m + '-01' < r.from ? r.from : m + '-01', monthEnd(m) > r.to ? r.to : monthEnd(m)))
+  if (by === 'month') for (const m of monthsIn(lo, r.to).slice(-24)) columns.push(await column(m, m + '-01' < r.from ? r.from : m + '-01', monthEnd(m) > r.to ? r.to : monthEnd(m)))
   if (by === 'quarter') for (let q = yearStart(lo).slice(0, 7); q + '-01' <= r.to; q = addMonths(q, 3)) { const from = q + '-01', to = monthEnd(addMonths(q, 2)); if (to >= r.from) columns.push(await column(`Q${((Number(q.slice(5)) + 8) % 12) / 3 + 1} ${yearName(from)}`, from < r.from ? r.from : from, to > r.to ? r.to : to)) }
   if (by === 'year') for (let y = yearStart(lo); y <= r.to; y = addDays(yearEnd(y), 1)) columns.push(await column(yearName(y), y < r.from ? r.from : y, yearEnd(y) > r.to ? r.to : yearEnd(y)))
   if (by === 'branch') for (const b of await branchNames(k, sid)) columns.push(await column(b.name, r.from, r.to, b.id))
@@ -179,6 +182,18 @@ books.post('/books/adjustments/:id/cancel', h(async (req, res) => {
 }))
 
 // ---------- GST ----------
+/** GST on sales and input credit, month by month. */
+async function gstMonths(k: Knex, sid: number, r: { from: string; to: string; tz: string }): Promise<{ output: Tax; input: Tax }[]> {
+  const at = (t: string, col: string, s: string, more = '') => `select to_char(${col} at time zone :tz, 'YYYY-MM') as month, ${s}cgst as oc, ${s}sgst as os, ${s}igst as oi, 0 as ic, 0 as "is", 0 as ii from ${t} where shop_id = :sid and (${col} at time zone :tz)::date between :from and :to ${more}`
+  const on = (t: string, col: string, s: string) => `select to_char(${col}, 'YYYY-MM'), 0, 0, 0, ${s}cgst, ${s}sgst, ${s}igst from ${t} where shop_id = :sid and itc and ${col} between :from and :to`
+  const { rows } = await k.raw(`select ${['oc', 'os', 'oi', 'ic', '"is"', 'ii'].map(c => `sum(${c})::bigint as ${c}`).join(', ')} from (${[at('bills', 'created_at', ''), at('bills', 'cancelled_at', '-', "and status = 'cancelled'"), at('bill_returns', 'created_at', '-'), on('purchase_receipts', 'received_on', ''), on('purchase_returns', 'day', '-')].join(' union all ')}) x group by month order by month`, { sid, tz: r.tz, from: r.from, to: r.to })
+  return rows.map((x: Record<string, number>) => ({ output: { cgst: x.oc, sgst: x.os, igst: x.oi }, input: { cgst: x.ic, sgst: x.is, igst: x.ii } }))
+}
+/** Input credit left over on the evening before a day. The accounts' opening credit stands for everything before they start. */
+async function broughtTo(k: Knex, sid: number, day: string, tz: string) {
+  const b = await k('books').where({ shop_id: sid }).first('starts_on', 'opening'), known = b && b.starts_on <= day
+  return payMonths(await gstMonths(k, sid, { from: known ? b.starts_on : '2000-01-01', to: addDays(day, -1), tz }), halfEach(known ? b.opening.gstCredit ?? 0 : 0)).carry
+}
 export async function gstOf(k: Knex, sid: number, r: { from: string; to: string; tz: string }) {
   const inR = (col: string) => k.raw(`(${col} at time zone ?)::date between ?::date and ?::date`, [r.tz, r.from, r.to])
   const lines = (t: string, key: string, cols: string) => k.raw(`(select coalesce(json_agg(json_build_object(${cols}) order by l.id), '[]') from ${t} l where l.shop_id = d.shop_id and l.${key} = d.id) as lines`)
@@ -189,16 +204,20 @@ export async function gstOf(k: Knex, sid: number, r: { from: string; to: string;
     k('bill_returns as d').where('d.shop_id', sid).where(inR('d.created_at')).select('d.cgst', 'd.sgst', 'd.igst', 'd.total', 'd.round_off', lines('bill_return_lines', 'return_id', "'hsn', l.hsn, 'gst_rate', l.gst_rate, 'qty', l.qty, 'taxable_paise', l.taxable_paise")),
     sum('purchase_receipts', 'received_on'), sum('purchase_returns', 'day'), k('shops').where({ id: sid }).first('gst_mode', 'gstin', 'name'),
   ])
+  const [brought, months, lost] = await Promise.all([broughtTo(k, sid, r.from, r.tz), gstMonths(k, sid, r), k('stock_movements as m').join('items as i', { 'i.shop_id': 'm.shop_id', 'i.id': 'm.item_id' }).where('m.shop_id', sid).whereIn('m.reason', ['damage', 'theft', 'own_use']).whereRaw('coalesce(m.day, (m.created_at at time zone ?)::date) between ?::date and ?::date', [r.tz, r.from, r.to]).first(k.raw('coalesce(round(sum(-m.value * i.gst_rate / 100)),0)::bigint as n'))])
   const signed = (rows: unknown[], sign: 1 | -1) => (rows as Omit<GstDoc, 'sign'>[]).map(d => ({ ...d, sign }))
   const sales = salesGst([...signed(bills, 1), ...signed(cancelled, -1), ...signed(returns, -1)])
   const output: Tax = { cgst: sales.total.cgst, sgst: sales.total.sgst, igst: sales.total.igst }
   const itc: Tax = { cgst: bought.itc_cgst - returned.itc_cgst, sgst: bought.itc_sgst - returned.itc_sgst, igst: bought.itc_igst - returned.itc_igst }
-  return { mode: shop.gst_mode as string, gstin: shop.gstin as string | null, sales, bought, returned, output, itc, result: setOff(output, itc), turnover: sales.total.taxable }
+  return { mode: shop.gst_mode as string, gstin: shop.gstin as string | null, sales, bought, returned, output, itc, brought, result: payMonths(months, brought), turnover: sales.total.taxable,
+    composition: shop.gst_mode === 'composition' ? compositionTax(sales.total.taxable) : 0,
+    // section 17(5): no credit for goods lost, destroyed or used by the owner. An estimate from cost and GST rate; the purchase bill has the exact figure.
+    giveBack: shop.gst_mode === 'regular' ? Math.max(0, lost.n) : 0 }
 }
 books.get('/books/gst', h(async (req, res) => {
   await see(req)
   const r = range(req.query, req.auth.timezone), g = await gstOf(req.db, req.auth.shopId!, r)
-  res.json({ from: r.from, to: r.to, ...g, tables: gstTables(g.sales, g, g.result, g.output, g.itc) })
+  res.json({ from: r.from, to: r.to, ...g, tables: gstTables(g.sales, g, g.result, g.output, g.itc, g.brought) })
 }))
 
 // ---------- bank matching ----------
@@ -372,7 +391,7 @@ export async function caPack(req: Request): Promise<{ from: string; to: string; 
     gstOf(k, sid, { from, to, tz: r.tz }),
   ])
   if (lines.length > 40000) throw httpError(413, 'Too many entries for one file. Pick a shorter period, such as a quarter.', 'TOO_LARGE')
-  return { from, to, tables: [pnlTable(profitAndLoss(before, period, heads)), balanceTable(balanceSheet(all, year)), trialTable(trialBalance(all as Balances, heads)), ...gstTables(g.sales, g, g.result, g.output, g.itc), generalLedger(opening, lines, heads), journalTable(lines, heads)] }
+  return { from, to, tables: [pnlTable(profitAndLoss(before, period, heads)), balanceTable(balanceSheet(all, year)), trialTable(trialBalance(all as Balances, heads)), ...gstTables(g.sales, g, g.result, g.output, g.itc, g.brought), generalLedger(opening, lines, heads), journalTable(lines, heads)] }
 }
 books.get('/books/ca-pack', h(async (req, res) => { res.json(await caPack(req)) }))
 books.get('/books/ca-pack.:ext', h(async (req, res) => {
