@@ -228,7 +228,7 @@ export async function printBytes(data: Uint8Array) {
 
 const Alerts = registerPlugin<{ ask(): Promise<{ granted: boolean }>; start(o: { token: string; apiBase: string }): Promise<void>; stop(): Promise<void>; push(o: PushKeys): Promise<{ ready: boolean }>; background(o: { ask: boolean }): Promise<{ allowed: boolean }>; settings(): Promise<void> }>('Alerts')
 type PushKeys = { appId: string; apiKey: string; projectId: string; senderId: string }
-const isAndroid = Capacitor.getPlatform() === 'android', ASKED = 'inf.background', PUSHED = 'inf.push'
+export const isAndroid = Capacitor.getPlatform() === 'android', ASKED = 'inf.background', PUSHED = 'inf.push'
 /** Pop-ups for shop alerts, also while the app is closed. With Firebase set on the server (`keys`) they come at once; without it the phone asks the server about every 15 minutes, as Android allows. */
 export async function startAlerts(token: string, apiBase: string, keys: () => Promise<PushKeys | null>, save: (token: string, platform: string) => Promise<unknown>) {
   if (!isAndroid) return registerPush(save)

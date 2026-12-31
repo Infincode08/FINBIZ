@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 const download = vi.fn(async (o: { version: string }) => ({ id: 'b1', version: o.version }))
-vi.mock('./native', () => ({ isNative: true }))
+vi.mock('./native', () => ({ isNative: true, isAndroid: true }))
 vi.mock('./api', () => ({ apiBase: () => 'https://x' }))
 vi.mock('@capgo/capacitor-updater', () => ({ CapacitorUpdater: { current: async () => ({ bundle: { id: 'builtin' } }), list: async () => ({ bundles: [] }), download } }))
 
