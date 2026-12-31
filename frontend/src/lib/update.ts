@@ -1,6 +1,6 @@
 import v from '../native-version.json'
 import { apiBase } from './api'
-import { isNative } from './native'
+import { isAndroid, isNative } from './native'
 
 // Updates without a new APK: CI publishes the built screens as web.zip with latest.json next to the test APK.
 // The app checks on start, downloads in the background and asks before switching. Native code (plugins) cannot be
@@ -19,7 +19,7 @@ export async function checkUpdate(): Promise<Update | null> {
   if (!isNative) return null
   const latest = await (await fetch(apiBase() + '/api/app-update', { cache: 'no-store' })).json() as { version?: string; native?: number; checksum?: string }
   if (!latest?.version) throw new Error('The update list is not ready yet. Try again in a few minutes.')
-  if ((latest.native ?? 0) > v.native) return { kind: 'apk' }
+  if ((latest.native ?? 0) > v.native) return isAndroid ? { kind: 'apk' } : null // an iPhone cannot install the APK
   if (!latest.checksum) throw new Error('The update list is not ready yet. Try again in a few minutes.')
   const { CapacitorUpdater: U } = await import('@capgo/capacitor-updater')
   const cur = (await within(U.current(), 10000, 'The updater did not answer')).bundle

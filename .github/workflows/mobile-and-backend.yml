@@ -84,9 +84,10 @@ jobs:
       # - run: ./gradlew bundleRelease
 
   ios-build:
-    # Runs on a GitHub macOS machine. Without your Apple signing assets this produces an UNSIGNED archive:
-    # it proves the iOS project compiles, but it cannot be installed on an iPhone or uploaded to the App Store.
+    # Runs on a GitHub macOS machine. The .ipa is UNSIGNED: an iPhone accepts it only after it is signed with an
+    # Apple ID (Sideloadly / AltStore on a computer). A tap-to-install link needs a paid Apple Developer account.
     runs-on: macos-latest
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -97,17 +98,29 @@ jobs:
         working-directory: frontend
         env:
           VITE_PUSH_ENABLED: ${{ vars.VITE_PUSH_ENABLED || '0' }}
+          VITE_APP_VERSION: ${{ github.sha }} # the app compares this with latest.json to offer in-app updates
       - run: npx cap sync ios
         working-directory: frontend
-      - name: Unsigned archive
+      - name: Unsigned .ipa
         working-directory: frontend/ios/App
         run: |
           xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
-          cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/infincode-ios-unsigned.xcarchive.zip" App.xcarchive
+          mkdir "$RUNNER_TEMP/Payload"
+          cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP" && zip -qry "$GITHUB_WORKSPACE/finbiz.ipa" Payload
       - uses: actions/upload-artifact@v4
-        with: { name: infincode-ios-unsigned-archive, path: infincode-ios-unsigned.xcarchive.zip }
-      # Installable IPA / TestFlight: needs an Apple Developer account. Add secrets IOS_CERT_P12_B64, IOS_CERT_PASSWORD,
+        with: { name: finbiz-ios-unsigned-ipa, path: finbiz.ipa }
+      # Its own release tag: the Android job deletes and recreates test-apk on every push.
+      # Pull requests from this repository publish too, so a test build is downloadable before merging.
+      - name: Publish the .ipa as a GitHub Release
+        if: github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view ios-app >/dev/null 2>&1 || gh release create ios-app --prerelease --target "$GITHUB_SHA" --title "FinBiz for iPhone" \
+            --notes "Unsigned iPhone build. Sign and install it with Sideloadly or AltStore on a computer."
+          gh release upload ios-app finbiz.ipa --clobber
+      # TestFlight: needs an Apple Developer account. Add secrets IOS_CERT_P12_B64, IOS_CERT_PASSWORD,
       # IOS_PROVISION_PROFILE_B64, APPLE_TEAM_ID, then replace the archive step with a signed archive + `-exportArchive`
       # (or use fastlane match). Not enabled because those secrets do not exist yet.
